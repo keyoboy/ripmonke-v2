@@ -1,0 +1,1 @@
+{"name":"ripmonke-v2","private":true,"type":"module","scripts":{"test":"node --test test/*.test.js","start":"python3 -m http.server 8080"}}

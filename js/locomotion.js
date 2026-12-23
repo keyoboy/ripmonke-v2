@@ -1,0 +1,106 @@
+// Hand-driven movement: your hands stick to what they touch and your body moves instead.
+// `cast(from, delta, radius)` returns {t: 0..1, n: Vector3} for the first solid thing hit, or null.
+import { Vector3 } from '../vendor/three.module.js';
+
+const HAND_R = .045, HEAD_R = .13, BODY_R = .13, G = 9.8;
+const T = () => new Vector3();
+
+export class Locomotion {
+  constructor(cast) {
+    this.cast = cast;
+    this.offset = T();            // rig position
+    this.vel = T();
+    this.hands = [this.hand(), this.hand()];
+    this.lastHead = null; this.history = [];
+    this.maxJump = 6.5; this.jumpMul = 1.12; this.armLength = 1.15;
+    this.events = [];
+  }
+  hand() { return { last: null, touching: false, pos: T(), n: new Vector3(0, 1, 0) }; }
+  teleport(p, headLocal) {
+    this.offset.set(p.x - headLocal.x, p.y - headLocal.y, p.z - headLocal.z);
+    this.vel.set(0, 0, 0); this.history.length = 0; this.lastHead = null;
+    for (const h of this.hands) { h.last = null; h.touching = false; }
+  }
+  /** Slides a sphere along `d` starting at `from`; returns where it ends and what it hit. */
+  sweep(from, d, r, slide) {
+    const p = from.clone(); let rest = d.clone(), hit = null;
+    for (let i = 0; i < (slide ? 3 : 1) && rest.lengthSq() > 1e-10; i++) {
+      const c = this.cast(p, rest, r);
+      if (!c) { p.add(rest); break; }
+      hit = c.n;
+      const len = rest.length();
+      p.addScaledVector(rest, Math.max(0, c.t - .002 / len));
+      rest.multiplyScalar(1 - c.t); rest.addScaledVector(c.n, -Math.min(0, rest.dot(c.n)));
+    }
+    return { p, hit };
+  }
+  /** headL, handsL: tracked positions in rig space (already turned to world axes). */
+  update(dt, headL, handsL) {
+    this.events.length = 0;
+    dt = Math.min(dt, .05);
+    const head = headL.clone().add(this.offset);
+    const raw = handsL.map(h => {
+      const p = h.clone().add(this.offset), d = p.clone().sub(head);
+      if (d.length() > this.armLength) p.copy(head).add(d.setLength(this.armLength));
+      return p;
+    });
+    if (!this.lastHead) { this.lastHead = head.clone(); raw.forEach((p, i) => { this.hands[i].last = p.clone(); this.hands[i].pos.copy(p); }); }
+    const start = this.offset.clone();
+    // a tracking glitch must not fling the player
+    raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(p); this.hands[i].touching = false; } });
+
+    const push = []; const now = [false, false];
+    raw.forEach((p, i) => {
+      const h = this.hands[i], d = p.clone().sub(h.last); d.y -= 2 * G * dt * dt;
+      const s = this.sweep(h.last, d, HAND_R, true);
+      if (s.hit) {
+        push.push((h.touching ? h.last : s.p).clone().sub(p));
+        now[i] = true; h.n.copy(s.hit);
+        if (!h.touching) this.events.push({ hand: i, speed: d.length() / dt, n: s.hit.clone(), p: s.p.clone() });
+      }
+    });
+    const move = T();
+    for (const m of push) move.add(m);
+    if (push.length === 2) move.multiplyScalar(.5);
+    if (push.length) this.vel.set(0, 0, 0);
+    else { this.vel.y -= G * dt; move.addScaledVector(this.vel, dt); }
+
+    // keep head and body out of walls; headset motion counts too
+    const headMove = head.clone().sub(this.lastHead).add(move);
+    const hs = this.sweep(this.lastHead, headMove, HEAD_R, true);
+    let end = hs.p; this.grounded = false;
+    const down = new Vector3(0, -.34, 0);
+    const bs = this.sweep(this.lastHead.clone().addScaledVector(down, .3), end.clone().sub(this.lastHead).addScaledVector(down, .7), BODY_R, false);
+    if (bs.hit) {
+      const want = end.clone().add(down), fix = bs.p.clone().sub(want);
+      const up = fix.dot(bs.hit);
+      if (up > 0) { const lift = this.sweep(end, bs.hit.clone().multiplyScalar(Math.min(up, .12)), HEAD_R, false); end = lift.p; }
+      if (bs.hit.y > .6) this.grounded = true;
+      if (!push.length) { const v = this.vel.dot(bs.hit); if (v < 0) this.vel.addScaledVector(bs.hit, -v); if (this.grounded) this.vel.multiplyScalar(Math.exp(-6 * dt)); }
+    }
+    if (hs.hit && !push.length) { const v = this.vel.dot(hs.hit); if (v < 0) this.vel.addScaledVector(hs.hit, -v); }
+    this.offset.add(end).sub(head);
+    this.lastHead = end.clone();
+    const delta = this.offset.clone().sub(start);
+
+    raw.forEach((p, i) => {
+      const h = this.hands[i]; p.add(delta);
+      const s = this.sweep(h.last, p.clone().sub(h.last), HAND_R, true);
+      if (s.hit) { now[i] = true; h.n.copy(s.hit); }
+      h.last.copy(s.hit ? s.p : p);
+      if (now[i] && h.last.distanceTo(p) > .75) { h.last.copy(p); now[i] = false; } // unstick
+      h.touching = now[i]; h.pos.copy(h.last);
+    });
+
+    this.history.push([delta.clone().divideScalar(dt), dt]);
+    let t = 0; const avg = T();
+    for (let i = this.history.length - 1; i >= 0; i--) { avg.addScaledVector(this.history[i][0], this.history[i][1]); t += this.history[i][1]; if (t > .09) { this.history.splice(0, i); break; } }
+    avg.divideScalar(t || 1);
+    if (push.length && avg.length() > .4) {
+      avg.multiplyScalar(this.jumpMul); if (avg.length() > this.maxJump) avg.setLength(this.maxJump);
+      this.vel.copy(avg);
+    }
+    if (![this.offset.x, this.offset.y, this.offset.z, this.vel.x, this.vel.y, this.vel.z].every(Number.isFinite)) { this.offset.copy(start); this.vel.set(0, 0, 0); this.lastHead = null; }
+    return delta;
+  }
+}

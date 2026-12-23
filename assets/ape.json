@@ -1,0 +1,392 @@
+{
+"scale": 0.62,
+"meshes": [
+{
+"name": "UpperArmL_skin",
+"part": "UpperArmL",
+"kind": "skin",
+"fur": true,
+"verts": 157,
+"tris": 188,
+"at": 0
+},
+{
+"name": "UpperArmR_skin",
+"part": "UpperArmR",
+"kind": "skin",
+"fur": true,
+"verts": 157,
+"tris": 188,
+"at": 7908
+},
+{
+"name": "ForearmL_skin",
+"part": "ForearmL",
+"kind": "skin",
+"fur": true,
+"verts": 273,
+"tris": 328,
+"at": 15816
+},
+{
+"name": "ForearmR_skin",
+"part": "ForearmR",
+"kind": "skin",
+"fur": true,
+"verts": 273,
+"tris": 328,
+"at": 29580
+},
+{
+"name": "HandL_skin",
+"part": "HandL",
+"kind": "skin",
+"fur": true,
+"verts": 482,
+"tris": 472,
+"at": 43344
+},
+{
+"name": "HandR_skin",
+"part": "HandR",
+"kind": "skin",
+"fur": true,
+"verts": 482,
+"tris": 472,
+"at": 66360
+},
+{
+"name": "torso_inner",
+"part": "Body",
+"kind": "inner",
+"fur": false,
+"verts": 572,
+"tris": 1112,
+"at": 89376
+},
+{
+"name": "chest_inner",
+"part": "Body",
+"kind": "flap_inner",
+"fur": false,
+"verts": 102,
+"tris": 172,
+"at": 123312
+},
+{
+"name": "torso_skin",
+"part": "Body",
+"kind": "skin",
+"fur": true,
+"verts": 292,
+"tris": 412,
+"at": 129048
+},
+{
+"name": "chest_skin",
+"part": "Body",
+"kind": "flap",
+"fur": true,
+"verts": 262,
+"tris": 356,
+"at": 144504
+},
+{
+"name": "head_inner",
+"part": "Head",
+"kind": "inner",
+"fur": false,
+"verts": 814,
+"tris": 1568,
+"at": 158208
+},
+{
+"name": "face_inner",
+"part": "Head",
+"kind": "flap_inner",
+"fur": false,
+"verts": 128,
+"tris": 212,
+"at": 206328
+},
+{
+"name": "head_skin",
+"part": "Head",
+"kind": "skin",
+"fur": true,
+"verts": 858,
+"tris": 1132,
+"at": 213480
+},
+{
+"name": "face_skin",
+"part": "Head",
+"kind": "flap",
+"fur": true,
+"verts": 38,
+"tris": 48,
+"at": 257952
+},
+{
+"name": "ribs",
+"part": "Body",
+"kind": "item",
+"fur": false,
+"verts": 1522,
+"tris": 3000,
+"at": 259896
+},
+{
+"name": "spine",
+"part": "Body",
+"kind": "frame",
+"fur": false,
+"verts": 3254,
+"tris": 5200,
+"at": 350688
+},
+{
+"name": "lungL",
+"part": "Body",
+"kind": "item",
+"fur": false,
+"verts": 352,
+"tris": 700,
+"at": 530232
+},
+{
+"name": "lungR",
+"part": "Body",
+"kind": "item",
+"fur": false,
+"verts": 352,
+"tris": 700,
+"at": 551304
+},
+{
+"name": "heart",
+"part": "Body",
+"kind": "item",
+"fur": false,
+"verts": 552,
+"tris": 1100,
+"at": 572376
+},
+{
+"name": "liver",
+"part": "Body",
+"kind": "item",
+"fur": false,
+"verts": 302,
+"tris": 600,
+"at": 605448
+},
+{
+"name": "stomach",
+"part": "Body",
+"kind": "item",
+"fur": false,
+"verts": 352,
+"tris": 700,
+"at": 623520
+},
+{
+"name": "guts",
+"part": "Body",
+"kind": "item",
+"fur": false,
+"verts": 1836,
+"tris": 3600,
+"at": 644592
+},
+{
+"name": "kidneyL",
+"part": "Body",
+"kind": "item",
+"fur": false,
+"verts": 132,
+"tris": 260,
+"at": 753888
+},
+{
+"name": "kidneyR",
+"part": "Body",
+"kind": "item",
+"fur": false,
+"verts": 132,
+"tris": 260,
+"at": 761760
+},
+{
+"name": "pack",
+"part": "Body",
+"kind": "frame",
+"fur": false,
+"verts": 408,
+"tris": 800,
+"at": 769632
+},
+{
+"name": "skull",
+"part": "Head",
+"kind": "frame",
+"fur": false,
+"verts": 1632,
+"tris": 3240,
+"at": 793920
+},
+{
+"name": "skullcap",
+"part": "Head",
+"kind": "item",
+"fur": false,
+"verts": 451,
+"tris": 898,
+"at": 891552
+},
+{
+"name": "jaw",
+"part": "Head",
+"kind": "item",
+"fur": false,
+"verts": 502,
+"tris": 1000,
+"at": 918564
+},
+{
+"name": "tongue",
+"part": "Head",
+"kind": "item",
+"fur": false,
+"verts": 102,
+"tris": 200,
+"at": 948636
+},
+{
+"name": "brain",
+"part": "Head",
+"kind": "item",
+"fur": false,
+"verts": 1202,
+"tris": 2400,
+"at": 954708
+},
+{
+"name": "eyeL",
+"part": "Head",
+"kind": "item",
+"fur": false,
+"verts": 302,
+"tris": 572,
+"at": 1026780
+},
+{
+"name": "eyeR",
+"part": "Head",
+"kind": "item",
+"fur": false,
+"verts": 302,
+"tris": 572,
+"at": 1044516
+},
+{
+"name": "neck",
+"part": "Head",
+"kind": "frame",
+"fur": false,
+"verts": 440,
+"tris": 700,
+"at": 1062252
+},
+{
+"name": "humerusL",
+"part": "UpperArmL",
+"kind": "item",
+"fur": false,
+"verts": 402,
+"tris": 800,
+"at": 1086492
+},
+{
+"name": "bicepL",
+"part": "UpperArmL",
+"kind": "frame",
+"fur": false,
+"verts": 360,
+"tris": 552,
+"at": 1110564
+},
+{
+"name": "ulnaL",
+"part": "ForearmL",
+"kind": "item",
+"fur": false,
+"verts": 448,
+"tris": 900,
+"at": 1130148
+},
+{
+"name": "flexorL",
+"part": "ForearmL",
+"kind": "frame",
+"fur": false,
+"verts": 360,
+"tris": 552,
+"at": 1157076
+},
+{
+"name": "handbonesL",
+"part": "HandL",
+"kind": "item",
+"fur": false,
+"verts": 582,
+"tris": 900,
+"at": 1176660
+},
+{
+"name": "humerusR",
+"part": "UpperArmR",
+"kind": "item",
+"fur": false,
+"verts": 402,
+"tris": 800,
+"at": 1208412
+},
+{
+"name": "bicepR",
+"part": "UpperArmR",
+"kind": "frame",
+"fur": false,
+"verts": 360,
+"tris": 552,
+"at": 1232484
+},
+{
+"name": "ulnaR",
+"part": "ForearmR",
+"kind": "item",
+"fur": false,
+"verts": 448,
+"tris": 900,
+"at": 1252068
+},
+{
+"name": "flexorR",
+"part": "ForearmR",
+"kind": "frame",
+"fur": false,
+"verts": 360,
+"tris": 552,
+"at": 1278996
+},
+{
+"name": "handbonesR",
+"part": "HandR",
+"kind": "item",
+"fur": false,
+"verts": 582,
+"tris": 900,
+"at": 1298580
+}
+]
+}

@@ -1,0 +1,37 @@
+// Thin wrapper over Rapier. Groups keep loose organs from fighting the body they came from.
+import RAPIER from '../vendor/rapier.mjs';
+import { Vector3 } from '../vendor/three.module.js';
+export { RAPIER };
+export const GROUP = { WORLD: 1, APE: 2, GIB: 4 };
+export const groups = (member, filter) => ((member << 16) | filter) >>> 0;
+const ID = { x: 0, y: 0, z: 0, w: 1 };
+
+export async function makeWorld() {
+  await RAPIER.init();
+  const world = new RAPIER.World({ x: 0, y: -9.8, z: 0 });
+  world.timestep = 1 / 72;
+  const solid = d => world.createCollider(d.setFriction(.9).setCollisionGroups(groups(GROUP.WORLD, 7)));
+  const balls = new Map();
+  const ball = r => { if (!balls.has(r)) balls.set(r, new RAPIER.Ball(r)); return balls.get(r); };
+  const onlyWorld = groups(7, GROUP.WORLD);
+  return {
+    RAPIER, world, ball,
+    addBox: (p, h, q = ID) => solid(RAPIER.ColliderDesc.cuboid(...h).setTranslation(p.x, p.y, p.z).setRotation(q)),
+    addBall: (p, r) => solid(RAPIER.ColliderDesc.ball(r).setTranslation(p.x, p.y, p.z)),
+    addCylinder: (p, hh, r, q = ID) => solid(RAPIER.ColliderDesc.cylinder(hh, r).setTranslation(p.x, p.y, p.z).setRotation(q)),
+    addCapsule: (p, hh, r, q = ID) => solid(RAPIER.ColliderDesc.capsule(hh, r).setTranslation(p.x, p.y, p.z).setRotation(q)),
+    addHull: pts => { const d = RAPIER.ColliderDesc.convexHull(pts); return d && solid(d); },
+    addMesh: (pos, idx) => solid(RAPIER.ColliderDesc.trimesh(pos, idx)),
+    remove: c => world.removeCollider(c, false),
+    step(dt) { world.timestep = dt; world.step(); },
+    cast(from, delta, r) {
+      const h = world.castShape(from, ID, delta, ball(r), 0, 1, true, undefined, onlyWorld);
+      if (!h) return null;
+      // normal1 points out of the world collider, towards the sphere
+      const n = new Vector3(h.normal1.x, h.normal1.y, h.normal1.z);
+      if (n.lengthSq() < .5) n.set(0, 1, 0);
+      return { t: h.time_of_impact, n };
+    },
+    ground(p, max = 4) { const h = world.castRay(new RAPIER.Ray(p, { x: 0, y: -1, z: 0 }), max, true, undefined, onlyWorld); return h ? h.timeOfImpact : null; },
+  };
+}
