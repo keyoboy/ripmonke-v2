@@ -6,7 +6,7 @@ A gory VR ape sandbox that runs in the Quest browser. Swing your arms to move, s
 
 The files are plain web pages: no build, no installs. VR needs an `https://` address.
 
-**GitHub Pages:** put this folder in a repository, then Settings > Pages > Deploy from a branch > `main` / root. Open the address it gives you in the Quest browser and press **Enter VR**.
+**Online:** https://keyoboy.github.io/ripmonke-v2/ (works once GitHub Pages is on: Settings > Pages > Deploy from a branch > `main` > `/ (root)` > Save). Open it in the Quest browser and press **Enter VR**.
 
 **On this computer (mouse play):** `npm start`, then open http://localhost:8080
 
