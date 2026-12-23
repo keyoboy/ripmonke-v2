@@ -6,8 +6,9 @@ const HAND_R = .045, HEAD_R = .13, BODY_R = .13, G = 9.8;
 const T = () => new Vector3();
 
 export class Locomotion {
-  constructor(cast) {
-    this.cast = cast;
+  /** floor(x, z) is the terrain height; hands are never left below it. */
+  constructor(cast, floor = () => -Infinity) {
+    this.cast = cast; this.floor = floor; this.off = [false, false]; // off: that arm is gone
     this.offset = T();            // rig position
     this.vel = T();
     this.hands = [this.hand(), this.hand()];
@@ -22,6 +23,8 @@ export class Locomotion {
     this.vel.set(0, 0, 0); this.history.length = 0; this.lastHead = null;
     for (const h of this.hands) { h.last = null; h.touching = false; }
   }
+  /** Where a hand stops when stretched from the head straight to p. */
+  reach(head, p) { return this.sweep(head, p.clone().sub(head), HAND_R, false).p; }
   /** Slides a sphere along `d` starting at `from`; returns where it ends and what it hit. */
   sweep(from, d, r, slide) {
     const p = from.clone(); let rest = d.clone(), hit = null;
@@ -45,13 +48,16 @@ export class Locomotion {
       if (d.length() > this.armLength) p.copy(head).add(d.setLength(this.armLength));
       return p;
     });
-    if (!this.lastHead) { this.lastHead = head.clone(); raw.forEach((p, i) => { this.hands[i].last = p.clone(); this.hands[i].pos.copy(p); }); }
+    if (!this.lastHead) { this.lastHead = head.clone(); for (const h of this.hands) h.last = null; }
+    // A hand (re)starts from the head outwards, so it can never begin under the ground or inside a tree.
+    raw.forEach((p, i) => { const h = this.hands[i]; if (!h.last || h.last.y < this.floor(h.last.x, h.last.z) - .12) { h.last = this.reach(head, p); h.pos.copy(h.last); h.touching = false; } });
     const start = this.offset.clone();
     // a tracking glitch must not fling the player
-    raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(p); this.hands[i].touching = false; } });
+    raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(this.reach(head, p)); this.hands[i].touching = false; } });
 
     const push = []; const now = [false, false];
     if (this.handsSolid) raw.forEach((p, i) => {
+      if (this.off[i]) return;
       const h = this.hands[i], d = p.clone().sub(h.last); d.y -= 2 * G * dt * dt;
       const s = this.sweep(h.last, d, HAND_R, true);
       if (s.hit) {
@@ -86,11 +92,16 @@ export class Locomotion {
 
     raw.forEach((p, i) => {
       const h = this.hands[i]; p.add(delta);
-      if (!this.handsSolid) { h.last.copy(p); h.pos.copy(p); h.touching = false; return; }
+      if (!this.handsSolid || this.off[i]) { h.last.copy(p); h.pos.copy(p); h.touching = false; return; }
       const s = this.sweep(h.last, p.clone().sub(h.last), HAND_R, true);
       if (s.hit) { now[i] = true; h.n.copy(s.hit); }
       h.last.copy(s.hit ? s.p : p);
-      if (now[i] && h.last.distanceTo(p) > .75) { h.last.copy(p); now[i] = false; this.jumps = (this.jumps || 0) + 1; } // unstick
+      // Unstick: the hand is held up by something but the straight way to the real hand is open.
+      const gap = h.last.distanceTo(p);
+      if (now[i] && gap > .1) {
+        const r = this.reach(this.lastHead, p);
+        if (r.distanceTo(p) < .01 || gap > .75) { h.last.copy(r); now[i] = false; if (gap > .3) this.jumps++; }
+      }
       h.touching = now[i]; h.pos.copy(h.last);
     });
 

@@ -256,7 +256,7 @@ front += stern
 spine = []
 for i in range(13):
     z = .06 + i * .043
-    spine += vertebra(Vector((0, .118 + .012 * math.sin(i * .5), z)))
+    spine += vertebra(Vector((0, .118 + .012 * math.sin(i * .5) - .045 * max(0, (i - 8) / 4) ** 1.5, z)))
 pelvis = [tube([Vector((s * .02, .12, .075)), Vector((s * .10, .09, .10)), Vector((s * .15, .01, .085)), Vector((s * .09, -.06, .045)), Vector((s * .01, -.08, .035))],
                [.022, .026, .020, .015, .013], 8) for s in (-1, 1)]
 clav = []
@@ -264,7 +264,9 @@ for s in (-1, 1):
     clav.append(tube([Vector((s * .015, -.105, .525)), Vector((s * .09, -.10, .545)), Vector((s * .16, -.05, .54)), Vector((s * .21, -.01, .52))], [.011, .008, .009, .011], 6))
     bl = ball(Vector((s * .12, .128, .43)), (.055, .008, .078), seg=12); clav.append(bl)
 add(remesh(join(front), .0052, 2), 'Body', 'item', 'ribs', BONE, 3000)
-add(join(back + spine + pelvis + clav), 'Body', 'frame', 'spine', BONE, 5200)
+cord = tube([Vector((0, .112, .03)), Vector((0, .125, .25)), Vector((0, .11, .45)), Vector((0, .072, .60))], [.006, .010, .011, .011], 6)
+add(join(spine + [cord]), 'Body', 'frame', 'spine', BONE, 2600)
+add(join(back + pelvis + clav), 'Body', 'frame', 'cage', BONE, 3400)
 
 
 def lung(s):

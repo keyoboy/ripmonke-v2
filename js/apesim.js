@@ -7,11 +7,12 @@ const UP = new V3(0, 1, 0), REST = new Q4();
 const v3 = a => new V3(a[0], a[1], a[2]);
 const HOVER = .375;                 // torso height when standing on its knuckles
 const LIMIT = [1.0, 2.0, 2.2, 1.1, 2.0, 2.2, 1.1]; // how far each limp joint may bend
+export const SELF = 2000;           // ids of player bodies start here
 export const MAX_APES = 8, MAX_GIBS = 70;
 
 export class ApeSim {
   constructor(phys, asset) {
-    this.phys = phys; this.asset = asset; this.apes = new Map(); this.nextId = 1; this.time = 0;
+    this.phys = phys; this.asset = asset; this.apes = new Map(); this.selves = new Map(); this.nextId = 1; this.time = 0;
     this.byCollider = new Map(); this.onop = () => {}; this.onfx = () => {}; this.players = () => [];
   }
 
@@ -28,16 +29,37 @@ export class ApeSim {
     this.onop(id, { t: 'spawn' });
     return a;
   }
+  get(id) { return this.apes.get(id) || this.selves.get(id); }
+  all() { return [...this.apes.values(), ...this.selves.values()]; }
+  /** A player's own body. It is carried by the player, never by muscles, but comes apart the same way. */
+  addSelf(owner) {
+    const id = SELF + owner; if (this.selves.has(id)) this.remove(id);
+    const model = new Ape(this.asset, id);
+    const a = { model, owner, rb: new Map(), joints: [], stun: 0, blood: 100, bleed: 0, fear: 0, gibs: [], held: new Map() };
+    this.selves.set(id, a);
+    for (const B of model.bodies.values()) this.makeBody(a, B, new V3(B.id, -40, owner * 3), new Q4());
+    this.onop(id, { t: 'spawn' }); return a;
+  }
+  /** Moves the attached parts to where the player is. place(bodyId, B) -> {p, q} */
+  drive(a, place) {
+    for (const [id, rb] of a.rb) if (rb.isKinematic()) { const o = place(a.model.body(id)); if (o) { rb.setNextKinematicTranslation(o.p); rb.setNextKinematicRotation(o.q); } }
+  }
+  /** After a change: whatever no longer hangs on the torso starts to fall. */
+  shed(a) {
+    const on = a.model.connected(0);
+    for (const [id, rb] of a.rb) if (!on.has(id) && rb.isKinematic()) { rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true); this.collide(a, a.model.body(id), rb); }
+    for (const j of a.model.joints) if (j.state < 2 && !on.has(j.a) && !on.has(j.b) && !a.joints[j.i]) this.makeJoint(a, j);
+  }
   remove(id) {
-    const a = this.apes.get(id); if (!a) return;
+    const a = this.get(id); if (!a) return;
     for (const b of a.rb.keys()) this.dropBody(a, b);
-    this.apes.delete(id); this.onop(id, { t: 'remove' });
+    this.apes.delete(id); this.selves.delete(id); this.onop(id, { t: 'remove' });
   }
   clear() { for (const id of [...this.apes.keys()]) this.remove(id); }
 
   makeBody(a, B, p, q, vel, ang) {
     const W = this.phys.world;
-    const d = RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setLinearDamping(.15).setAngularDamping(B.gib ? 1.2 : 2).setCcdEnabled(!!B.gib);
+    const d = (a.owner !== undefined && !B.gib && !B.flags.loose ? RAPIER.RigidBodyDesc.kinematicPositionBased() : RAPIER.RigidBodyDesc.dynamic()).setTranslation(p.x, p.y, p.z).setRotation(q).setLinearDamping(.15).setAngularDamping(B.gib ? 1.2 : 2).setCcdEnabled(!!B.gib);
     if (vel) d.setLinvel(vel.x, vel.y, vel.z); if (ang) d.setAngvel(ang);
     const rb = W.createRigidBody(d);
     a.rb.set(B.id, rb); this.collide(a, B, rb);
@@ -52,9 +74,14 @@ export class ApeSim {
     const step = Math.max(1, Math.floor(n / 110)); let k = 0;
     for (const m of src) for (let i = 0; i < m.geo.pos.length; i += 3) if (k++ % step === 0) pts.push(m.geo.pos[i] - B.center[0], m.geo.pos[i + 1] - B.center[1], m.geo.pos[i + 2] - B.center[2]);
     const cd = RAPIER.ColliderDesc.convexHull(new Float32Array(pts)) || RAPIER.ColliderDesc.ball(.02);
-    const g = B.gib ? groups(GROUP.GIB, GROUP.WORLD) : groups(GROUP.APE, GROUP.WORLD | GROUP.APE);
+    const g = rb.isKinematic() ? groups(GROUP.SELF, 7) : B.gib ? groups(GROUP.GIB, GROUP.WORLD) : groups(GROUP.APE, GROUP.WORLD | GROUP.APE);
     const c = W.createCollider(cd.setMass(B.mass).setFriction(.8).setRestitution(.05).setCollisionGroups(g), rb);
     this.byCollider.set(c.handle, [a, B.id]);
+    if (B.flags.spine) for (const m of B.meshes) if (m.name === 'spine') { // a torn-off head drags its backbone
+      let lo = 1e9, hi = -1e9, z = 0, n = 0; for (let i = 0; i < m.geo.pos.length; i += 3) { lo = Math.min(lo, m.geo.pos[i + 1]); hi = Math.max(hi, m.geo.pos[i + 1]); z += m.geo.pos[i + 2]; n++; }
+      const s = W.createCollider(RAPIER.ColliderDesc.capsule(Math.max(.01, (hi - lo) / 2 - .02), .02).setTranslation(-B.center[0], (lo + hi) / 2 - B.center[1], z / n - B.center[2]).setMass(.5).setFriction(.8).setCollisionGroups(g), rb);
+      this.byCollider.set(s.handle, [a, B.id]);
+    }
   }
   dropBody(a, id) {
     const rb = a.rb.get(id); if (!rb) return;
@@ -66,6 +93,7 @@ export class ApeSim {
   makeJoint(a, j) {
     if (a.joints[j.i]) { this.phys.world.removeImpulseJoint(a.joints[j.i].h, true); a.joints[j.i] = null; }
     if (j.state > 1) return;
+    if (a.owner !== undefined && a.rb.get(j.a)?.isKinematic()) return;
     const A = a.model.body(j.a), B = a.model.body(j.b), ra = a.rb.get(j.a), rb = a.rb.get(j.b);
     if (!A || !B || !ra || !rb) return;
     const pa = v3(j.anchor).sub(v3(A.center)), pb = v3(j.anchor).sub(v3(B.center));
@@ -101,7 +129,8 @@ export class ApeSim {
     }
     if (r.dislocated) { this.makeJoint(a, r.dislocated); a.stun = Math.max(a.stun, 1.1); a.fear = 6; }
     if (r.removed) for (const B of r.removed) this.dropBody(a, B.id);
-    if (wasAlive && !m.alive) this.onfx({ k: 'die', p: a.rb.get(0) ? arr(a.rb.get(0).translation()) : null });
+    if (a.owner !== undefined) this.shed(a);
+    if (wasAlive && !m.alive && a.owner === undefined) this.onfx({ k: 'die', p: a.rb.get(0) ? arr(a.rb.get(0).translation()) : null });
     this.onop(m.id, op, r);
     return r;
   }
@@ -114,6 +143,7 @@ export class ApeSim {
     for (const a of this.apes.values()) this.muscles(a, dt);
     this.phys.step(dt);
     let gibs = 0; for (const a of this.apes.values()) gibs += a.gibs.length;
+    for (const a of this.selves.values()) while (a.gibs.length > 24) this.op(a, { t: 'gone', b: a.gibs[0] });
     for (const a of this.apes.values()) {
       while (gibs > MAX_GIBS && a.gibs.length) { this.op(a, { t: 'gone', b: a.gibs[0] }); gibs--; }
       const c = a.rb.get(0); if (!c || c.translation().y < -25 || !Number.isFinite(c.translation().y)) this.remove(a.model.id);
@@ -182,7 +212,8 @@ export class ApeSim {
     const w = rb.angvel(), k = s < 1e-5 ? 0 : Math.min(max, an * 14) / s;
     rb.setAngvel({ x: w.x + (d.x * k - w.x) * gain, y: w.y + (d.y * k - w.y) * gain, z: w.z + (d.z * k - w.z) * gain }, true);
   }
-  hurt(a, amount, stun) { a.blood -= amount; a.stun = Math.max(a.stun, stun); a.fear = 6; if (a.blood <= 0 && a.model.alive) this.op(a, { t: 'die' }); }
+  hurt(a, amount, stun) {
+    if (a.owner !== undefined) return; a.blood -= amount; a.stun = Math.max(a.stun, stun); a.fear = 6; if (a.blood <= 0 && a.model.alive) this.op(a, { t: 'die' }); }
 }
 export const v = t => new V3(t.x, t.y, t.z);
 export const q = t => new Q4(t.x, t.y, t.z, t.w);

@@ -2,9 +2,9 @@
 import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { GROUP, groups, RAPIER } from './physics.js';
 import { pickInside } from './ape.js';
-import { v, q, arr, angle } from './apesim.js';
+import { v, q, arr, angle, SELF } from './apesim.js';
 
-const TOUCH = groups(7, GROUP.APE | GROUP.GIB), ID = { x: 0, y: 0, z: 0, w: 1 };
+const TOUCH = groups(7, GROUP.APE | GROUP.GIB | GROUP.SELF), ID = { x: 0, y: 0, z: 0, w: 1 };
 export const TUNE = { punch: 2.3, dislocate: .13, rip: .24, flap: .13, item: .10, solo: .36, twist: 1.45, twistRip: 2.6 };
 export const BLADE = { from: .07, to: .66 };
 const FIST = new V3(0, 0, -1);
@@ -12,6 +12,16 @@ const FIST = new V3(0, 0, -1);
 export class Hands {
   constructor(sim) { this.sim = sim; this.list = []; this.shape = new RAPIER.Ball(.055); this.near = new RAPIER.Ball(.11); }
   add(player) { const hs = [0, 1].map(i => ({ player, i, p: new V3(), q: new Q4(), vel: new V3(), last: null, hold: null, grip: false, cool: 0, cuts: new Map(), stress: 0 })); this.list.push(...hs); return hs; }
+  /** May this hand touch that body? A living player's body can only be hurt by that player, and not by the arm doing it. */
+  can(h, o, why) {
+    if (!o) return false; const [a, id] = o; if (a.owner === undefined) return true;
+    if (!a.rb.get(id)?.isKinematic()) return true;
+    if (a.owner !== h.player || (why === 'cut' && !h.trig)) return false;
+    return a.model.body(id).part.slice(-1) !== (h.i ? 'R' : 'L');
+  }
+  filter(h, why) { return c => this.can(h, this.sim.byCollider.get(c.handle), why); }
+  /** False once that arm has lost its hand. */
+  armed(h) { const a = this.sim.get(SELF + h.player); return !a || a.model.connected(0).has(h.i ? 7 : 6); }
   drop(player) { this.list = this.list.filter(h => h.player !== player); }
 
   /** inp: {hands:[{p:V3,q:Q4,grip,blade}], power} — called every physics step */
@@ -22,6 +32,7 @@ export class Hands {
       h.p.copy(n.p); h.q.copy(n.q);
       h.vel.lerp(h.p.clone().sub(h.last).divideScalar(dt), .45);
       h.cool = Math.max(0, h.cool - dt);
+      h.trig = !!n.trig; if (!this.armed(h)) { h.hold = null; h.grip = false; h.stress = 0; return; }
       const pressed = n.grip && !h.grip; h.grip = n.grip;
       if (!n.grip) h.hold = null;
       if (pressed) this.grab(h);
@@ -41,10 +52,12 @@ export class Hands {
   grab(h) {
     let best = null, bd = 1e9;
     for (const [a, id] of this.touching(h.p, this.near)) {
-      const rb = a.rb.get(id), B = a.model.body(id); if (!rb || !B) continue;
+      const rb = a.rb.get(id), B = a.model.body(id); if (!rb || !B || !this.can(h, [a, id])) continue;
+      const own = rb.isKinematic();
       const pr = rb.collider(0).projectPoint(h.p, true); let d = pr ? v(pr.point).distanceTo(h.p) : 1;
       const rest = this.sim.toRest(a, id, h.p), what = pickInside(B, arr(rest));
       if (what.kind === 'item') d -= .2; else if (what.kind === 'flap') d -= .02; if (B.gib) d -= .03;
+      if (own) { if (what.kind === 'part' && id === 0) continue; d += .06; } // apes win over your own body
       if (d < bd) { bd = d; best = { a, id, rest: arr(rest), what, rel: q(rb.rotation()).invert().multiply(h.q), t: 0 }; }
     }
     if (best) { h.hold = best; this.sim.onfx({ k: 'grab', p: arr(h.p), who: h.player, h: h.i }); }
@@ -54,12 +67,12 @@ export class Hands {
 
   pull(h, dt) {
     const H = h.hold, { a, id } = H, sim = this.sim, rb = a.rb.get(id), B = a.model.body(id);
-    if (!rb || !B || !sim.apes.has(a.model.id)) { h.hold = null; return; }
+    if (!rb || !B || sim.get(a.model.id) !== a) { h.hold = null; return; }
     const at = sim.toWorld(a, id, H.rest), err = h.p.clone().sub(at), e = err.length();
     if (e > 1.6) { h.hold = null; return; }
-    const M = this.mass(a, id), light = M < 6;
+    const own = rb.isKinematic(), M = this.mass(a, id), light = !own && M < 6;
     const vel = v(rb.linvel()).add(v(rb.angvel()).cross(at.clone().sub(v(rb.translation()))));
-    if (light) {
+    if (own) { /* carried by the player: nothing to push, only strain to measure */ } else if (light) {
       const want = err.clone().multiplyScalar(22).add(h.vel); if (want.length() > 14) want.setLength(14);
       rb.setLinvel(want.sub(v(rb.angvel()).cross(at.clone().sub(v(rb.translation()))).multiplyScalar(.5)), true);
     } else {
@@ -69,7 +82,7 @@ export class Hands {
       a.stun = Math.max(a.stun, e > .12 ? .25 : 0);
     }
     const goal = h.q.clone().multiply(H.rel.clone().invert()), tw = angle(goal, q(rb.rotation()));
-    sim.steer(rb, q(rb.rotation()), goal, light || B.mass < 5 ? .55 : .16, 16);
+    if (!own) sim.steer(rb, q(rb.rotation()), goal, light || B.mass < 5 ? .55 : .16, 16);
     a.held.set(id, sim.time);
     H.t += dt;
     if (H.t < .12) return;
@@ -91,7 +104,7 @@ export class Hands {
     const ra = a.rb.get(j.a), rc = a.rb.get(j.b); if (!ra || !rc) return;
     const limit = other ? 1 : TUNE.solo / TUNE.rip;
     const neck = j.i === 0 ? 1.15 : 1;
-    const turn = this.twist(j, q(ra.rotation()), q(rc.rotation()));
+    const turn = own ? tw * .8 : this.twist(j, q(ra.rotation()), q(rc.rotation()));
     const pullN = strain / (TUNE.rip * limit * neck), disN = strain / (TUNE.dislocate * limit * neck);
     h.stress = Math.min(1, Math.max(j.state ? pullN : disN, turn / (j.state ? TUNE.twistRip : TUNE.twist)) * .95);
     H.over = (disN > 1 || turn > TUNE.twist) && (other || same || light || disN > 1) ? (H.over || 0) + dt : 0;
@@ -134,9 +147,12 @@ export class Hands {
 
   punch(h, power) {
     const d = h.p.clone().sub(h.last), sp = h.vel.length(); if (h.cool || h.grip || sp < TUNE.punch || d.lengthSq() < 1e-8 || d.length() > .4) return; // over .4 m in one step is a tracking jump
-    const hit = this.sim.phys.world.castShape(h.last, ID, d, this.shape, 0, 1, true, undefined, TOUCH); if (!hit) return;
+    const hit = this.sim.phys.world.castShape(h.last, ID, d, this.shape, 0, 1, true, undefined, TOUCH, undefined, undefined, this.filter(h)); if (!hit) return;
     const o = this.sim.byCollider.get(hit.collider.handle); if (!o) return;
-    const [a, id] = o, rb = a.rb.get(id), dir = h.vel.clone().normalize(), s = Math.min(sp, 9) * (power ? 3.2 : 1);
+    const [a, id] = o, rb = a.rb.get(id), dir = h.vel.clone().normalize();
+    // arms brush past you all the time while climbing, so hitting yourself has to be on purpose
+    if (rb.isKinematic() && (sp < 2.8 || dir.dot(v(rb.translation()).sub(h.p).normalize()) < .7)) return;
+    const s = Math.min(sp, 9) * (power ? 3.2 : 1);
     const p = h.last.clone().addScaledVector(d, hit.time_of_impact).addScaledVector(dir, .05);
     h.cool = .22;
     rb.applyImpulseAtPoint(dir.clone().multiplyScalar(s * (a.model.body(id).gib ? .25 : 4.2)), p, true);
@@ -162,7 +178,7 @@ export class Hands {
       const a = h.last.clone().addScaledVector(f0, k), b = h.p.clone().addScaledVector(f1, k), d = b.clone().sub(a);
       this.sim.phys.world.intersectionsWithRay(new RAPIER.Ray(a, d), 1, true, r => {
         const o = this.sim.byCollider.get(r.collider.handle); if (o) { const key = o[0].model.id + ':' + o[1]; if (!found.has(key)) found.set(key, [o, a.clone().addScaledVector(d, r.timeOfImpact)]); } return true;
-      }, undefined, TOUCH);
+      }, undefined, TOUCH, undefined, undefined, this.filter(h, 'cut'));
     }
     for (const [key, [[a, id], at]] of found) {
       if ((h.cuts.get(key) || 0) > now) continue;

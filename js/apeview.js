@@ -53,7 +53,7 @@ export function toBuffer(g) {
 }
 
 export class ApeView {
-  constructor(scene, model) { this.scene = scene; this.model = model; this.parts = new Map(); this.root = new THREE.Group(); scene.add(this.root); for (const B of model.bodies.values()) this.sync(B); }
+  constructor(scene, model, worn = false) { this.worn = worn; this.scene = scene; this.model = model; this.parts = new Map(); this.root = new THREE.Group(); scene.add(this.root); for (const B of model.bodies.values()) this.sync(B); }
   sync(B) {
     let P = this.parts.get(B.id);
     if (!P) {
@@ -69,12 +69,14 @@ export class ApeView {
       const o = new THREE.Mesh(geo, mat); o.position.set(-B.center[0], -B.center[1], -B.center[2]); o.receiveShadow = true; P.g.add(o); return o;
     };
     const fur = B.meshes.filter(m => m.fur), gore = B.open ? B.meshes.filter(m => !m.fur) : [];
-    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = furMaterial(B.wounds)) : baseFur));
+    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = furMaterial(B.wounds)) : this.worn ? avatarFur : baseFur));
     if (gore.length) P.gore = mk(gore, goreMat);
-    if (P.mat) setWounds(P.mat, B.wounds);
+    if (P.mat) { setWounds(P.mat, B.wounds); this.sides(P, B); }
     P.center = B.center;
   }
-  wound(B) { const P = this.parts.get(B.id); if (!P) return; if (!P.mat) { P.mat = furMaterial(B.wounds); if (P.fur) P.fur.material = P.mat; } setWounds(P.mat, B.wounds); }
+  wound(B) { const P = this.parts.get(B.id); if (!P) return; if (!P.mat) { P.mat = furMaterial(B.wounds); if (P.fur) P.fur.material = P.mat; } this.sides(P, B); setWounds(P.mat, B.wounds); }
+  /** A body you wear only shows its inside once it is open, so you never look out through your own skin. */
+  sides(P, B) { const s = this.worn && !B.open ? THREE.FrontSide : THREE.DoubleSide; if (P.mat.side !== s) { P.mat.side = s; P.mat.needsUpdate = true; } }
   /** Refreshes what an op touched. r is the record returned by Ape.apply. */
   changed(op, r) {
     if (op.t === 'wound') return this.wound(this.model.body(op.b));
@@ -92,12 +94,12 @@ const J = n => JOINTS.find(j => j.name === n);
 const basis = (x, pole) => { const y = pole.clone().addScaledVector(x, -pole.dot(x)); if (y.lengthSq() < 1e-6) y.set(0, 0, 1).addScaledVector(x, -x.z); y.normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y))); };
 
 export class Avatar {
-  constructor(scene, asset, { local = false, name = '' } = {}) {
+  constructor(scene, asset, { local = false, name = '', bare = false } = {}) {
     this.root = new THREE.Group(); scene.add(this.root); this.parts = {}; this.local = local; this.yaw = null;
     const hand = Object.values(asset.meshes);
     for (const p of PARTS) {
-      if (local && p === 'Head') continue;
       const pivot = p === 'Body' ? [0, .61 * S, 0] : p === 'Head' ? [0, .80 * S, .02] : J({ U: 'shoulder', F: 'elbow', H: 'wrist' }[p[0]] + p.slice(-1)).anchor;
+      if (bare) { const g = new THREE.Group(); g.userData.pivot = V(...pivot); this.root.add(g); this.parts[p] = g; continue; }
       const geo = cache.get(p) || (cache.set(p, toBuffer(mergeGeometry(hand.filter(m => m.part === p && m.fur).map(m => m.geo)))), cache.get(p));
       const g = new THREE.Group(), o = new THREE.Mesh(geo, avatarFur); o.position.set(-pivot[0], -pivot[1], -pivot[2]); o.receiveShadow = true; o.frustumCulled = false; g.add(o); this.root.add(g); this.parts[p] = g;
     }
@@ -112,6 +114,8 @@ export class Avatar {
     this.plat = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), new THREE.MeshBasicMaterial({ color: 0x18b4ff, transparent: true, opacity: .75 })); m.visible = false; scene.add(m); return m; });
     if (name) this.root.add(this.tag = nameTag(name));
   }
+  /** Where a piece of this player's body is: c is its rest-space centre. */
+  place(part, c) { const g = this.parts[part]; return { p: V(...c).sub(g.userData.pivot).multiply(g.scale).applyQuaternion(g.quaternion).add(g.position), q: g.quaternion, s: g.scale.x }; }
   /** head/hands are world poses {p,q}; hands are the wrists' target positions. */
   pose(head, hands, opt = {}, dt = .016) {
     const turn = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI);
@@ -135,7 +139,8 @@ export class Avatar {
       U.position.copy(sh); U.quaternion.copy(basis(el.clone().sub(sh).normalize(), pole)).multiply(A.r1); U.scale.setScalar(k);
       F.position.copy(el); F.quaternion.copy(basis(wrist.clone().sub(el).normalize(), pole)).multiply(A.r2); F.scale.setScalar(k);
       G.position.copy(wrist); G.quaternion.copy(hq).multiply(basis(V(0, 0, -1), V(0, 1, 0))).multiply(this.handRest);
-      const b = this.blades[i]; b.visible = !!opt.blades; b.position.copy(H.p); b.quaternion.copy(hq);
+      const b = this.blades[i]; b.visible = !!opt.blades && !opt.gone?.[i];
+      const dis = opt.dis; if (dis) { const n = 1 + i * 3, a = dis[n] === 1 ? .045 : 0, e = dis[n + 1] === 1 ? .05 : 0, w = dis[n + 2] === 1 ? .035 : 0; U.position.y -= a; F.position.y -= a * .6 + e; G.position.y -= e * .4 + w; } b.position.copy(H.p); b.quaternion.copy(hq);
     });
     if (this.tag) this.tag.position.copy(head.p).add(V(0, .3, 0));
   }

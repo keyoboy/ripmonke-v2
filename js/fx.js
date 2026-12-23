@@ -49,7 +49,7 @@ export class Fx {
       s.play(f.k, p); this.burst(p, d, f.k === 'squelch' ? 14 : 46, f.k === 'slice' ? 4 : 2.8, .8); for (let i = 0; i < 3; i++) this.splat(V(p.x + R(-.3, .3), 0, p.z + R(-.3, .3)), R(.35, .75));
       if (f.b && f.r && f.k !== 'squelch') for (const b of f.b) { const c = centre(f.a, b); if (c) this.spurts.push({ a: f.a, b, r: f.r, c, t: 0, acc: 0 }); } if (this.spurts.length > 12) this.spurts.splice(0, this.spurts.length - 12);
     }
-    if (f.k === 'die' && f.p) s.play('die', p); if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'grab') s.play('grab', p, .5);
+    if (f.k === 'die' && f.p) s.play('die', p); if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'heal') s.play('heal', p); if (f.k === 'grab') s.play('grab', p, .5);
   }
 }
 
@@ -69,7 +69,7 @@ export class Sound {
     if (k === 'rip') { h(0, .34, 'bandpass', 900, 2600, 1.4, .9); for (let i = 0; i < 7; i++) h(i * .035, .04, 'highpass', 1800, 900, 1, .5); wet(9, .1); t(.02, .1, 'square', 180, 50, .2); }
     if (k === 'squelch') { wet(8); t(0, .16, 'sine', 210, 70, .5); } if (k === 'slice') { h(0, .16, 'bandpass', 5200, 1600, 2, 1); t(0, .3, 'sine', 2900, 2100, .06); wet(6, .05); }
     if (k === 'die') { t(0, .7, 'sawtooth', 230, 62, .16); h(0, .6, 'bandpass', 700, 260, 3, .22); } if (k === 'spawn') { t(0, .16, 'sine', 180, 620, .5); t(.12, .22, 'triangle', R(240, 300), 180, .3); t(.3, .16, 'triangle', R(260, 340), 200, .25); }
-    if (k === 'grab') h(0, .06, 'lowpass', 900, 300, 1, .6); if (k === 'slap') { h(0, .05, 'lowpass', 1500, 260, 1, .7); t(0, .06, 'sine', 120, 60, .3); } if (k === 'click') { t(0, .05, 'square', 900, 700, .12); } if (k === 'unlock') [523, 659, 784, 1046].forEach((f, i) => t(i * .09, .35, 'triangle', f, f, .3)); if (k === 'blades') { h(0, .25, 'bandpass', 2400, 6000, 4, .6); t(0, .5, 'sine', 3100, 2900, .08); } if (k === 'creak') t(0, .12, 'sawtooth', R(90, 160), R(70, 120), .06);
+    if (k === 'grab') h(0, .06, 'lowpass', 900, 300, 1, .6); if (k === 'slap') { h(0, .05, 'lowpass', 1500, 260, 1, .7); t(0, .06, 'sine', 120, 60, .3); } if (k === 'click') { t(0, .05, 'square', 900, 700, .12); } if (k === 'unlock') [523, 659, 784, 1046].forEach((f, i) => t(i * .09, .35, 'triangle', f, f, .3)); if (k === 'heal') { [392, 587, 784, 1175].forEach((f, i) => t(i * .06, .3, 'sine', f, f * 1.02, .3)); wet(4); } if (k === 'blades') { h(0, .25, 'bandpass', 2400, 6000, 4, .6); t(0, .5, 'sine', 3100, 2900, .08); } if (k === 'creak') t(0, .12, 'sawtooth', R(90, 160), R(70, 120), .06);
   }
   ambience() { const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), d = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 480; f.Q.value = .5; g.gain.value = .035; l.frequency.value = .09; d.gain.value = 190; l.connect(d); d.connect(f.frequency); s.connect(f); f.connect(g); g.connect(this.out); s.start(); l.start();
     const bird = () => { if (c.state === 'running') { const o = this.bus(V(R(-14, 14), R(4, 9), R(-14, 14)), .5), f = R(2100, 3900), n = 2 + Math.floor(R(0, 4)); for (let i = 0; i < n; i++) this.tone(o, i * R(.11, .15), .09, 'sine', f * R(.9, 1.1), f * R(1, 1.35), .16); } setTimeout(bird, R(1400, 5200)); }; bird(); }

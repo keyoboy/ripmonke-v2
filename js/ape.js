@@ -119,7 +119,11 @@ export class Ape {
     const A = this.body(J.a), B = this.body(J.b);
     if (A) this.stump(A, J.na, J.anchor, J.oa, r);
     if (B) this.stump(B, J.nb.map(x => -x), J.anchor, -J.ob, r);
-    if (j === 0) this.alive = false;
+    if (j === 0) {
+      this.alive = false;
+      const bone = m => m.name === 'spine'; // the backbone slides out with the head
+      if (A && B && A.meshes.some(bone)) { B.meshes.push(...A.meshes.filter(bone)); A.meshes = A.meshes.filter(m => !bone(m)); B.flags.spine = true; }
+    }
     return { changed: [A, B].filter(Boolean), torn: J };
   }
 

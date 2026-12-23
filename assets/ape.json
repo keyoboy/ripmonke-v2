@@ -141,9 +141,18 @@
 "part": "Body",
 "kind": "frame",
 "fur": false,
-"verts": 3254,
-"tris": 5200,
+"verts": 1704,
+"tris": 2600,
 "at": 350688
+},
+{
+"name": "cage",
+"part": "Body",
+"kind": "frame",
+"fur": false,
+"verts": 1964,
+"tris": 3400,
+"at": 443232
 },
 {
 "name": "lungL",
@@ -152,7 +161,7 @@
 "fur": false,
 "verts": 352,
 "tris": 700,
-"at": 530232
+"at": 554736
 },
 {
 "name": "lungR",
@@ -161,7 +170,7 @@
 "fur": false,
 "verts": 352,
 "tris": 700,
-"at": 551304
+"at": 575808
 },
 {
 "name": "heart",
@@ -170,7 +179,7 @@
 "fur": false,
 "verts": 552,
 "tris": 1100,
-"at": 572376
+"at": 596880
 },
 {
 "name": "liver",
@@ -179,7 +188,7 @@
 "fur": false,
 "verts": 302,
 "tris": 600,
-"at": 605448
+"at": 629952
 },
 {
 "name": "stomach",
@@ -188,7 +197,7 @@
 "fur": false,
 "verts": 352,
 "tris": 700,
-"at": 623520
+"at": 648024
 },
 {
 "name": "guts",
@@ -197,7 +206,7 @@
 "fur": false,
 "verts": 1836,
 "tris": 3600,
-"at": 644592
+"at": 669096
 },
 {
 "name": "kidneyL",
@@ -206,7 +215,7 @@
 "fur": false,
 "verts": 132,
 "tris": 260,
-"at": 753888
+"at": 778392
 },
 {
 "name": "kidneyR",
@@ -215,7 +224,7 @@
 "fur": false,
 "verts": 132,
 "tris": 260,
-"at": 761760
+"at": 786264
 },
 {
 "name": "pack",
@@ -224,7 +233,7 @@
 "fur": false,
 "verts": 408,
 "tris": 800,
-"at": 769632
+"at": 794136
 },
 {
 "name": "skull",
@@ -233,7 +242,7 @@
 "fur": false,
 "verts": 1632,
 "tris": 3240,
-"at": 793920
+"at": 818424
 },
 {
 "name": "skullcap",
@@ -242,7 +251,7 @@
 "fur": false,
 "verts": 451,
 "tris": 898,
-"at": 891552
+"at": 916056
 },
 {
 "name": "jaw",
@@ -251,7 +260,7 @@
 "fur": false,
 "verts": 502,
 "tris": 1000,
-"at": 918564
+"at": 943068
 },
 {
 "name": "tongue",
@@ -260,7 +269,7 @@
 "fur": false,
 "verts": 102,
 "tris": 200,
-"at": 948636
+"at": 973140
 },
 {
 "name": "brain",
@@ -269,7 +278,7 @@
 "fur": false,
 "verts": 1202,
 "tris": 2400,
-"at": 954708
+"at": 979212
 },
 {
 "name": "eyeL",
@@ -278,7 +287,7 @@
 "fur": false,
 "verts": 302,
 "tris": 572,
-"at": 1026780
+"at": 1051284
 },
 {
 "name": "eyeR",
@@ -287,7 +296,7 @@
 "fur": false,
 "verts": 302,
 "tris": 572,
-"at": 1044516
+"at": 1069020
 },
 {
 "name": "neck",
@@ -296,7 +305,7 @@
 "fur": false,
 "verts": 440,
 "tris": 700,
-"at": 1062252
+"at": 1086756
 },
 {
 "name": "humerusL",
@@ -305,7 +314,7 @@
 "fur": false,
 "verts": 402,
 "tris": 800,
-"at": 1086492
+"at": 1110996
 },
 {
 "name": "bicepL",
@@ -314,7 +323,7 @@
 "fur": false,
 "verts": 360,
 "tris": 552,
-"at": 1110564
+"at": 1135068
 },
 {
 "name": "ulnaL",
@@ -323,7 +332,7 @@
 "fur": false,
 "verts": 448,
 "tris": 900,
-"at": 1130148
+"at": 1154652
 },
 {
 "name": "flexorL",
@@ -332,7 +341,7 @@
 "fur": false,
 "verts": 360,
 "tris": 552,
-"at": 1157076
+"at": 1181580
 },
 {
 "name": "handbonesL",
@@ -341,7 +350,7 @@
 "fur": false,
 "verts": 582,
 "tris": 900,
-"at": 1176660
+"at": 1201164
 },
 {
 "name": "humerusR",
@@ -350,7 +359,7 @@
 "fur": false,
 "verts": 402,
 "tris": 800,
-"at": 1208412
+"at": 1232916
 },
 {
 "name": "bicepR",
@@ -359,7 +368,7 @@
 "fur": false,
 "verts": 360,
 "tris": 552,
-"at": 1232484
+"at": 1256988
 },
 {
 "name": "ulnaR",
@@ -368,7 +377,7 @@
 "fur": false,
 "verts": 448,
 "tris": 900,
-"at": 1252068
+"at": 1276572
 },
 {
 "name": "flexorR",
@@ -377,7 +386,7 @@
 "fur": false,
 "verts": 360,
 "tris": 552,
-"at": 1278996
+"at": 1303500
 },
 {
 "name": "handbonesR",
@@ -386,7 +395,7 @@
 "fur": false,
 "verts": 582,
 "tris": 900,
-"at": 1298580
+"at": 1323084
 }
 ]
 }

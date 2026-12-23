@@ -21,7 +21,7 @@ export function coolskiMenu(state, net) {
     if (page === 'kick') { p.title('KICK'); act('kick'); back(); }
     if (page === 'ban') { p.title('BAN'); act('ban'); back(); }
     if (page === 'other') { p.title('OTHER'); p.toggle('plat', 'PLATFORMS', 160, state.platforms, flip('platforms')); p.toggle('speed', 'SPEED BOOST', 274, state.speed, flip('speed')); p.toggle('arms', 'LONG ARMS', 388, state.longArms, flip('longArms')); p.toggle('punch', 'SUPER PUNCH', 502, state.superPunch, flip('superPunch')); p.text('PLATFORMS: SQUEEZE GRIP IN MID-AIR', 380, 650, 25, C.dim, 'center'); back(); }
-    if (page === 'monster') { p.title('BECOME MONSTER'); p.toggle('blades', 'BECOME BLADES', 160, state.blades, flip('blades')); p.text('SWING YOUR HANDS TO SLICE APES.', 380, 316, 26, C.dim, 'center'); p.text('YOU CAN STILL GRAB WITH GRIP.', 380, 356, 26, C.dim, 'center'); back(); }
+    if (page === 'monster') { p.title('BECOME MONSTER'); p.toggle('blades', 'BECOME BLADES', 160, state.blades, flip('blades')); p.text('SWING YOUR HANDS TO SLICE APES.', 380, 316, 26, C.dim, 'center'); p.text('YOU CAN STILL GRAB WITH GRIP.', 380, 356, 26, C.dim, 'center'); p.text('HOLD TRIGGER TO CUT YOURSELF TOO.', 380, 396, 26, C.dim, 'center'); back(); }
   };
   p.home = go('home'); return p;
 }

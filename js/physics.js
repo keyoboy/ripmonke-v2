@@ -2,7 +2,7 @@
 import RAPIER from '../vendor/rapier.js';
 import { Vector3 } from '../vendor/three.module.js';
 export { RAPIER };
-export const GROUP = { WORLD: 1, APE: 2, GIB: 4 };
+export const GROUP = { WORLD: 1, APE: 2, GIB: 4, SELF: 8 };
 export const groups = (member, filter) => ((member << 16) | filter) >>> 0;
 const ID = { x: 0, y: 0, z: 0, w: 1 };
 

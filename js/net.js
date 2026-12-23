@@ -1,5 +1,5 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, PROTO = 1;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, PROTO = 2;
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
 export const makeCode = (rnd = n => crypto.getRandomValues(new Uint32Array(1))[0] % n) => Array.from({ length: CODE_LEN }, () => ABC[rnd(ABC.length)]).join('');
 export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LEN);
@@ -14,14 +14,14 @@ export class BanList {
 }
 
 // ---- pose packets: head + two hands, 7 numbers each, then a flags byte
-export function packPose(head, hands, f) { const a = new Float32Array(22); [head, ...hands].forEach((o, i) => a.set([o.p.x, o.p.y, o.p.z, o.q.x, o.q.y, o.q.z, o.q.w], i * 7)); a[21] = (f.gripL ? 1 : 0) | (f.gripR ? 2 : 0) | (f.blades ? 4 : 0) | (f.power ? 8 : 0) | (f.platL ? 16 : 0) | (f.platR ? 32 : 0) | (f.jump ? 64 : 0); return Array.from(a, x => Math.round(x * 1e4) / 1e4); }
+export function packPose(head, hands, f) { const a = new Float32Array(22); [head, ...hands].forEach((o, i) => a.set([o.p.x, o.p.y, o.p.z, o.q.x, o.q.y, o.q.z, o.q.w], i * 7)); a[21] = (f.gripL ? 1 : 0) | (f.gripR ? 2 : 0) | (f.blades ? 4 : 0) | (f.power ? 8 : 0) | (f.platL ? 16 : 0) | (f.platR ? 32 : 0) | (f.jump ? 64 : 0) | (f.trigL ? 128 : 0) | (f.trigR ? 256 : 0); return Array.from(a, x => Math.round(x * 1e4) / 1e4); }
 /** Returns null unless it is 22 sane numbers: in bounds, unit rotations, hands within reach of the head. */
 export function readPose(a) {
   if (!Array.isArray(a) || a.length !== 22 || !a.every(x => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 200)) return null;
   const at = i => ({ p: [a[i], a[i + 1], a[i + 2]], q: a.slice(i + 3, i + 7) }), parts = [at(0), at(7), at(14)];
   for (const o of parts) { const l = Math.hypot(...o.q); if (l < .5 || l > 1.5) return null; o.q = o.q.map(x => x / l); }
   for (const o of parts.slice(1)) if (Math.hypot(...o.p.map((x, i) => x - parts[0].p[i])) > 3) return null;
-  const f = a[21] | 0; return { head: parts[0], hands: parts.slice(1), gripL: !!(f & 1), gripR: !!(f & 2), blades: !!(f & 4), power: !!(f & 8), platL: !!(f & 16), platR: !!(f & 32), jump: !!(f & 64) };
+  const f = a[21] | 0; return { head: parts[0], hands: parts.slice(1), gripL: !!(f & 1), gripR: !!(f & 2), blades: !!(f & 4), power: !!(f & 8), platL: !!(f & 16), platR: !!(f & 32), jump: !!(f & 64), trigL: !!(f & 128), trigR: !!(f & 256) };
 }
 // ---- body snapshots: ape id, body id, position in mm/4 and a 16 bit rotation
 export function packBodies(list) { const b = new Int16Array(list.length * 9), c = (v, k) => Math.max(-32767, Math.min(32767, Math.round(v * k))); list.forEach((o, i) => b.set([o.a, o.b, c(o.p.x, 500), c(o.p.y, 500), c(o.p.z, 500), c(o.q.x, 32767), c(o.q.y, 32767), c(o.q.z, 32767), c(o.q.w, 32767)], i * 9)); return b.buffer; }
@@ -59,6 +59,7 @@ export class Net {
       if (!this.peers.has(P.id)) return;
       if (m.t === 'pose') { const p = readPose(m.d); if (p) { P.pose = m.d; this.hooks.pose?.(P.id, p); } }
       else if (m.t === 'spawn') { if (now - (P.spawned || 0) > 700) { P.spawned = now; this.hooks.spawn?.(P.id); } }
+      else if (m.t === 'heal') { if (now - (P.healed || 0) > 400) { P.healed = now; this.hooks.heal?.(P.id); } }
       else if (m.t === 'clear') this.hooks.clear?.(P.id);
     });
     const gone = () => { clearTimeout(timer); if (P && this.peers.delete(P.id)) { this.hooks.left?.(P.id); this.sendRoster(); this.say(`${P.name} LEFT`); } };
