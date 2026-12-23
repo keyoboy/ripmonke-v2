@@ -145,13 +145,13 @@ export class Avatar {
 export function makeBlade() {
   const pos = [], idx = []; const N = 14;
   for (let i = 0; i <= N; i++) {
-    const t = i / N, z = -(.05 + .63 * t), w = .042 * (1 - t ** 2.4) + .001, y = .05 * Math.sin(t * 2.1) - .05 * t * t, th = .007 * (1 - t * .8);
+    const t = i / N, z = -(.05 + .63 * t), w = .058 * (1 - t ** 2.4) + .001, y = .05 * Math.sin(t * 2.1) - .05 * t * t, th = .016 * (1 - t * .85);
     pos.push(0, y + w, z, th, y + w * .2, z, 0, y - w * 1.1, z, -th, y + w * .2, z);
   }
   for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4; idx.push(a, b, a + 4, b, b + 4, a + 4); }
   let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
   const out = new THREE.Group();
-  for (const x of [-.022, .022]) { const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0x77818f, shininess: 140, specular: 0xffffff, emissive: 0x141c28, side: THREE.DoubleSide })); m.position.x = x; m.rotation.y = -x * 2.4; out.add(m); }
+  out.add(new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0x77818f, shininess: 140, specular: 0xffffff, emissive: 0x141c28, side: THREE.DoubleSide })));
   return out;
 }
 
