@@ -1,0 +1,47 @@
+# Ripmonke V2
+
+A gory VR ape sandbox that runs in the Quest browser. Swing your arms to move, spawn apes, take them apart, and bring friends in with a 5 letter code.
+
+## Play it
+
+The files are plain web pages: no build, no installs. VR needs an `https://` address.
+
+**GitHub Pages:** put this folder in a repository, then Settings > Pages > Deploy from a branch > `main` / root. Open the address it gives you in the Quest browser and press **Enter VR**.
+
+**On this computer (mouse play):** `npm start`, then open http://localhost:8080
+
+## Controls
+
+| | Headset | Mouse |
+|---|---|---|
+| Move | Push off the ground, trees and rocks | WASD, Space, Shift |
+| Turn | Right stick | Mouse |
+| Punch | Swing | Click / right click |
+| Grab | Grip | Hold Q / E |
+| Pull, twist | Move or turn your hand | Wheel, R |
+| Spawn ape | Red button on the stump | F, or click the button |
+| COOLSKI MENU | Y or X on the left hand | M |
+
+- **Dislocate** by twisting a limb, or hold the body with one hand and pull with the other. **Keep pulling** to rip it off.
+- **Chest:** pull the grey belly off, then the ribs, then the heart and lungs. Guts, liver and stomach come out once the belly is off.
+- **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
+- **The menu** is locked until you open the door in the big tree.
+
+## Friends
+
+Walk to the board. **Host a room** shows a code; your friend picks **Join a friend** and types it. Up to 6 players. The host's headset runs the apes, so the room closes when the host leaves.
+
+Codes go through the free public PeerJS service, and players then connect to each other directly, which means players' devices can see each other's internet address. Only play with people you trust. Some strict school or work networks block this.
+
+Kick and Ban only work for the host. A ban sticks to that friend's browser for 1-5 days, so clearing browser data gets round it.
+
+## Changing things
+
+- `js/interact.js` `TUNE`: how hard it is to punch, dislocate and rip
+- `js/locomotion.js`: jump strength, arm length
+- `js/forest.js`: the map
+- `tools/build_assets.py`: the skeleton and organs. Needs `pip install bpy`; rebuilds `assets/` from `source/`
+
+## Tests
+
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server), and `mouse.cjs`.

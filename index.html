@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ripmonke V2</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A gory VR ape sandbox with arm-swinging movement and friend codes.">
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#10180c;color:#f4f1e4;font:17px/1.5 "Trebuchet MS",system-ui,sans-serif;overflow:hidden}
+#view canvas{position:fixed;inset:0;display:block}
+#title{position:fixed;inset:0;overflow:auto;display:grid;align-content:end;padding:clamp(18px,5vw,64px);background:linear-gradient(transparent 5%,#0b1207d9 70%)}
+h1{margin:0;font:900 clamp(52px,11vw,132px)/.86 Impact,"Arial Black",sans-serif;color:#a24bff;text-shadow:0 5px 0 #4a1290,0 10px 34px #000a}
+h1 b{color:#d9131c;text-shadow:0 5px 0 #6b0508}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 16px}
+button{font-family:inherit;font-weight:800;font-size:20px;line-height:1;padding:18px 28px;min-height:56px;border:0;border-radius:12px;cursor:pointer;background:#a24bff;color:#fff}
+button#desk{background:#f4f1e4;color:#1b2512}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:4px solid #ffd84f;outline-offset:3px}
+p{margin:0 0 8px;max-width:68ch}kbd{font:700 14px/1 inherit;background:#f4f1e422;border-radius:5px;padding:3px 7px}
+#paused{position:fixed;inset:auto 0 12% 0;margin:auto;width:max-content}
+#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fffc;box-shadow:0 0 3px #000}
+#title:not([hidden])~#dot{display:none}
+</style>
+</head>
+<body>
+<div id="view"></div>
+<main id="title">
+  <h1>RIP<b>MONKE</b> V2</h1>
+  <div class="go"><button id="vr" disabled>Checking headset…</button><button id="desk" disabled>Play with mouse</button></div>
+  <p id="load">Growing the forest…</p>
+  <p id="note" role="status"></p>
+  <p>Open this page in your Quest browser for VR. Cartoon apes, lots of blood.</p>
+  <p>Mouse: <kbd>WASD</kbd> move, <kbd>F</kbd> spawn ape, <kbd>click</kbd> / <kbd>right click</kbd> punch, hold <kbd>Q</kbd> and <kbd>E</kbd> to grab with each hand, <kbd>wheel</kbd> pull, <kbd>R</kbd> twist, <kbd>M</kbd> menu once unlocked.</p>
+</main>
+<button id="paused" hidden>Click to keep playing</button>
+<div id="dot"></div>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+<script>addEventListener('error',e=>{document.getElementById('note').textContent='Something broke while loading: '+(e.message||'a file did not load')},true);addEventListener('unhandledrejection',e=>{document.getElementById('note').textContent='Something broke while loading: '+(e.reason&&e.reason.message)})</script>
+</body>
+</html>

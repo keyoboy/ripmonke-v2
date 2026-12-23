@@ -5,7 +5,7 @@ import { pickInside } from './ape.js';
 import { v, q, arr, angle } from './apesim.js';
 
 const TOUCH = groups(7, GROUP.APE | GROUP.GIB), ID = { x: 0, y: 0, z: 0, w: 1 };
-export const TUNE = { punch: 1.7, dislocate: .13, rip: .24, flap: .13, item: .10, solo: .36, twist: 1.45, twistRip: 2.6 };
+export const TUNE = { punch: 2.3, dislocate: .13, rip: .24, flap: .13, item: .10, solo: .36, twist: 1.45, twistRip: 2.6 };
 export const BLADE = { from: .07, to: .66 };
 const FIST = new V3(0, 0, -1);
 
@@ -28,6 +28,9 @@ export class Hands {
       if (h.hold) this.pull(h, dt); else { h.stress = 0; if (n.blade) this.cut(h, dt); else this.punch(h, inp.power); }
     });
   }
+
+  /** Call when a player snap turns or respawns, so the hands do not sweep through apes on the way. */
+  jumped(hands) { for (const h of hands) { h.last = null; h.hold = null; h.cool = .1; } }
 
   touching(p, shape) {
     const out = [];
@@ -130,7 +133,7 @@ export class Hands {
   }
 
   punch(h, power) {
-    const d = h.p.clone().sub(h.last), sp = h.vel.length(); if (h.cool || sp < TUNE.punch || d.lengthSq() < 1e-8) return;
+    const d = h.p.clone().sub(h.last), sp = h.vel.length(); if (h.cool || h.grip || sp < TUNE.punch || d.lengthSq() < 1e-8 || d.length() > .4) return; // over .4 m in one step is a tracking jump
     const hit = this.sim.phys.world.castShape(h.last, ID, d, this.shape, 0, 1, true, undefined, TOUCH); if (!hit) return;
     const o = this.sim.byCollider.get(hit.collider.handle); if (!o) return;
     const [a, id] = o, rb = a.rb.get(id), dir = h.vel.clone().normalize(), s = Math.min(sp, 9) * (power ? 3.2 : 1);

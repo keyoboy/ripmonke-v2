@@ -1,0 +1,16 @@
+<!doctype html><title>Ape anatomy viewer</title><body style="margin:0;background:#445"><script type="module">
+import * as T from '../vendor/three.module.js'; import {loadApe} from '../js/assets.js'; import {Ape} from '../js/ape.js'; import {ApeView,initApeView,Avatar} from '../js/apeview.js';
+await initApeView('../assets/'); const asset=await loadApe('../assets/'); const s=new T.Scene(); s.background=new T.Color(0x56606c);
+s.add(new T.HemisphereLight(0xffffff,0x554444,2)); const d=new T.DirectionalLight(0xffffff,2.2); d.position.set(1,2,3); s.add(d);
+const r=new T.WebGLRenderer({antialias:true}); r.setSize(1500,900); document.body.append(r.domElement); const c=new T.PerspectiveCamera(32,1500/900,.01,50); c.position.set(0,.35,4.1); c.lookAt(0,.22,0);
+const mk=(x,y,ry,ops,ex=0)=>{const a=new Ape(asset,1),v=new ApeView(s,a);for(const o of ops){if(o.id===0)o.id=a.next;const q=a.apply(o);if(!q){console.log('noop',JSON.stringify(o));continue}v.changed(o,q)}for(const [id,P] of v.parts){const B=a.body(id);P.g.position.set(...B.center);if(id>7){P.g.position.x+=ex*.4*(id-7);P.g.position.z+=ex*.25}}v.root.position.set(x,y,0);v.root.rotation.y=ry;return [a,v]};
+const F={t:'flap',b:0,id:0},FF={t:'flap',b:1,id:0},I=(n,b=0)=>({t:'item',b,name:n,id:0});
+const hide=(q)=>{for(const[id,P]of q[1].parts)if(id>7)P.g.visible=false};
+mk(-1.5,.45,.3,[{t:'wound',b:1,p:[.05,.5,.12],r:.06,k:1},{t:'wound',b:0,p:[0,.3,.13],r:.07,k:0}]);
+hide(mk(-.75,.45,.3,[F,FF])); hide(mk(0,.45,.3,[F,FF,I('ribs'),I('skullcap',1),I('eyeL',1)])); hide(mk(.75,.45,.3,[F,I('ribs'),I('heart'),I('lungL'),I('guts'),I('stomach'),I('liver'),FF,I('jaw',1)]));
+let q=mk(1.5,.45,.5,[{t:'tear',j:1},{t:'tear',j:0},{t:'tear',j:5}]);q[1].parts.get(1).g.position.y+=.22;for(const i of [2,4,6])q[1].parts.get(i).g.position.x+=.2;for(const i of [5,7])q[1].parts.get(i).g.position.y-=.18;
+q=mk(-1.4,-.5,.5,[{t:'slice',b:0,n:[0,.96,.28],d:.2,id:0},{t:'slice',b:1,n:[1,0,0],d:.01,id:0}]);q[1].parts.get(8).g.position.y-=.25;q[1].parts.get(8).g.rotation.x=.5;q[1].parts.get(9)&&(q[1].parts.get(9).g.position.x+=.22,q[1].parts.get(9).g.rotation.y=1.2);
+let x=-.5;for(const n of ['heart','lungL','liver','stomach','guts','brain','ribs','eyeL','humerusL']){const m=new T.Mesh((await import('../js/apeview.js')).toBuffer(asset.meshes[n].geo),new T.MeshPhongMaterial({vertexColors:true,shininess:70,specular:0x6a4a4a}));m.position.set(-asset.meshes[n].center[0],-asset.meshes[n].center[1],-asset.meshes[n].center[2]);const g=new T.Group();g.add(m);g.position.set(x,-.42,.3);g.scale.setScalar(n=='eyeL'?2.2:1.2);g.rotation.y=n=='eyeL'?.5:0;s.add(g);x+=.215}
+const av=new Avatar(s,asset,{name:'Friend'});av.pose({p:new T.Vector3(1.6,-.28,.2),q:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI+.4)},[{p:new T.Vector3(1.85,-.75,.6),q:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI)},{p:new T.Vector3(1.3,-.3,.6),q:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI)}],{blades:true});
+r.render(s,c);document.title='ready';
+</script>

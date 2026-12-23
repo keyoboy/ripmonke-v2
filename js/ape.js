@@ -41,8 +41,8 @@ function rng(seed) { let a = seed >>> 0 || 1; return () => { a ^= a << 13; a ^= 
 
 const flesh = r => (p, t) => {
   const k = .75 + .5 * r();
-  if (t === 1) return [205 * k, 120 * k, 95 * k].map(c => Math.min(255, c));      // skin and fat at the rim
-  return t ? [150 * k, 20 * k, 18 * k] : [105 * k, 8 * k, 10 * k];
+  if (t === 1) return [176 * k, 44 * k, 36 * k].map(c => Math.min(255, c));      // skin and fat at the rim
+  return t ? [142 * k, 14 * k, 14 * k] : [92 * k, 5 * k, 8 * k];
 };
 const tone = m => { const c = m.geo.col, i = 0; const q = [c[i], c[i + 1], c[i + 2]].map(x => x * .8); return (p, t) => t === 1 ? q.map(x => Math.min(255, x * 1.35)) : q; };
 

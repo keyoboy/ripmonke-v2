@@ -11,12 +11,13 @@ export class Locomotion {
     this.offset = T();            // rig position
     this.vel = T();
     this.hands = [this.hand(), this.hand()];
-    this.lastHead = null; this.history = [];
+    this.lastHead = null; this.history = []; this.jumps = 0;
     this.maxJump = 6.5; this.jumpMul = 1.12; this.armLength = 1.15;
-    this.events = [];
+    this.events = []; this.handsSolid = true; // off for mouse and keyboard
   }
   hand() { return { last: null, touching: false, pos: T(), n: new Vector3(0, 1, 0) }; }
   teleport(p, headLocal) {
+    this.jumps = (this.jumps || 0) + 1;
     this.offset.set(p.x - headLocal.x, p.y - headLocal.y, p.z - headLocal.z);
     this.vel.set(0, 0, 0); this.history.length = 0; this.lastHead = null;
     for (const h of this.hands) { h.last = null; h.touching = false; }
@@ -50,7 +51,7 @@ export class Locomotion {
     raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(p); this.hands[i].touching = false; } });
 
     const push = []; const now = [false, false];
-    raw.forEach((p, i) => {
+    if (this.handsSolid) raw.forEach((p, i) => {
       const h = this.hands[i], d = p.clone().sub(h.last); d.y -= 2 * G * dt * dt;
       const s = this.sweep(h.last, d, HAND_R, true);
       if (s.hit) {
@@ -85,10 +86,11 @@ export class Locomotion {
 
     raw.forEach((p, i) => {
       const h = this.hands[i]; p.add(delta);
+      if (!this.handsSolid) { h.last.copy(p); h.pos.copy(p); h.touching = false; return; }
       const s = this.sweep(h.last, p.clone().sub(h.last), HAND_R, true);
       if (s.hit) { now[i] = true; h.n.copy(s.hit); }
       h.last.copy(s.hit ? s.p : p);
-      if (now[i] && h.last.distanceTo(p) > .75) { h.last.copy(p); now[i] = false; } // unstick
+      if (now[i] && h.last.distanceTo(p) > .75) { h.last.copy(p); now[i] = false; this.jumps = (this.jumps || 0) + 1; } // unstick
       h.touching = now[i]; h.pos.copy(h.last);
     });
 

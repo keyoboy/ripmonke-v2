@@ -102,7 +102,7 @@ export class ApeSim {
     if (r.dislocated) { this.makeJoint(a, r.dislocated); a.stun = Math.max(a.stun, 1.1); a.fear = 6; }
     if (r.removed) for (const B of r.removed) this.dropBody(a, B.id);
     if (wasAlive && !m.alive) this.onfx({ k: 'die', p: a.rb.get(0) ? arr(a.rb.get(0).translation()) : null });
-    this.onop(m.id, op);
+    this.onop(m.id, op, r);
     return r;
   }
 

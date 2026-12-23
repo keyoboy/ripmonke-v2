@@ -1,0 +1,9 @@
+<!doctype html><title>Forest viewer</title><body style="margin:0"><script type="module">
+import * as T from '../vendor/three.module.js'; import {buildForest} from '../js/forest.js';
+import {makeWorld} from '../js/physics.js';
+const p=await makeWorld(); const s=new T.Scene(); const t=performance.now(); const f=buildForest(s,p); console.log('build ms',Math.round(performance.now()-t),'colliders',p.world.colliders.len());
+if(location.hash.includes('open')){f.hinge.userData.open=-1.7;f.placeDoor()}
+const r=new T.WebGLRenderer({antialias:true}); r.setSize(innerWidth,innerHeight); r.shadowMap.enabled=true; r.shadowMap.type=T.PCFShadowMap; r.toneMapping=T.ACESFilmicToneMapping; document.body.append(r.domElement);
+const n=location.hash.slice(1).split(',').map(Number); const c=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,200); c.position.set(n[0],n[1],n[2]); c.lookAt(n[3],n[4],n[5]); f.time.value=3;
+r.render(s,c); console.log(JSON.stringify(r.info.render)); document.title='ready';
+</script>

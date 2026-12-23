@@ -53,3 +53,4 @@ test('blades cut where they swing, and the ops rebuild the same ape', async () =
   s.run(300); for (const rb of s.a.rb.values()) assert.ok(Number.isFinite(rb.translation().y) && rb.translation().y > -1);
 });
 test('ape and gib counts stay capped', async () => { const s = await setup(); for (let i = 0; i < 12; i++) s.sim.spawn(V(i, .5, 5), 0); assert.equal(s.sim.apes.size, 8); s.run(50); });
+test('snap turning next to an ape is not a punch', async () => { const s = await setup(); s.run(200); const c = at(s, 1); s.inp.hands[0].p.set(c.x + .5, c.y, c.z); s.run(20); const n = s.ops.length; new Hands(s.sim).jumped(s.hs); s.inp.hands[0].p.set(c.x - .5, c.y, c.z); s.run(10); assert.equal(s.ops.length, n); });
