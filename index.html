@@ -34,8 +34,32 @@ p{margin:0 0 8px;max-width:68ch}kbd{font:700 14px/1 inherit;background:#f4f1e422
 </main>
 <button id="paused" hidden>Click to keep playing</button>
 <div id="dot"></div>
+<script>
+// Says which file is the problem when the game cannot start.
+{
+  const FILES = ['js/main.js', 'js/assets.js', 'js/physics.js', 'js/apesim.js', 'js/interact.js', 'js/ape.js', 'js/apeview.js', 'js/slice.js', 'js/forest.js', 'js/locomotion.js', 'js/fx.js', 'js/panel.js', 'js/menu.js', 'js/net.js', 'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.js', 'vendor/peerjs.min.js', 'assets/ape.json', 'assets/ape.bin', 'assets/ape.png'];
+  const note = document.getElementById('note'), load = document.getElementById('load'); let busy = false;
+  const tell = t => { note.textContent = t; load.hidden = true; };
+  const diagnose = async why => {
+    if (busy || document.body.dataset.ready) return; busy = true;
+    if (location.protocol === 'file:') return tell('This page was opened straight from a folder. It has to be on a website (https://) to run.');
+    tell('Something did not load. Checking the files…');
+    const bad = (await Promise.all(FILES.map(async f => {
+      try {
+        const r = await fetch(f, { cache: 'no-store' }), type = r.headers.get('content-type') || 'no type'; r.body?.cancel();
+        if (!r.ok) return `${f} is missing (error ${r.status})`;
+        if (f.endsWith('.js') && !/javascript|ecmascript/.test(type)) return `${f} is sent as "${type}" instead of JavaScript`;
+        if (!f.endsWith('.js') && /text\/html/.test(type)) return `${f} is missing (the host sent a web page instead)`;
+      } catch { return `${f} could not be reached`; }
+    }))).filter(Boolean);
+    tell(bad.length ? `${bad.length} file${bad.length > 1 ? 's' : ''} with a problem: ${bad.slice(0, 6).join('; ')}${bad.length > 6 ? '; and more' : ''}.` : `All the files are there, but the game could not start: ${why}`);
+  };
+  addEventListener('error', e => diagnose(e.message || 'a script was blocked'), true);
+  addEventListener('unhandledrejection', e => diagnose(e.reason?.message || String(e.reason)));
+}
+</script>
 <script src="vendor/peerjs.min.js"></script>
 <script type="module" src="js/main.js"></script>
-<script>addEventListener('error',e=>{document.getElementById('note').textContent='Something broke while loading: '+(e.message||'a file did not load')},true);addEventListener('unhandledrejection',e=>{document.getElementById('note').textContent='Something broke while loading: '+(e.reason&&e.reason.message)})</script>
+
 </body>
 </html>

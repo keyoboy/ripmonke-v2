@@ -1,5 +1,5 @@
 // Thin wrapper over Rapier. Groups keep loose organs from fighting the body they came from.
-import RAPIER from '../vendor/rapier.mjs';
+import RAPIER from '../vendor/rapier.js';
 import { Vector3 } from '../vendor/three.module.js';
 export { RAPIER };
 export const GROUP = { WORLD: 1, APE: 2, GIB: 4 };

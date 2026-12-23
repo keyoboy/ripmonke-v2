@@ -14,6 +14,9 @@ export function parseApe(meta, buf) {
   return { scale: meta.scale, meshes };
 }
 export async function loadApe(base = 'assets/') {
-  const [m, b] = await Promise.all([fetch(base + 'ape.json').then(r => r.json()), fetch(base + 'ape.bin').then(r => r.arrayBuffer())]);
+  const get = async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${base + f} did not load (error ${r.status})`); return r; };
+  const [m, b] = await Promise.all([get('ape.json').then(r => r.json()), get('ape.bin').then(r => r.arrayBuffer())]);
+  const end = m.meshes.reduce((n, x) => Math.max(n, x.at + x.verts * 36 + x.tris * 12), 0);
+  if (b.byteLength !== end) throw new Error(`${base}ape.bin is damaged: ${b.byteLength} bytes instead of ${end}. Upload it again as a binary file`);
   return parseApe(m, b);
 }
