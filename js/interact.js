@@ -1,0 +1,179 @@
+// Host only: what each player's two hands do to the apes. Works the same for local and remote players.
+import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
+import { GROUP, groups, RAPIER } from './physics.js';
+import { pickInside } from './ape.js';
+import { v, q, arr, angle } from './apesim.js';
+
+const TOUCH = groups(7, GROUP.APE | GROUP.GIB), ID = { x: 0, y: 0, z: 0, w: 1 };
+export const TUNE = { punch: 1.7, dislocate: .13, rip: .24, flap: .13, item: .10, solo: .36, twist: 1.45, twistRip: 2.6 };
+export const BLADE = { from: .07, to: .66 };
+const FIST = new V3(0, 0, -1);
+
+export class Hands {
+  constructor(sim) { this.sim = sim; this.list = []; this.shape = new RAPIER.Ball(.055); this.near = new RAPIER.Ball(.11); }
+  add(player) { const hs = [0, 1].map(i => ({ player, i, p: new V3(), q: new Q4(), vel: new V3(), last: null, hold: null, grip: false, cool: 0, cuts: new Map(), stress: 0 })); this.list.push(...hs); return hs; }
+  drop(player) { this.list = this.list.filter(h => h.player !== player); }
+
+  /** inp: {hands:[{p:V3,q:Q4,grip,blade}], power} — called every physics step */
+  update(hands, inp, dt) {
+    hands.forEach((h, i) => {
+      const n = inp.hands[i];
+      if (!h.last || h.p.distanceTo(n.p) > 1.5) { h.last = n.p.clone(); h.lastQ = n.q.clone(); h.vel.set(0, 0, 0); } else { h.last.copy(h.p); h.lastQ.copy(h.q); }
+      h.p.copy(n.p); h.q.copy(n.q);
+      h.vel.lerp(h.p.clone().sub(h.last).divideScalar(dt), .45);
+      h.cool = Math.max(0, h.cool - dt);
+      const pressed = n.grip && !h.grip; h.grip = n.grip;
+      if (!n.grip) h.hold = null;
+      if (pressed) this.grab(h);
+      if (h.hold) this.pull(h, dt); else { h.stress = 0; if (n.blade) this.cut(h, dt); else this.punch(h, inp.power); }
+    });
+  }
+
+  touching(p, shape) {
+    const out = [];
+    this.sim.phys.world.intersectionsWithShape(p, ID, shape, c => { const o = this.sim.byCollider.get(c.handle); if (o) out.push(o); return true; }, undefined, TOUCH);
+    return out;
+  }
+
+  grab(h) {
+    let best = null, bd = 1e9;
+    for (const [a, id] of this.touching(h.p, this.near)) {
+      const rb = a.rb.get(id), B = a.model.body(id); if (!rb || !B) continue;
+      const pr = rb.collider(0).projectPoint(h.p, true); let d = pr ? v(pr.point).distanceTo(h.p) : 1;
+      const rest = this.sim.toRest(a, id, h.p), what = pickInside(B, arr(rest));
+      if (what.kind === 'item') d -= .2; else if (what.kind === 'flap') d -= .02; if (B.gib) d -= .03;
+      if (d < bd) { bd = d; best = { a, id, rest: arr(rest), what, rel: q(rb.rotation()).invert().multiply(h.q), t: 0 }; }
+    }
+    if (best) { h.hold = best; this.sim.onfx({ k: 'grab', p: arr(h.p), who: h.player, h: h.i }); }
+  }
+
+  mass(a, id) { let m = 0; for (const c of a.model.connected(id)) m += a.model.body(c)?.mass || 0; return m; }
+
+  pull(h, dt) {
+    const H = h.hold, { a, id } = H, sim = this.sim, rb = a.rb.get(id), B = a.model.body(id);
+    if (!rb || !B || !sim.apes.has(a.model.id)) { h.hold = null; return; }
+    const at = sim.toWorld(a, id, H.rest), err = h.p.clone().sub(at), e = err.length();
+    if (e > 1.6) { h.hold = null; return; }
+    const M = this.mass(a, id), light = M < 6;
+    const vel = v(rb.linvel()).add(v(rb.angvel()).cross(at.clone().sub(v(rb.translation()))));
+    if (light) {
+      const want = err.clone().multiplyScalar(22).add(h.vel); if (want.length() > 14) want.setLength(14);
+      rb.setLinvel(want.sub(v(rb.angvel()).cross(at.clone().sub(v(rb.translation()))).multiplyScalar(.5)), true);
+    } else {
+      const f = err.clone().multiplyScalar(150).add(h.vel.clone().sub(vel).multiplyScalar(18)); f.y += 9.8 * .7;
+      f.multiplyScalar(Math.min(M, 26)); const cap = H.what.kind === 'part' ? 620 : 110; if (f.length() > cap) f.setLength(cap);
+      rb.applyImpulseAtPoint(f.multiplyScalar(dt), at, true);
+      a.stun = Math.max(a.stun, e > .12 ? .25 : 0);
+    }
+    const goal = h.q.clone().multiply(H.rel.clone().invert()), tw = angle(goal, q(rb.rotation()));
+    sim.steer(rb, q(rb.rotation()), goal, light || B.mass < 5 ? .55 : .16, 16);
+    a.held.set(id, sim.time);
+    H.t += dt;
+    if (H.t < .12) return;
+
+    // strain: how far the hands have been pulled past what the flesh allows
+    const other = this.list.find(o => o !== h && o.hold && o.hold.a === a && o.hold.id !== id && a.model.connected(id).has(o.hold.id));
+    const same = this.list.find(o => o !== h && o.hold && o.hold.a === a && o.hold.id === id);
+    const strain = other ? e + sim.toWorld(a, other.hold.id, other.hold.rest).distanceTo(other.p) : e;
+
+    if (H.what.kind !== 'part') {
+      const lim = (H.what.kind === 'flap' ? TUNE.flap : TUNE.item) * (light && !same ? 9 : 1);
+      // a light torso just follows the hand, so then speed does the job instead
+      const jerk = light && !same && h.vel.length() > 2.6;
+      h.stress = Math.min(1, e / lim);
+      if (e > lim || jerk) this.extract(h, H.what);
+      return;
+    }
+    const j = this.weakest(a, id, other && other.hold.id); if (!j) { h.stress = 0; return; }
+    const ra = a.rb.get(j.a), rc = a.rb.get(j.b); if (!ra || !rc) return;
+    const limit = other ? 1 : TUNE.solo / TUNE.rip;
+    const neck = j.i === 0 ? 1.15 : 1;
+    const turn = this.twist(j, q(ra.rotation()), q(rc.rotation()));
+    const pullN = strain / (TUNE.rip * limit * neck), disN = strain / (TUNE.dislocate * limit * neck);
+    h.stress = Math.min(1, Math.max(j.state ? pullN : disN, turn / (j.state ? TUNE.twistRip : TUNE.twist)) * .95);
+    H.over = (disN > 1 || turn > TUNE.twist) && (other || same || light || disN > 1) ? (H.over || 0) + dt : 0;
+    const world = sim.toWorld(a, j.b, j.anchor);
+    if (!j.state && H.over > .05) {
+      sim.op(a, { t: 'dis', j: j.i }); H.over = 0; H.t = -.18; sim.hurt(a, 6, 1);
+      sim.onfx({ k: 'crack', p: arr(world), who: h.player, h: h.i });
+    } else if (j.state === 1 && (pullN > 1 || turn > TUNE.twistRip)) {
+      const dir = h.p.clone().sub(world).normalize();
+      sim.op(a, { t: 'tear', j: j.i }); H.t = -.2;
+      sim.onfx({ k: 'rip', p: arr(world), d: arr(dir), who: h.player, h: h.i, a: a.model.id, b: [j.a, j.b], r: j.anchor });
+    }
+  }
+
+  extract(h, what) {
+    const { a, id } = h.hold, m = a.model, nid = m.next;
+    const op = what.kind === 'flap' ? { t: 'flap', b: id, id: nid } : { t: 'item', b: id, name: what.name, id: nid };
+    const r = this.sim.op(a, op); if (!r) { h.hold.what = { kind: 'part' }; return; }
+    const rb = a.rb.get(nid), N = m.body(nid);
+    h.hold = { a, id: nid, rest: arr(this.sim.toRest(a, nid, h.p.clone().lerp(this.sim.toWorld(a, nid, N.center), .7))), what: { kind: 'part' }, rel: q(rb.rotation()).invert().multiply(h.q), t: 0 };
+    this.sim.onfx({ k: what.kind === 'flap' ? 'rip' : 'squelch', p: arr(h.p), d: arr(h.vel), who: h.player, h: h.i, a: m.id, b: [id], r: N.center });
+  }
+
+  /** The joint that gives way: next to the held part, towards the other hand or the torso. */
+  weakest(a, id, other) {
+    const js = a.model.jointsOf(id); if (!js.length) return null;
+    const far = other !== undefined ? other : a.model.body(0) && id !== 0 && a.model.connected(id).has(0) ? 0 : null;
+    if (far === null) return js[0];
+    const prev = new Map([[id, null]]), que = [id];
+    while (que.length) { const c = que.shift(); for (const j of a.model.jointsOf(c)) { const o = j.a === c ? j.b : j.a; if (!prev.has(o)) { prev.set(o, [c, j]); que.push(o); } } }
+    let c = far, path = []; while (prev.get(c)) { path.push(prev.get(c)[1]); c = prev.get(c)[0]; }
+    path.reverse();
+    return path.find(j => j.state === 1) || path[0] || null;
+  }
+  twist(j, qa, qb) {
+    const r = qa.invert().multiply(qb), t = r.x * j.axis[0] + r.y * j.axis[1] + r.z * j.axis[2];
+    let an = 2 * Math.atan2(t, r.w); if (an > Math.PI) an -= 2 * Math.PI; if (an < -Math.PI) an += 2 * Math.PI;
+    return Math.abs(an);
+  }
+
+  punch(h, power) {
+    const d = h.p.clone().sub(h.last), sp = h.vel.length(); if (h.cool || sp < TUNE.punch || d.lengthSq() < 1e-8) return;
+    const hit = this.sim.phys.world.castShape(h.last, ID, d, this.shape, 0, 1, true, undefined, TOUCH); if (!hit) return;
+    const o = this.sim.byCollider.get(hit.collider.handle); if (!o) return;
+    const [a, id] = o, rb = a.rb.get(id), dir = h.vel.clone().normalize(), s = Math.min(sp, 9) * (power ? 3.2 : 1);
+    const p = h.last.clone().addScaledVector(d, hit.time_of_impact).addScaledVector(dir, .05);
+    h.cool = .22;
+    rb.applyImpulseAtPoint(dir.clone().multiplyScalar(s * (a.model.body(id).gib ? .25 : 4.2)), p, true);
+    if (a.rb.get(0) && id !== 0 && a.model.connected(0).has(id)) a.rb.get(0).applyImpulse(dir.clone().multiplyScalar(s * 3), true);
+    const bloody = s > 4.2, surf = a.model.body(id);
+    const pr = rb.collider(0).projectPoint(p, false), rest = this.sim.toRest(a, id, pr ? v(pr.point) : p);
+    if (!surf.item) this.sim.op(a, { t: 'wound', b: id, p: arr(rest), r: .035 + Math.min(.04, s * .004), k: bloody ? 1 : 0 });
+    this.sim.hurt(a, s * (id === 1 ? 2.2 : 1.1), Math.min(3.5, s * (id === 1 ? .34 : .16)));
+    this.sim.onfx({ k: 'punch', p: arr(p), d: arr(dir), s, bloody, who: h.player, h: h.i });
+    const j = a.model.jointsOf(id).find(x => x.b === id);
+    if (j && s > 13) { const w = this.sim.toWorld(a, id, j.anchor); if (this.sim.op(a, { t: 'tear', j: j.i })) this.sim.onfx({ k: 'rip', p: arr(w), d: arr(dir), who: h.player, h: h.i, a: a.model.id, b: [j.a, j.b], r: j.anchor }); }
+    else if (j && j.state === 0 && s > 7.2) { this.sim.op(a, { t: 'dis', j: j.i }); this.sim.onfx({ k: 'crack', p: arr(p), who: h.player, h: h.i }); }
+  }
+
+  cut(h, dt) {
+    const now = this.sim.time;
+    const f1 = FIST.clone().applyQuaternion(h.q), f0 = FIST.clone().applyQuaternion(h.lastQ);
+    const tip = h.p.clone().addScaledVector(f1, BLADE.to), tip0 = h.last.clone().addScaledVector(f0, BLADE.to);
+    if (tip.distanceTo(tip0) / dt < 1.6) return;
+    const found = new Map();
+    for (let i = 0; i <= 7; i++) {
+      const k = BLADE.from + (BLADE.to - BLADE.from) * i / 7;
+      const a = h.last.clone().addScaledVector(f0, k), b = h.p.clone().addScaledVector(f1, k), d = b.clone().sub(a);
+      this.sim.phys.world.intersectionsWithRay(new RAPIER.Ray(a, d), 1, true, r => {
+        const o = this.sim.byCollider.get(r.collider.handle); if (o) { const key = o[0].model.id + ':' + o[1]; if (!found.has(key)) found.set(key, [o, a.clone().addScaledVector(d, r.timeOfImpact)]); } return true;
+      }, undefined, TOUCH);
+    }
+    for (const [key, [[a, id], at]] of found) {
+      if ((h.cuts.get(key) || 0) > now) continue;
+      const rb = a.rb.get(id); if (!rb) continue;
+      const mid = h.p.clone().add(tip).sub(h.last).sub(tip0);
+      const n = f1.clone().cross(mid); if (n.lengthSq() < 1e-8) continue; n.normalize();
+      const ln = n.clone().applyQuaternion(q(rb.rotation()).invert()), rest = this.sim.toRest(a, id, at), nid = a.model.next;
+      h.cuts.set(key, now + .35);
+      const op = { t: 'slice', b: id, n: arr(ln), d: ln.dot(rest), id: nid };
+      if (this.sim.op(a, op)) {
+        h.cuts.set(a.model.id + ':' + nid, now + .35);
+        this.sim.onfx({ k: 'slice', p: arr(at), d: arr(mid.normalize()), n: arr(n), who: h.player, h: h.i, a: a.model.id, b: [id, nid], r: arr(rest) });
+      }
+    }
+    if (h.cuts.size > 60) for (const [k, t] of h.cuts) if (t < now) h.cuts.delete(k);
+  }
+}

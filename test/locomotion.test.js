@@ -20,7 +20,7 @@ test('pushing hands down and back launches forward and up, within the speed cap'
 test('hard swings and tracking glitches cannot put you through walls or floor', async () => {
   const l = await setup(); let s = 3; const R = () => (s = (s * 16807) % 2147483647) / 2147483647 - .5;
   for (let i = 0; i < 4000; i++) {
-    const was = l.lastHead.clone();
+    const was = (l.lastHead || H).clone();
     const k = i % 50 === 0 ? 8 : 1.4; l.update(dt, H.clone().add(V(R() * .1, R() * .1, R() * .1)), [V(R() * k, 1.2 + R() * k, R() * k), V(R() * k, 1.2 + R() * k, R() * k)]);
     const y = H.y + l.offset.y; assert.ok(y > .05, 'fell through at ' + i); assert.ok(l.vel.length() < 60);
     if (Math.abs(l.lastHead.x) < 4.8 && Math.abs(was.x) < 4.8 && y < 14 && was.z > -2.9 && l.lastHead.z < -3) assert.fail('through wall at ' + i);
