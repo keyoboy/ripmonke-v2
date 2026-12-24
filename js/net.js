@@ -1,5 +1,5 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 6, WEAR = 0xfff, NAME = 20;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 7, WEAR = 0xfff, NAME = 20;
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
@@ -16,14 +16,14 @@ export class BanList {
 }
 
 // ---- pose packets: head + two hands, 7 numbers each, then a flags byte
-export function packPose(head, hands, f) { const a = new Float32Array(22); [head, ...hands].forEach((o, i) => a.set([o.p.x, o.p.y, o.p.z, o.q.x, o.q.y, o.q.z, o.q.w], i * 7)); a[21] = (f.gripL ? 1 : 0) | (f.gripR ? 2 : 0) | (f.blades ? 4 : 0) | (f.power ? 8 : 0) | (f.platL ? 16 : 0) | (f.platR ? 32 : 0) | (f.jump ? 64 : 0) | (f.trigL ? 128 : 0) | (f.trigR ? 256 : 0); return Array.from(a, x => Math.round(x * 1e4) / 1e4); }
+export function packPose(head, hands, f) { const a = new Float32Array(22); [head, ...hands].forEach((o, i) => a.set([o.p.x, o.p.y, o.p.z, o.q.x, o.q.y, o.q.z, o.q.w], i * 7)); a[21] = (f.gripL ? 1 : 0) | (f.gripR ? 2 : 0) | (f.blades ? 4 : 0) | (f.power ? 8 : 0) | (f.platL ? 16 : 0) | (f.platR ? 32 : 0) | (f.jump ? 64 : 0) | (f.trigL ? 128 : 0) | (f.trigR ? 256 : 0) | (f.fistL ? 512 : 0) | (f.fistR ? 1024 : 0) | (f.pointL ? 2048 : 0) | (f.pointR ? 4096 : 0) | (f.thumbL ? 8192 : 0) | (f.thumbR ? 16384 : 0); return Array.from(a, x => Math.round(x * 1e4) / 1e4); }
 /** Returns null unless it is 22 sane numbers: in bounds, unit rotations, hands within reach of the head. */
 export function readPose(a) {
-  if (!Array.isArray(a) || a.length !== 22 || !a.every(x => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 200)) return null;
+  if (!Array.isArray(a) || a.length !== 22 || !a.every((x, i) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < (i === 21 ? 65536 : 200))) return null;
   const at = i => ({ p: [a[i], a[i + 1], a[i + 2]], q: a.slice(i + 3, i + 7) }), parts = [at(0), at(7), at(14)];
   for (const o of parts) { const l = Math.hypot(...o.q); if (l < .5 || l > 1.5) return null; o.q = o.q.map(x => x / l); }
   for (const o of parts.slice(1)) if (Math.hypot(...o.p.map((x, i) => x - parts[0].p[i])) > 3) return null;
-  const f = a[21] | 0; return { head: parts[0], hands: parts.slice(1), gripL: !!(f & 1), gripR: !!(f & 2), blades: !!(f & 4), power: !!(f & 8), platL: !!(f & 16), platR: !!(f & 32), jump: !!(f & 64), trigL: !!(f & 128), trigR: !!(f & 256) };
+  const f = a[21] | 0; return { head: parts[0], hands: parts.slice(1), gripL: !!(f & 1), gripR: !!(f & 2), blades: !!(f & 4), power: !!(f & 8), platL: !!(f & 16), platR: !!(f & 32), jump: !!(f & 64), trigL: !!(f & 128), trigR: !!(f & 256), fistL: !!(f & 512), fistR: !!(f & 1024), pointL: !!(f & 2048), pointR: !!(f & 4096), thumbL: !!(f & 8192), thumbR: !!(f & 16384) };
 }
 /** Everybody's pose in one small packet, 52 bytes each: with 20 players, plain numbers would be far too much to send. */
 export function packPoses(list) { const b = new DataView(new ArrayBuffer(list.length * 52)); list.forEach(([id, a], k) => { let o = k * 52; const s = v => { b.setInt16(o, Math.max(-32767, Math.min(32767, Math.round(v)))); o += 2; }; b.setUint16(o, id); b.setUint16(o + 2, a[21]); o += 4; for (let i = 0; i < 3; i++) { b.setFloat32(o, a[i]); o += 4; } for (const h of [0, 7, 14]) for (let i = 3; i < 7; i++) s(a[h + i] * 32767); for (const h of [7, 14]) for (let i = 0; i < 3; i++) s((a[h + i] - a[i]) * 8000); }); return b.buffer; }

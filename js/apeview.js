@@ -4,6 +4,7 @@ import { mergeGeometry } from './slice.js';
 import { PARTS, JOINTS, S, COLORS } from './ape.js';
 import { basis } from './anim.js';
 import { Spine } from './spine.js';
+import { Fingers } from './fingers.js';
 
 const MAXW = 11;
 let tex, baseFurs, wornFurs, goreMat; const cache = new Map();
@@ -91,6 +92,10 @@ export class ApeView {
     for (const B of r.added || []) { this.sync(B); const P = this.parts.get(B.id), Q = r.from && this.parts.get(r.from.id); if (Q) { P.g.position.copy(Q.g.position); P.g.quaternion.copy(Q.g.quaternion); } }
     for (const B of r.removed || []) this.drop(B.id);
   }
+  /** Bends the fingers of a hand that is part of a player. curl: see fingers.js. */
+  fingers(P, part, curl) {
+    for (const k of ['fur', 'gore']) { const o = P[k]; if (!o) continue; if (!o.userData.fingers) { if (!P.own.includes(o.geometry)) P.own.push(o.geometry = o.geometry.clone()); o.userData.fingers = new Fingers(o.geometry, part === 'HandL' ? 1 : -1, { whole: k === 'gore' }); } o.userData.fingers.set(curl); }
+  }
   /** Another fur colour. */
   dye(c) { if (this.model.color === c) return; this.model.color = c; for (const [id, P] of this.parts) { P.mat?.dispose(); P.mat = null; const B = this.model.body(id); if (B) this.sync(B); } }
   drop(id) { const P = this.parts.get(id); if (!P) return; this.root.remove(P.g); if (P.spine) { this.root.remove(P.spine.mesh); P.spine.dispose(); } P.own.forEach(o => o.dispose()); P.mat?.dispose(); this.parts.delete(id); }
@@ -116,8 +121,9 @@ export class Avatar {
       const d = el.clone().sub(sh), f = wr.clone().sub(el), pole = el.clone().sub(sh.clone().add(wr).multiplyScalar(.5));
       return { s, sh: sh.clone().sub(V(0, .61 * S, 0)), l1: d.length(), l2: f.length(), r1: basis(d.normalize(), pole).invert(), r2: basis(f.normalize(), pole).invert() };
     });
-    // rest hand: fingers point down and forward; controllers point fingers along -Z with the back of the hand up
+    // rest hand: fingers point down and forward. Holding a controller, the fingers point along its -Z, the palms face each other and the thumbs are up
     this.handRest = basis(V(0, -.76, .65).normalize(), V(0, .65, .76)).invert();
+    this.grasp = [0, 1].map(i => basis(V(0, 0, -1), V(i ? 1 : -1, 0, 0)).multiply(this.handRest)); this.curl = [[0, .16, .16], [0, .16, .16]]; this.roll = [0, 0]; this.fore = ['L', 'R'].map(s => V(...J('wrist' + s).anchor).sub(V(...J('elbow' + s).anchor)).normalize());
     this.blades = [0, 1].map(() => { const b = makeBlade(); b.visible = false; this.root.add(b); return b; });
     this.plat = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), new THREE.MeshBasicMaterial({ color: 0x18b4ff, transparent: true, opacity: .75 })); m.visible = false; scene.add(m); return m; });
     if (name) this.root.add(this.tag = nameTag(name));
@@ -147,7 +153,9 @@ export class Avatar {
       const U = this.parts['UpperArm' + A.s], F = this.parts['Forearm' + A.s], G = this.parts['Hand' + A.s];
       U.position.copy(sh); U.quaternion.copy(basis(el.clone().sub(sh).normalize(), pole)).multiply(A.r1); U.scale.setScalar(k);
       F.position.copy(el); F.quaternion.copy(basis(wrist.clone().sub(el).normalize(), pole)).multiply(A.r2); F.scale.setScalar(k);
-      G.position.copy(wrist); G.quaternion.copy(hq).multiply(basis(V(0, 0, -1), V(0, 1, 0))).multiply(this.handRest);
+      G.position.copy(wrist); G.quaternion.copy(hq).multiply(this.grasp[i]);
+      // the forearm turns along with the wrist, like real arm bones do
+      { const r = F.quaternion.clone().invert().multiply(G.quaternion), f = this.fore[i]; let a = 2 * Math.atan2(r.x * f.x + r.y * f.y + r.z * f.z, r.w); while (a - this.roll[i] > Math.PI) a -= 2 * Math.PI; while (a - this.roll[i] < -Math.PI) a += 2 * Math.PI; if (Math.abs(a) > 4.4) a -= Math.sign(a) * 2 * Math.PI; this.roll[i] = a; F.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(f, a * .55)); }
       const b = this.blades[i]; b.visible = !!opt.blades && !opt.gone?.[i];
       const dis = opt.dis; if (dis) { const n = 1 + i * 3, a = dis[n] === 1 ? .045 : 0, e = dis[n + 1] === 1 ? .05 : 0, w = dis[n + 2] === 1 ? .035 : 0; U.position.y -= a; F.position.y -= a * .6 + e; G.position.y -= e * .4 + w; } b.position.copy(H.p); b.quaternion.copy(hq);
     });

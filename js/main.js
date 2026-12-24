@@ -7,6 +7,7 @@ import { setMood } from './mood.js';
 import { scanner } from './scanner.js';
 import { reportBoard } from './report.js';
 import { Account } from './account.js';
+import { gesture, ease } from './fingers.js';
 import { launch, scene, renderer, camera, openVR, early } from './stage.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
@@ -154,7 +155,7 @@ function toggleMenu() {
 }
 
 // ---------------------------------------------------------------- input
-const loco = new Locomotion(phys.cast, floorAt), input = { vr: false, playing: false, turn: 0, grip: [false, false], squeeze: [false, false], trig: [false, false], healDown: false, holding: [false, false], pads: [null, null], keys: new Set(), yaw: Math.PI * .0, pitch: 0, snap: false, menuDown: false };
+const loco = new Locomotion(phys.cast, floorAt), input = { vr: false, playing: false, turn: 0, grip: [false, false], squeeze: [false, false], trig: [false, false], feel: [{}, {}], healDown: false, holding: [false, false], pads: [null, null], keys: new Set(), yaw: Math.PI * .0, pitch: 0, snap: false, menuDown: false };
 loco.soft = p => { const l = pad.mesh.worldToLocal(p.clone()); return Math.abs(l.x) < .24 && Math.abs(l.y) < .32 && l.z > -.16 && l.z < .2; };
 loco.teleport(forest.spawnPoint, HEAD);
 const yawTo = (yaw, p) => { if (input.vr) input.turn = yaw - yawOf(local.head.q); else { input.yaw = yaw; input.pitch = 0; } loco.teleport(p, local.head.p.clone().applyAxisAngle(UP, input.vr ? input.turn : 0)); };
@@ -166,11 +167,11 @@ function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(
 const panels = () => [menu, board, pad, reports, shop.panel, shop.dye, arena.places.monster?.pc].filter(Boolean);
 function readXR(frame) {
   const ref = renderer.xr.getReferenceSpace(), vp = ref && frame.getViewerPose(ref); if (!vp) return false; const set = (o, t) => { o.p.set(t.position.x, t.position.y, t.position.z); o.q.set(t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w); };
-  set(local.head, vp.transform); input.away = frame.session.visibilityState !== 'visible'; input.grip = [false, false]; input.squeeze = [false, false]; input.trig = [false, false]; let stick = 0, m = false, fix = false; const seen = [false, false];
+  set(local.head, vp.transform); input.away = frame.session.visibilityState !== 'visible'; input.grip = [false, false]; input.squeeze = [false, false]; input.trig = [false, false]; input.feel = [{}, {}]; let stick = 0, m = false, fix = false; const seen = [false, false];
   if (!input.away) for (const s of frame.session.inputSources) {
     const h = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : -1; if (h < 0) continue; const g = s.gripSpace && frame.getPose(s.gripSpace, ref), r = frame.getPose(s.targetRaySpace, ref); if (!g && !r) continue; seen[h] = true;
     set(local.hands[h], (r || g).transform); if (g) local.hands[h].p.set(g.transform.position.x, g.transform.position.y, g.transform.position.z);
-    const G = s.gamepad; input.pads[h] = G; if (!G) continue; const b = i => G.buttons[i]; input.squeeze[h] = (b(1)?.value || 0) > .55; input.trig[h] = (b(0)?.value || 0) > .6; input.grip[h] = input.squeeze[h] || input.trig[h]; if (h === 0) m = !!(b(5)?.pressed || b(4)?.pressed); else { stick = G.axes[2] ?? G.axes[0] ?? 0; fix = !!(b(4)?.pressed || b(5)?.pressed); }
+    const G = s.gamepad; input.pads[h] = G; if (!G) continue; const b = i => G.buttons[i]; input.squeeze[h] = (b(1)?.value || 0) > .55; input.trig[h] = (b(0)?.value || 0) > .6; input.grip[h] = input.squeeze[h] || input.trig[h]; input.feel[h] = { squeeze: b(1)?.value || 0, trigger: b(0)?.value || 0, point: !b(0)?.touched && !((b(0)?.value || 0) > .05), thumb: [2, 3, 4, 5, 6].some(i => b(i)?.touched || b(i)?.pressed) }; if (h === 0) m = !!(b(5)?.pressed || b(4)?.pressed); else { stick = G.axes[2] ?? G.axes[0] ?? 0; fix = !!(b(4)?.pressed || b(5)?.pressed); }
   }
   seen.forEach((ok, h) => { if (!ok) { local.hands[h].p.copy(local.head.p).add(V(h ? .22 : -.22, -.4, -.12).applyAxisAngle(UP, yawOf(local.head.q))); local.hands[h].q.copy(local.head.q); } });
   if (Math.abs(stick) > .7 && !input.snap) { input.snap = true; turnBy(-Math.sign(stick) * Math.PI / 4); } else if (Math.abs(stick) < .4) input.snap = false; if (m && !input.menuDown) toggleMenu(); input.menuDown = m; if (fix && !input.healDown) heal(); input.healDown = fix; return true;
@@ -231,8 +232,17 @@ function platforms() { for (const i of [0, 1]) { const want = state.platforms &&
 
 // ---------------------------------------------------------------- frame
 let last = 0, acc = 0, sendPose = 0, sendBodies = 0, full = 0, blades = false, jumps = 0, jumpSent = true;
-const flags = () => ({ gripL: input.grip[0], gripR: input.grip[1], blades: state.blades, power: state.superPunch, trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1] });
+const TIP = V(0, .02, -.112); // where the index finger ends, seen from the controller
+const flags = () => ({ fistL: input.feel[0].squeeze > .5, fistR: input.feel[1].squeeze > .5, pointL: !!input.feel[0].point, pointR: !!input.feel[1].point, thumbL: !!input.feel[0].thumb, thumbR: !!input.feel[1].thumb, gripL: input.grip[0], gripR: input.grip[1], blades: state.blades, power: state.superPunch, trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1] });
 let drawn = 0;
+// mouse and keyboard: hold 1 to point, 2 for thumbs up, 3 for a fist
+function deskFeel() { const k = input.keys, g = k.has('Digit1') ? { squeeze: 1, point: true, thumb: true } : k.has('Digit2') ? { squeeze: 1, trigger: 1 } : k.has('Digit3') ? { squeeze: 1, trigger: 1, thumb: true } : null; desk.forEach((d, i) => { input.feel[i] = g || (input.squeeze[i] || d.punch > 0 ? { squeeze: 1, trigger: 1, thumb: true } : {}); }); }
+// high fives: two hands that meet with some speed clap, your own two or a friend's
+const claps = { wait: 0, near: new Map() };
+function clap(dt) {
+  claps.wait -= dt; if (!input.playing || input.away) return; const all = [[-1, me.hands[1], loco.off[1]]]; for (const p of players.values()) if (p.ready) { const gone = broken(p.id).gone; p.cur.hands.forEach((h, i) => all.push([p.id * 2 + i, h, gone[i]])); }
+  me.hands.forEach((h, i) => { if (!loco.off[i]) for (const [id, o, gone] of all) { if (gone || o === h) continue; const key = id * 2 + i, d = h.p.distanceTo(o.p), was = claps.near.get(key) ?? d; claps.near.set(key, d); if (d < .13 && (was - d) / Math.max(dt, .005) > .7 && claps.wait < 0) { claps.wait = .3; sound.play('slap', h.p.clone().lerp(o.p, .5), 1); buzz(i, .9, 60); if (id < 0) buzz(1, .9, 60); } } });
+}
 function frame(now, xr, spare) {
   if (!spare) drawn = performance.now();
   const dt = Math.min(.1, Math.max(.001, (now - last) / 1000)); last = now; forest.time.value += dt; input.vr = renderer.xr.isPresenting;
@@ -254,10 +264,10 @@ function frame(now, xr, spare) {
   input.grip.forEach((g, i) => { if (!g) input.holding[i] = false; });
   if (state.blades !== blades) { blades = state.blades; if (blades) sound.play('blades', me.hands[1].p); }
   arena.tick(dt); if (arena.area === 'forest') { useDoor(dt); shop.tick(dt); } pressButtons(dt); platforms();
-  myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(me.head, me.hands, { blades: state.blades, ...mine }, dt);
+  myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(me.head, me.hands, { blades: state.blades, ...mine }, dt); if (!input.vr) deskFeel(); myAvatar.curl = myAvatar.curl.map((c, i) => ease(c, gesture({ ...input.feel[i], flat: loco.hands[i].touching }), dt)); clap(dt);
   // menu rides on the left hand in VR
   if (menu.mesh.visible && input.vr) { const h = me.hands[0]; menu.mesh.position.copy(h.p).add(V(0, .27, 0)); menu.mesh.lookAt(me.head.p); }
-  const tips = me.hands.map(h => V(0, 0, -.075).applyQuaternion(h.q).add(h.p)); if (input.away) { /* no buttons while the Quest menu is open */ } else if (input.vr) for (const [p, t] of [[menu, [null, tips[1]]], ...panels().filter(p => p !== menu).map(p => [p, tips])]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
+  const tips = me.hands.map(h => TIP.clone().applyQuaternion(h.q).add(h.p)); if (input.away) { /* no buttons while the Quest menu is open */ } else if (input.vr) for (const [p, t] of [[menu, [null, tips[1]]], ...panels().filter(p => p !== menu).map(p => [p, tips])]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
   else { for (const p of panels()) p.wait = Math.max(0, p.wait - dt); const h = input.playing && aimPanel(); for (const p of panels()) { const id = h && h[0] === p ? h[1]?.id ?? null : null; if (p.hot !== id) { p.hot = id; p.refresh(); } } }
   if (hint) { hint.userData.t -= dt; hint.position.copy(me.head.p).add(V(0, .12, -.9).applyAxisAngle(UP, yawOf(me.head.q))); if (hint.userData.t < 0) { scene.remove(hint); hint = null; } }
 
@@ -275,14 +285,14 @@ function frame(now, xr, spare) {
     myHands.forEach((h, i) => { if (h.hold && h.stress > .35) buzz(i, h.stress * .5, 20); }); }
   else { const k = 1 - Math.exp(-dt * 20); for (const [id, v] of views) for (const [b, P] of v.parts) if (!P.fresh && !(id >= SELF && v.model.connected(0).has(b))) { P.g.position.lerp(P.tp, k); P.g.quaternion.slerp(P.tq, k); } }
   for (const [id, v] of views) { const P = v.parts.get(0); if (P && id < SELF) shade.push([P.g.position, height(P.g.position.x, P.g.position.z), .75]); } const below = (p, r) => { const y = arena.under(p); if (y !== null) shade.push([p, y, r]); }; below(me.head.p, .6);
-  for (const p of players.values()) if (p.ready) { p.avatar.pose(p.cur.head, p.cur.hands, { ...p.flags, ...broken(p.id) }, dt); const near = areaAt(p.cur.head.p.y) === arena.area; p.avatar.root.visible = near; if (p.avatar.tag) p.avatar.tag.visible = arena.area !== 'blackout'; if (near) below(p.cur.head.p, .7); [p.flags.platL, p.flags.platR].forEach((on, i) => { const m = p.avatar.plat[i]; if (on && !m.visible) m.position.copy(p.cur.hands[i].p).add(V(0, -.075, 0)); m.visible = !!on; }); }
+  for (const p of players.values()) if (p.ready) { p.avatar.pose(p.cur.head, p.cur.hands, { ...p.flags, ...broken(p.id) }, dt); p.avatar.curl = p.avatar.curl.map((c, i) => ease(c, gesture({ squeeze: +(i ? p.flags.fistR : p.flags.fistL), trigger: +(i ? p.flags.trigR : p.flags.trigL), point: i ? p.flags.pointR : p.flags.pointL, thumb: i ? p.flags.thumbR : p.flags.thumbL }), dt)); const near = areaAt(p.cur.head.p.y) === arena.area; p.avatar.root.visible = near; if (p.avatar.tag) p.avatar.tag.visible = arena.area !== 'blackout'; if (near) below(p.cur.head.p, .7); [p.flags.platL, p.flags.platR].forEach((on, i) => { const m = p.avatar.plat[i]; if (on && !m.visible) m.position.copy(p.cur.hands[i].p).add(V(0, -.075, 0)); m.visible = !!on; }); }
   // whoever is the monster wears its body instead of their own
   const beast = arena.info.monster.ph === 'play' ? arena.info.monster.who : -1; { const av = beast >= 0 && arena.area === 'monster' ? avatarOf(beast) : null; arena.suit?.wear(av?.root.visible ? av : null, beast === net.me); }
   showOutfit(myAvatar, beast !== net.me, dt); for (const p of players.values()) showOutfit(p.avatar, beast !== p.id, dt);
   // attached body parts sit exactly on their player
   for (const [id, v] of views) {
     if (id < SELF) continue; const own = id === SELF + net.me, av = avatarOf(id - SELF), on = v.model.connected(0); v.root.visible = !!av?.root.visible && beast !== id - SELF; if (!av) continue;
-    for (const [b, P] of v.parts) { const t = on.has(b), B = v.model.body(b); if (t) { const o = av.place(B.part, B.center); P.g.position.copy(o.p); P.g.quaternion.copy(o.q); P.g.scale.setScalar(o.s); } else P.g.scale.setScalar(1); P.g.visible = !(own && t && B.part === 'Head'); }
+    for (const [b, P] of v.parts) { const t = on.has(b), B = v.model.body(b); if (t) { const o = av.place(B.part, B.center); P.g.position.copy(o.p); P.g.quaternion.copy(o.q); P.g.scale.setScalar(o.s); if (B.part[0] === 'H' && B.part !== 'Head') v.fingers(P, B.part, av.curl[B.part === 'HandL' ? 0 : 1]); } else P.g.scale.setScalar(1); P.g.visible = !(own && t && B.part === 'Head'); }
   }
   for (const v of views.values()) for (const P of v.parts.values()) P.spine?.update(dt, P.g, floorAt);
   for (const [id, v] of views) if (id < SELF) setMood(v, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
@@ -317,7 +327,7 @@ const vr = $('vr'), can = await navigator.xr?.isSessionSupported?.('immersive-vr
 vr.textContent = can ? 'Enter VR' : 'No headset found'; vr.disabled = !can; $('desk').disabled = false; $('load').hidden = true;
 const enter = async (from = openVR) => { try { const s = await from(); if (!s) return false; begin(); $('note').textContent = ''; if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { input.playing = false; menu.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); return true; } catch (e) { $('note').textContent = "VR didn't start: " + e.message; return false; } };
 vr.onclick = () => enter();
-if (params.has('debug')) window.rm = { T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
+if (params.has('debug')) window.rm = { TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';
 addEventListener('hashchange', () => { if (/[#&]app=1/.test(location.hash)) location.reload(); }); // the app was opened again while the game was still there

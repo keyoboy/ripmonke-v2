@@ -21,6 +21,10 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 | Pull, twist | Move or turn your hand | Wheel, R |
 | Spawn ape | Red button on the stump | F, or click the button |
 | Heal yourself | A or B on the right hand | H |
+| Point | Grip, index finger off the trigger, thumb down | hold 1 |
+| Thumbs up | Grip with your finger on the trigger, thumb off the buttons | hold 2 |
+| Fist | Grip with your finger on the trigger, thumb on a button or the stick | hold 3 |
+| Finger gun | Grip, index finger and thumb both up | |
 | COOLSKI MENU | Y or X on the left hand | M |
 
 - **Dislocate** by twisting a limb, or hold the body with one hand and pull with the other. **Keep pulling** to rip it off.
