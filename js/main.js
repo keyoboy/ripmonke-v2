@@ -6,7 +6,8 @@ import { Flesh } from './flesh.js';
 import { setMood } from './mood.js';
 import { scanner } from './scanner.js';
 import { reportBoard } from './report.js';
-import { Account, launchInfo } from './account.js';
+import { Account } from './account.js';
+import { launch, scene, renderer, camera, openVR, early } from './stage.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
@@ -29,9 +30,8 @@ const STEP = 1 / 72, HEAD = V(0, 1.5, 0);
 const store = (() => { try { localStorage.setItem('rm2', '1'); return localStorage; } catch { return null; } })();
 const params = new URLSearchParams(location.search);
 
-const scene = new T.Scene(), renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); $('view').append(renderer.domElement);
-const camera = new T.PerspectiveCamera(78, 1, .04, 200), rig = new T.Group(); rig.add(camera); scene.add(rig);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping;
+const rig = new T.Group(); rig.add(camera); scene.add(rig);
 const size = () => { if (renderer.xr.isPresenting) return; renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
 const [asset, phys] = await Promise.all([loadApe(), makeWorld(), initApeView()]);
@@ -122,7 +122,7 @@ const net = new Net({
 }, { name: prefs.name, device, bans: new BanList(store), Peer: window.Peer, options });
 sim.addSelf(0); net.worn = wallet.look; look(0, wallet.look);
 // who you are, according to the server
-const launch = launchInfo(), inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.hostname), acct = new Account({ url: local8 ? params.get('server') || '' : SERVER, store, device, name: prefs.name, login: launch.login, why: launch.why, changed: () => {
+const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.hostname), acct = new Account({ url: local8 ? params.get('server') || '' : SERVER, store, device, name: prefs.name, login: launch.login, why: launch.why, changed: () => {
   prefs.locked = !!acct.name; net.name = acct.name || prefs.name; net.card = acct.card; net.pid = acct.pid; if (acct.state === 'banned' && net.role !== 'solo') { net.leave(); net.say(acct.stop, true); say('YOU WERE REPORTED AND BANNED', 6); } else if (acct.state === 'banned') net.say(acct.stop, true); if (acct.state === 'ok' && !acct.mod) shutMenu(); board?.refresh(); reports?.refresh();
 } });
 if (acct.on) { net.gate = async c => { const o = await acct.read(c); return o && !(await acct.check([o.p])).includes(o.p) ? o : null; }; net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
@@ -166,8 +166,8 @@ function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(
 const panels = () => [menu, board, pad, reports, shop.panel, shop.dye, arena.places.monster?.pc].filter(Boolean);
 function readXR(frame) {
   const ref = renderer.xr.getReferenceSpace(), vp = ref && frame.getViewerPose(ref); if (!vp) return false; const set = (o, t) => { o.p.set(t.position.x, t.position.y, t.position.z); o.q.set(t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w); };
-  set(local.head, vp.transform); input.grip = [false, false]; input.squeeze = [false, false]; input.trig = [false, false]; let stick = 0, m = false, fix = false; const seen = [false, false];
-  for (const s of frame.session.inputSources) {
+  set(local.head, vp.transform); input.away = frame.session.visibilityState !== 'visible'; input.grip = [false, false]; input.squeeze = [false, false]; input.trig = [false, false]; let stick = 0, m = false, fix = false; const seen = [false, false];
+  if (!input.away) for (const s of frame.session.inputSources) {
     const h = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : -1; if (h < 0) continue; const g = s.gripSpace && frame.getPose(s.gripSpace, ref), r = frame.getPose(s.targetRaySpace, ref); if (!g && !r) continue; seen[h] = true;
     set(local.hands[h], (r || g).transform); if (g) local.hands[h].p.set(g.transform.position.x, g.transform.position.y, g.transform.position.z);
     const G = s.gamepad; input.pads[h] = G; if (!G) continue; const b = i => G.buttons[i]; input.squeeze[h] = (b(1)?.value || 0) > .55; input.trig[h] = (b(0)?.value || 0) > .6; input.grip[h] = input.squeeze[h] || input.trig[h]; if (h === 0) m = !!(b(5)?.pressed || b(4)?.pressed); else { stick = G.axes[2] ?? G.axes[0] ?? 0; fix = !!(b(4)?.pressed || b(5)?.pressed); }
@@ -236,6 +236,10 @@ let drawn = 0;
 function frame(now, xr, spare) {
   if (!spare) drawn = performance.now();
   const dt = Math.min(.1, Math.max(.001, (now - last) / 1000)); last = now; forest.time.value += dt; input.vr = renderer.xr.isPresenting;
+  const wait = input.vr && renderer.xr.getSession()?.visibilityState !== 'visible'; if (!input.vr) input.away = false;
+  // the Quest menu is open: friends play on, but alone everything stands still
+  if (wait !== !!input.wait) { input.wait = wait; if (!wait) { for (const h of loco.hands) { h.last = null; h.touching = false; } loco.lastHead = null; } hush(); }
+  if (wait && net.role === 'solo') { myAvatar.root.visible = false; const own = views.get(SELF + net.me); if (own) own.root.visible = false; renderer.render(scene, camera); return; }
   loco.handsSolid = input.vr; const fast = arena.hunting; loco.maxJump = state.speed ? 11.5 : fast ? 7.6 : 6.5; loco.jumpMul = state.speed ? 1.5 : fast ? 1.26 : 1.12; loco.armLength = state.longArms ? 2.3 : 1.15;
   const mine = broken(net.me); loco.off = mine.gone;
   let ok = true; if (input.vr) ok = xr && readXR(xr); else if (input.playing) readDesk(dt); else { local.head.q.setFromEuler(new T.Euler(-.02, Math.sin(now * .00012) * .5 + .25, 0, 'YXZ')); input.grip = [false, false]; }
@@ -250,10 +254,10 @@ function frame(now, xr, spare) {
   input.grip.forEach((g, i) => { if (!g) input.holding[i] = false; });
   if (state.blades !== blades) { blades = state.blades; if (blades) sound.play('blades', me.hands[1].p); }
   arena.tick(dt); if (arena.area === 'forest') { useDoor(dt); shop.tick(dt); } pressButtons(dt); platforms();
-  myAvatar.root.visible = input.playing; myAvatar.pose(me.head, me.hands, { blades: state.blades, ...mine }, dt);
+  myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(me.head, me.hands, { blades: state.blades, ...mine }, dt);
   // menu rides on the left hand in VR
   if (menu.mesh.visible && input.vr) { const h = me.hands[0]; menu.mesh.position.copy(h.p).add(V(0, .27, 0)); menu.mesh.lookAt(me.head.p); }
-  const tips = me.hands.map(h => V(0, 0, -.075).applyQuaternion(h.q).add(h.p)); if (input.vr) for (const [p, t] of [[menu, [null, tips[1]]], ...panels().filter(p => p !== menu).map(p => [p, tips])]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
+  const tips = me.hands.map(h => V(0, 0, -.075).applyQuaternion(h.q).add(h.p)); if (input.away) { /* no buttons while the Quest menu is open */ } else if (input.vr) for (const [p, t] of [[menu, [null, tips[1]]], ...panels().filter(p => p !== menu).map(p => [p, tips])]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
   else { for (const p of panels()) p.wait = Math.max(0, p.wait - dt); const h = input.playing && aimPanel(); for (const p of panels()) { const id = h && h[0] === p ? h[1]?.id ?? null : null; if (p.hot !== id) { p.hot = id; p.refresh(); } } }
   if (hint) { hint.userData.t -= dt; hint.position.copy(me.head.p).add(V(0, .12, -.9).applyAxisAngle(UP, yawOf(me.head.q))); if (hint.userData.t < 0) { scene.remove(hint); hint = null; } }
 
@@ -294,23 +298,28 @@ function frame(now, xr, spare) {
   forest.shadeMesh.visible = arena.area !== 'blackout';
   renderer.render(scene, camera);
 }
-renderer.setAnimationLoop(frame);
+renderer.setAnimationLoop((now, xr) => { frame(now, xr); drawn = performance.now(); });
 // Browsers stop drawing a hidden tab or a headset that was taken off. Friends still need the apes to move,
 // so a small worker (its timer is not slowed down) keeps the game going meanwhile.
+let rested = 0;
 try {
   const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' })));
-  w.onmessage = () => { net.beat(); const now = performance.now(); if (net.role !== 'solo' && now - drawn > 150) frame(Math.max(now, last + 1), null, true); };
+  w.onmessage = () => { net.beat(); const now = performance.now(); if (net.role !== 'solo' && now - drawn > 150 && now - rested > 25) { frame(Math.max(now, last + 1), null, true); rested = performance.now(); } }; // the pause lets real frames in between
 } catch { setInterval(() => net.beat(), 1000); }
 addEventListener('pagehide', e => { if (!e.persisted) net.stop(); });
 
 // ---------------------------------------------------------------- title screen
+function hush() { const c = sound.c; if (!c) return; if (document.hidden || input.wait && net.role === 'solo') c.suspend(); else c.resume(); }
+document.addEventListener('visibilitychange', hush);
 const begin = () => { input.playing = true; $('title').hidden = true; sound.start(); };
 $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
 const vr = $('vr'), can = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false);
 vr.textContent = can ? 'Enter VR' : 'No headset found'; vr.disabled = !can; $('desk').disabled = false; $('load').hidden = true;
-vr.onclick = async () => { try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); begin(); renderer.xr.setFoveation(1); await renderer.xr.setSession(s); if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { input.playing = false; menu.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); } catch (e) { $('note').textContent = "VR didn't start: " + e.message; } };
+const enter = async (from = openVR) => { try { const s = await from(); if (!s) return false; begin(); $('note').textContent = ''; if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { input.playing = false; menu.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); return true; } catch (e) { $('note').textContent = "VR didn't start: " + e.message; return false; } };
+vr.onclick = () => enter();
 if (params.has('debug')) window.rm = { T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';
 addEventListener('hashchange', () => { if (/[#&]app=1/.test(location.hash)) location.reload(); }); // the app was opened again while the game was still there
-if (inApp && can) vr.onclick(); // the Store app goes straight into VR
+if (inApp && can && !await enter(async () => renderer.xr.isPresenting ? early : null)) enter(); // the Store app goes straight into VR
+navigator.serviceWorker?.register('sw.js').catch(() => {}); // says so when there is no internet
