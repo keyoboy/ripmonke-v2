@@ -1,6 +1,7 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
 export const CODE_LEN = 5, MAX_PLAYERS = 6, PROTO = 3;
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
+const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
 export const makeCode = (rnd = n => crypto.getRandomValues(new Uint32Array(1))[0] % n) => Array.from({ length: CODE_LEN }, () => ABC[rnd(ABC.length)]).join('');
 export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LEN);
@@ -82,13 +83,16 @@ export class Net {
     const end = (m, bad = true) => { if (ended || this.peer !== peer) return; ended = true; const was = this.role; this.stop(); this.say(m, bad); if (was === 'client') this.hooks.ended?.(); };
     this.lost = end; const timer = setTimeout(() => { if (this.role === 'busy') end('NO ANSWER FROM THAT ROOM'); }, 15000);
     peer.on('error', e => { if (this.role === 'busy') end(ERR[e.type] || 'COULD NOT JOIN'); });
-    peer.on('open', () => { if (this.peer !== peer) return; const c = this.conn = peer.connect(PREFIX + code, { reliable: true });
-      c.on('open', () => c.send({ t: 'hello', v: PROTO, name: this.name, dev: this.device })); c.on('close', () => end('THE ROOM CLOSED')); c.on('error', () => end('CONNECTION LOST'));
-      c.on('data', m => { if (this.peer !== peer || !m || typeof m !== 'object') return; this.heard = Date.now(); const why = cleanText(m.reason, 40);
+    // Connection attempts sometimes get lost on the way, so ask again a few times before giving up.
+    const attempt = left => { if (ended || this.peer !== peer || this.role !== 'busy') return; const old = this.conn, c = this.conn = peer.connect(PREFIX + code, { reliable: true }); try { old?.close(); } catch { /* never opened */ }
+      if (left) setTimeout(() => { if (this.conn === c && !c.open) attempt(left - 1); }, RETRY);
+      c.on('open', () => c.send({ t: 'hello', v: PROTO, name: this.name, dev: this.device })); c.on('close', () => { if (this.conn === c) end('THE ROOM CLOSED'); }); c.on('error', () => { if (this.conn === c) end('CONNECTION LOST'); });
+      c.on('data', m => { if (this.peer !== peer || this.conn !== c || !m || typeof m !== 'object') return; this.heard = Date.now(); const why = cleanText(m.reason, 40);
         if (m.t === 'welcome') { clearTimeout(timer); this.role = 'client'; this.code = code; this.me = m.id; this.say('JOINED!'); this.hooks.welcome?.(m); }
         else if (m.t === 'kicked') end('YOU WERE KICKED' + (why ? ': ' + why : '')); else if (m.t === 'banned') end(`BANNED FOR ${m.days | 0} DAY${m.days === 1 ? '' : 'S'}` + (why ? ': ' + why : '')); else if (m.t === 'full') end(cleanText(m.why, 40) || 'ROOM IS FULL');
         else if (m.t === 'roster' && Array.isArray(m.list)) { const was = this.roster; this.roster = new Map(m.list.slice(0, MAX_PLAYERS).map(([id, n]) => [id | 0, { id: id | 0, name: cleanText(n, 12) }])); for (const [id, o] of this.roster) if (id !== this.me && !was.has(id)) this.hooks.joined?.(id, o.name); for (const id of was.keys()) if (!this.roster.has(id)) this.hooks.left?.(id); this.hooks.changed?.(); }
-        else if (this.role === 'client') { try { this.hooks.msg?.(m); } catch (e) { console.warn('bad message', e); } } }); });
+        else if (this.role === 'client') { try { this.hooks.msg?.(m); } catch (e) { console.warn('bad message', e); } } }); };
+    peer.on('open', () => { if (!this.conn) attempt(3); });
   }
   send(m) { try { if (this.role === 'client' && this.conn?.open) this.conn.send(m); } catch { /* closing */ } }
   /** Back to solo without telling the hooks. */

@@ -31,7 +31,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Flesh:** keep pulling a dislocated limb and the skin and sinew stretch, then snap string by string.
 - **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body.
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
-- **The menu** is locked until you open the door in the big tree.
+- **The menu** is behind the door in the big tree. The door only opens when you type the right code on the keypad beside it, and shutting it locks it again. The code is `CODE` in `js/keypad.js`.
 
 ## Friends
 

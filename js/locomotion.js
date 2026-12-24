@@ -9,6 +9,7 @@ export class Locomotion {
   /** floor(x, z) is the terrain height; hands are never left below it. */
   constructor(cast, floor = () => -Infinity) {
     this.cast = cast; this.floor = floor; this.off = [false, false]; // off: that arm is gone
+    this.soft = () => false; // soft(p): a hand here is pressing buttons, so it touches nothing and pushes nobody
     this.offset = T();            // rig position
     this.vel = T();
     this.hands = [this.hand(), this.hand()];
@@ -51,13 +52,13 @@ export class Locomotion {
     if (!this.lastHead) { this.lastHead = head.clone(); for (const h of this.hands) h.last = null; }
     // A hand (re)starts from the head outwards, so it can never begin under the ground or inside a tree.
     raw.forEach((p, i) => { const h = this.hands[i]; if (!h.last || h.last.y < this.floor(h.last.x, h.last.z) - .12) { h.last = this.reach(head, p); h.pos.copy(h.last); h.touching = false; } });
-    const start = this.offset.clone();
+    const start = this.offset.clone(), soft = raw.map((p, i) => { const s = this.soft(p), h = this.hands[i]; if (h.soft && !s) { h.last.copy(this.reach(head, p)); h.touching = false; } return h.soft = s; });
     // a tracking glitch must not fling the player
     raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(this.reach(head, p)); this.hands[i].touching = false; } });
 
     const push = []; const now = [false, false];
     if (this.handsSolid) raw.forEach((p, i) => {
-      if (this.off[i]) return;
+      if (this.off[i] || soft[i]) return;
       const h = this.hands[i], d = p.clone().sub(h.last); d.y -= 2 * G * dt * dt;
       const s = this.sweep(h.last, d, HAND_R, true);
       if (s.hit) {
@@ -81,9 +82,9 @@ export class Locomotion {
     if (bs.hit) {
       const want = end.clone().add(down), fix = bs.p.clone().sub(want);
       const up = fix.dot(bs.hit);
-      if (up > 0) { const lift = this.sweep(end, bs.hit.clone().multiplyScalar(Math.min(up, .12)), HEAD_R, false); end = lift.p; }
+      if (up > 0) { const lift = this.sweep(end, bs.hit.y > .8 ? new Vector3(0, Math.min(up / bs.hit.y, .12), 0) : bs.hit.clone().multiplyScalar(Math.min(up, .12)), HEAD_R, false); end = lift.p; }
       if (bs.hit.y > .6) this.grounded = true;
-      if (!push.length) { const v = this.vel.dot(bs.hit); if (v < 0) this.vel.addScaledVector(bs.hit, -v); if (this.grounded) this.vel.multiplyScalar(Math.exp(-6 * dt)); }
+      if (!push.length) { const v = this.vel.dot(bs.hit); if (v < 0) this.vel.addScaledVector(bs.hit, -v); if (this.grounded) this.vel.multiplyScalar(Math.exp(-6 * dt)); if (bs.hit.y > .8) { const v = this.vel.length(); this.vel.multiplyScalar(v < .2 ? 0 : 1 - .6 * G * dt / v); } /* your body grips gentle slopes */ }
     }
     if (hs.hit && !push.length) { const v = this.vel.dot(hs.hit); if (v < 0) this.vel.addScaledVector(hs.hit, -v); }
     this.offset.add(end).sub(head);
@@ -92,7 +93,7 @@ export class Locomotion {
 
     raw.forEach((p, i) => {
       const h = this.hands[i]; p.add(delta);
-      if (!this.handsSolid || this.off[i]) { h.last.copy(p); h.pos.copy(p); h.touching = false; return; }
+      if (!this.handsSolid || this.off[i] || soft[i]) { h.last.copy(p); h.pos.copy(p); h.touching = false; return; }
       const s = this.sweep(h.last, p.clone().sub(h.last), HAND_R, true);
       if (s.hit) { now[i] = true; h.n.copy(s.hit); }
       h.last.copy(s.hit ? s.p : p);

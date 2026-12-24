@@ -4,6 +4,7 @@ import { loadApe } from './assets.js';
 import { makeWorld } from './physics.js';
 import { Flesh } from './flesh.js';
 import { setMood } from './mood.js';
+import { keypad } from './keypad.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
 import { Ape } from './ape.js';
@@ -88,7 +89,7 @@ const setPose = (id, o) => { const p = players.get(id); if (!p) return; if (o.ju
 const device = (() => { let d = store?.getItem('rm2-device'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(36)).join('-'); try { store?.setItem('rm2-device', d); } catch { /* full */ } } return d; })();
 const prefs = { name: store?.getItem('rm2-name') || 'MONKE' + (100 + Math.floor(Math.random() * 900)), setName(n) { this.name = net.name = n; try { store?.setItem('rm2-name', n); } catch { /* full */ } } };
 const broker = params.get('broker'), options = broker ? { host: broker.split(':')[0], port: +broker.split(':')[1], path: '/' } : {};
-let board, menu;
+let board, menu, pad; const door = { goal: null, held: -1, was: [false, false], shown: 0 };
 const wipe = () => { sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); flesh.clear(); };
 const net = new Net({
   changed: () => { board?.refresh(); menu?.refresh(); }, joined: (id, name) => addPlayer(id, name), left: dropPlayer, pose: setPose,
@@ -114,6 +115,11 @@ board = lobbyBoard(net, prefs); board.mesh.position.copy(forest.board.p).add(V(0
 const post = new T.MeshLambertMaterial({ color: 0x5b3d26 }); for (const x of [-.42, .42]) { const m = new T.Mesh(new T.CylinderGeometry(.035, .045, 1.5, 8), post); m.position.set(x, -.38, -.05); m.receiveShadow = true; board.mesh.add(m); }
 const help = new Panel(700, 800, .62); help.draw = p => { p.title('HOW TO PLAY', 50); [['MOVE', 'PUSH OFF THINGS WITH YOUR HANDS'], ['TURN', 'RIGHT STICK'], ['PUNCH', 'SWING AT AN APE'], ['GRAB', 'SQUEEZE GRIP'], ['HEAL', 'PRESS A OR B. YOUR OWN BODY COMES APART TOO'], ['DISLOCATE', 'TWIST A LIMB, OR HOLD THE BODY AND PULL'], ['RIP OFF', 'KEEP PULLING'], ['OPEN CHEST', 'GRAB THE GREY BELLY AND PULL'], ['ORGANS', 'RIBS FIRST, THEN HEART AND LUNGS'], ['SECRET', 'ONE OF THESE TREES HAS A DOOR…']].forEach(([a, b], i) => { p.text(a, 50, 156 + i * 63, 27, C.neon, 'left', 200); p.text(b, 262, 156 + i * 63, 21, C.text, 'left', 392); }); }; help.refresh();
 help.mesh.position.copy(board.mesh.position).add(V(-.95, 0, .42)); help.mesh.lookAt(forest.spawnPoint.clone().setY(help.mesh.position.y + .1)); scene.add(help.mesh);
+{ // the keypad sits on the trunk on the handle side of the door, on a block of wood that reaches into the bark
+  const a = Math.atan2(forest.doorFace.z, forest.doorFace.x) + .80, n = V(Math.cos(a), 0, Math.sin(a)), at = forest.doorAt.clone().add(V(0, .80, 0)).addScaledVector(n, 1.62);
+  pad = keypad(() => door.goal > .5, r => { if (r === 'open') { door.goal = 1.9; door.wait = .9; sound.play('unlock', at); } if (r === 'wrong') sound.play('deny', at); }); pad.mesh.position.copy(at); pad.mesh.lookAt(at.clone().add(n).add(V(0, .12, 0)).addScaledVector(forest.doorFace, .25));
+  const wood = new T.Mesh(new T.BoxGeometry(.42, .59, .34), new T.MeshLambertMaterial({ color: 0x5b3d26 })); wood.position.z = -.19; wood.receiveShadow = true; pad.mesh.add(wood); scene.add(pad.mesh);
+}
 menu = coolskiMenu(state, net); menu.mesh.visible = false; scene.add(menu.mesh); board.refresh(); menu.refresh();
 let hint = null; const say = (t, s = 6) => { if (hint) scene.remove(hint); hint = nameTag(t); hint.material.depthTest = false; hint.material.fog = false; hint.renderOrder = 20; hint.scale.multiplyScalar(1.5); hint.userData.t = s; scene.add(hint); };
 function toggleMenu() {
@@ -123,6 +129,7 @@ function toggleMenu() {
 
 // ---------------------------------------------------------------- input
 const loco = new Locomotion(phys.cast, height), input = { vr: false, playing: false, turn: 0, grip: [false, false], squeeze: [false, false], trig: [false, false], healDown: false, holding: [false, false], pads: [null, null], keys: new Set(), yaw: Math.PI * .0, pitch: 0, snap: false, menuDown: false };
+loco.soft = p => { const l = pad.mesh.worldToLocal(p.clone()); return Math.abs(l.x) < .24 && Math.abs(l.y) < .32 && l.z > -.16 && l.z < .2; };
 loco.teleport(forest.spawnPoint, HEAD);
 function buzz(h, power, ms) { const a = input.pads[h]?.hapticActuators?.[0]; try { a?.pulse?.(Math.min(1, power), ms); } catch { /* no rumble */ } }
 const local = { head: { p: HEAD.clone(), q: new T.Quaternion() }, hands: [pose0(), pose0()] };
@@ -144,7 +151,7 @@ function turnBy(a) { const q = new T.Quaternion().setFromAxisAngle(UP, input.tur
 // mouse and keyboard, so the game can be tried without a headset
 const desk = [0, 1].map(i => ({ punch: 0, reach: 0, dist: .7, want: false, pull: 0, twist: 0, side: i ? 1 : -1 })); let lastDesk = 1; const ray = new T.Raycaster();
 function aim(max) { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = max; const L = []; for (const [id, v] of views) { if (id < SELF) { L.push(v.root); continue; } const on = v.model.connected(0); for (const [b, P] of v.parts) if (!on.has(b) || (b === 0 && id === SELF + net.me)) L.push(P.g); } const h = ray.intersectObjects(L, true)[0]; return h ? h.distance : null; }
-function aimPanel() { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = 2.6; for (const p of [menu, board]) { if (!p.shown()) continue; const h = ray.intersectObject(p.mesh, false)[0]; if (h) { const l = p.mesh.worldToLocal(h.point.clone()); return [p, p.at(l.x, l.y)]; } } return null; }
+function aimPanel() { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = 2.6; for (const p of [menu, board, pad]) { if (!p.shown()) continue; const h = ray.intersectObject(p.mesh, false)[0]; if (h) { const l = p.mesh.worldToLocal(h.point.clone()); return [p, p.at(l.x, l.y)]; } } return null; }
 function readDesk(dt) {
   const k = input.keys, q = new T.Quaternion().setFromEuler(new T.Euler(input.pitch, input.yaw, 0, 'YXZ')); local.head.p.copy(HEAD); local.head.q.copy(q);
   const w = V((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), 0, (k.has('KeyS') ? 1 : 0) - (k.has('KeyW') ? 1 : 0)).applyAxisAngle(UP, input.yaw); if (w.lengthSq()) w.setLength((k.has('ShiftLeft') ? 5 : 3) * (state.speed ? 1.8 : 1)); const blend = 1 - Math.exp(-dt * 12); loco.vel.x += (w.x - loco.vel.x) * blend; loco.vel.z += (w.z - loco.vel.z) * blend; if (k.has('Space') && loco.grounded) loco.vel.y = state.speed ? 7 : 4.6;
@@ -157,7 +164,7 @@ function readDesk(dt) {
   });
 }
 const canvas = renderer.domElement;
-canvas.addEventListener('mousedown', e => { if (!input.playing || input.vr) return; if (document.pointerLockElement !== canvas) { lock(); return; } const h = aimPanel(); if (h) { if (h[0].press(h[1])) sound.play('click', null, .8); return; } if (e.button === 0 && nearDoor()) { door.goal = door.goal > .5 ? 0 : 1.9; return; } const b = nearButton(); if (e.button === 0 && b) { b(); return; } desk[e.button === 2 ? 1 : 0].punch = 1; });
+canvas.addEventListener('mousedown', e => { if (!input.playing || input.vr) return; if (document.pointerLockElement !== canvas) { lock(); return; } const h = aimPanel(); if (h) { if (h[0].press(h[1])) sound.play('click', null, .8); return; } if (e.button === 0 && nearDoor()) { if (door.goal > .5) door.goal = 0; else locked(); return; } const b = nearButton(); if (e.button === 0 && b) { b(); return; } desk[e.button === 2 ? 1 : 0].punch = 1; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas) return; input.yaw -= e.movementX * .0023; input.pitch = Math.max(-1.5, Math.min(1.5, input.pitch - e.movementY * .0023)); });
 addEventListener('wheel', e => { const d = desk[lastDesk]; if (d.want) d.pull = Math.max(-.3, Math.min(1.4, d.pull + Math.sign(e.deltaY) * .07)); }, { passive: true });
@@ -167,20 +174,23 @@ const lock = () => { try { const p = canvas.requestPointerLock(); p?.catch?.(() 
 document.addEventListener('pointerlockchange', () => { $('paused').hidden = document.pointerLockElement === canvas || !input.playing || input.vr; });
 
 // ---------------------------------------------------------------- the door, buttons and platforms
-const door = { goal: null, held: -1, was: [false, false], shown: 0 }, knob = () => forest.hinge.userData.knob.getWorldPosition(V());
+const knob = () => forest.hinge.userData.knob.getWorldPosition(V());
 const lookAtPoint = (p, r) => { const d = p.clone().sub(me.head.p), l = d.length(); return l < 2.4 && V(0, 0, -1).applyQuaternion(me.head.q).multiplyScalar(l).add(me.head.p).distanceTo(p) < r; };
 const nearDoor = () => { const u = forest.hinge.userData; return lookAtPoint(forest.hinge.localToWorld(V(u.width / 2, u.height / 2, 0)), .5); };
 const nearButton = () => (lookAtPoint(forest.spawnBtn.p, .17) ? () => { forest.spawnBtn.down = 1; wantSpawn(); } : lookAtPoint(forest.clearBtn.p, .1) ? () => { forest.clearBtn.down = 1; wantClear(); } : null);
+const locked = () => { sound.play('deny', forest.hinge.position); say('LOCKED. TYPE THE CODE ON THE KEYPAD', 3); };
 function useDoor(dt) {
   const H = forest.hinge, u = H.userData; let open = u.open;
-  // touch it, slap it or grip anywhere on it: it swings open by itself. Grip it again to shut it.
+  // only the keypad opens it. Grip the open door to shut it, which locks it again.
+  pad.tick(dt);
   let grab = -1, touch = false; door.wait = Math.max(0, (door.wait || 0) - dt);
   if (input.vr) me.hands.forEach((h, i) => {
     const real = local.hands[i].p.clone().applyAxisAngle(UP, input.turn).add(loco.offset), near = Math.min(...[h.p, real].map(p => { const q = H.worldToLocal(p.clone()); return Math.hypot(q.x - Math.max(0, Math.min(u.width, q.x)), q.y - Math.max(0, Math.min(u.height, q.y)), q.z); })); // distance to the door panel
     if (near < .12) touch = true; const g = input.grip[i]; if (g && !door.was[i] && (near < .28 || h.p.distanceTo(knob()) < .35)) grab = i; if (!g || near < .28) door.was[i] = g;
   });
   if (door.held >= 0 && !input.grip[door.held]) door.held = -1;
-  if (!door.wait && (grab >= 0 || (touch && open < .1))) { door.held = grab; door.goal = open > .9 && grab >= 0 ? 0 : 1.9; door.wait = .9; buzz(Math.max(0, grab), .6, 80); }
+  if (!door.wait && open > .9 && grab >= 0) { door.held = grab; door.goal = 0; door.wait = .9; buzz(grab, .6, 80); }
+  else if (!door.wait && !(door.goal > .5) && (grab >= 0 || touch)) { locked(); door.wait = 2.5; buzz(Math.max(0, grab), .4, 60); }
   if (door.goal !== null) open += (door.goal - open) * Math.min(1, dt * 3.2);
   if (Math.abs(open - u.open) > .0008) { u.open = open; forest.placeDoor(); if (Math.abs(open - door.shown) > .12) { door.shown = open; sound.play('creak', H.position); } }
   if (open > .8 && !state.unlocked) { state.unlocked = true; sound.play('unlock'); say(input.vr ? 'COOLSKI MENU UNLOCKED! PRESS Y' : 'COOLSKI MENU UNLOCKED! PRESS M', 8); buzz(0, 1, 300); }
@@ -213,8 +223,8 @@ function frame(now, xr, spare) {
   myAvatar.root.visible = input.playing; myAvatar.pose(me.head, me.hands, { blades: state.blades, ...mine }, dt);
   // menu rides on the left hand in VR
   if (menu.mesh.visible && input.vr) { const h = me.hands[0]; menu.mesh.position.copy(h.p).add(V(0, .27, 0)); menu.mesh.lookAt(me.head.p); }
-  const tips = me.hands.map(h => V(0, 0, -.075).applyQuaternion(h.q).add(h.p)); if (input.vr) for (const [p, t] of [[menu, [null, tips[1]]], [board, tips]]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
-  else { menu.wait = Math.max(0, menu.wait - dt); board.wait = Math.max(0, board.wait - dt); const h = input.playing && aimPanel(); for (const p of [menu, board]) { const id = h && h[0] === p ? h[1]?.id ?? null : null; if (p.hot !== id) { p.hot = id; p.refresh(); } } }
+  const tips = me.hands.map(h => V(0, 0, -.075).applyQuaternion(h.q).add(h.p)); if (input.vr) for (const [p, t] of [[menu, [null, tips[1]]], [board, tips], [pad, tips]]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
+  else { menu.wait = Math.max(0, menu.wait - dt); board.wait = Math.max(0, board.wait - dt); pad.wait = Math.max(0, pad.wait - dt); const h = input.playing && aimPanel(); for (const p of [menu, board, pad]) { const id = h && h[0] === p ? h[1]?.id ?? null : null; if (p.hot !== id) { p.hot = id; p.refresh(); } } }
   if (hint) { hint.userData.t -= dt; hint.position.copy(me.head.p).add(V(0, .12, -.9).applyAxisAngle(UP, yawOf(me.head.q))); if (hint.userData.t < 0) { scene.remove(hint); hint = null; } }
 
   // simulate
@@ -265,5 +275,5 @@ $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
 const vr = $('vr'), can = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false);
 vr.textContent = can ? 'Enter VR' : 'No headset found'; vr.disabled = !can; $('desk').disabled = false; $('load').hidden = true;
 vr.onclick = async () => { try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); begin(); renderer.xr.setFoveation(1); await renderer.xr.setSession(s); loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { input.playing = false; menu.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); } catch (e) { $('note').textContent = "VR didn't start: " + e.message; } };
-if (params.has('debug')) window.rm = { T, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
+if (params.has('debug')) window.rm = { T, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 document.body.dataset.ready = '1';

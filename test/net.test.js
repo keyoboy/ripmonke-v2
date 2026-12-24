@@ -23,3 +23,8 @@ test('silent friends are dropped, but not because the host itself was asleep', (
     t += 60000; n.beat(); assert.deepEqual(left, [2], 'nobody dropped after waking up');
   } finally { Date.now = real; }
 });
+test('a lost connection attempt is tried again by itself', async () => {
+  const Peer = fakePeers(), h = mk(Peer, 'hosthost1'); h.host(); await wait(); let n = 0;
+  class Flaky extends Peer { connect(id) { return ++n === 1 ? { on() {}, close() {}, open: false } : super.connect(id); } }
+  const c = mk(Flaky, 'friend001'); c.join(h.code); await wait(); assert.equal(c.role, 'busy'); await wait(3700); assert.equal(c.role, 'client'); assert.equal(n, 2); assert.equal(h.others().length, 1);
+});
