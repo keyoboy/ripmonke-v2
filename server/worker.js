@@ -46,9 +46,17 @@ export class Book extends DurableObject {
   many(key, n, ms) { const now = Date.now(), l = (this.hits.get(key) || []).filter(t => now - t < ms); if (l.length >= n) return true; l.push(now); this.hits.set(key, l); if (this.hits.size > 5000) this.hits.clear(); return false; }
   ban(pid) { const b = this.q('SELECT until, reason FROM bans WHERE pid = ? AND until > ?', pid, Date.now())[0]; return b ? { until: b.until, reason: b.reason } : null; }
   mods() { return String(this.env.MODERATORS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean); }
+  /** The Meta app's id and secret, without spaces that came along when copying. */
+  app() { return { id: String(this.env.META_APP_ID || '').trim(), secret: String(this.env.META_APP_SECRET || '').trim() }; }
+  /** Does Meta accept the app secret? Compares its answer with the one for a secret that is surely wrong. Says nothing about the secret itself. */
+  async health() {
+    const { id, secret } = this.app(); if (!id || !secret) return { body: { secret: 'missing' } }; if (this.checked && Date.now() - this.checked.at < 20000) return { body: { secret: this.checked.is } };
+    const ask = async s => { const o = await (await fetch((this.env.META_URL || 'https://graph.oculus.com') + '/user_nonce_validate', { method: 'POST', body: new URLSearchParams({ access_token: `OC|${id}|${s}`, nonce: 'check', user_id: '1' }) })).json(); return o?.error ? [o.error.type, o.error.code, o.error.error_subcode].join() : 'fine'; };
+    let is = 'unknown'; try { const [mine, wrong] = await Promise.all([ask(secret), ask('0'.repeat(32))]); if (wrong !== 'fine') is = mine === wrong ? 'wrong' : 'ok'; } catch { /* Meta can't be reached */ } this.checked = { at: Date.now(), is }; return { body: { secret: is } };
+  }
   /** Asks Meta whether this really is the player, and what their name is. */
   async meta(m) {
-    const { META_APP_ID: id, META_APP_SECRET: secret } = this.env; if (!id || !secret || !/^\d{1,30}$/.test(m?.id) || typeof m.nonce !== 'string' || !m.nonce || m.nonce.length > 1000) return null;
+    const { id, secret } = this.app(); if (!id || !secret || !/^\d{1,30}$/.test(m?.id) || typeof m.nonce !== 'string' || !m.nonce || m.nonce.length > 1000) return null;
     const base = this.env.META_URL || 'https://graph.oculus.com', token = `OC|${id}|${secret}`;
     try {
       const v = await (await fetch(base + '/user_nonce_validate', { method: 'POST', body: new URLSearchParams({ access_token: token, nonce: m.nonce, user_id: m.id }) })).json(); if (v?.is_valid !== true) return null;
@@ -59,7 +67,7 @@ export class Book extends DurableObject {
     } catch { return null; }
   }
   async handle(path, b, ip, cookie, origin) {
-    const f = { 'GET /api/config': () => ({ key: this.keys.card.pub, app: String(this.env.META_APP_ID || ''), reasons: REASONS }), 'POST /api/session': () => this.session(b, ip), 'POST /api/check': () => this.check(b), 'POST /api/report': () => this.report(b, origin), 'POST /mod/login': () => this.login(b, ip) }[path];
+    const f = { 'GET /api/config': () => ({ key: this.keys.card.pub, app: this.app().id, reasons: REASONS }), 'GET /api/health': () => this.health(), 'POST /api/session': () => this.session(b, ip), 'POST /api/check': () => this.check(b), 'POST /api/report': () => this.report(b, origin), 'POST /mod/login': () => this.login(b, ip) }[path];
     if (f) { const r = await f(); return r.body ? r : { body: r }; }
     if (path === 'GET /mod/state' && !this.env.MOD_PASSWORD) return { status: 401, body: { error: 'setup' } };
     const who = path.includes(' /mod/') && await this.read('mod', cookie); if (!who || who.w !== await this.hash('pw' + this.env.MOD_PASSWORD)) return { status: path.includes(' /mod/') ? 401 : 404, body: { error: 'log in' } };
