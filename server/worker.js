@@ -1,0 +1,110 @@
+// Ripmonke's server: who is who, reports, one-day bans, and the Ripmonke Moderator Notifier website.
+import { DurableObject } from 'cloudflare:workers';
+const DAY = 864e5, CARD = 2 * 36e5, TOKEN = DAY / 2, KEEP = 90 * DAY, REPORTS_A_DAY = 5;
+const REASONS = ['BULLYING', 'HATEFUL NAME', 'CHEATING', 'OTHER'];
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const EC = { name: 'ECDSA', namedCurve: 'P-256' }, SIG = { name: 'ECDSA', hash: 'SHA-256' };
+const reply = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, GET', 'access-control-max-age': '86400' };
+const text = (s, n) => String(typeof s === 'string' ? s : '').replace(/[^\p{L}\p{N} _.!?'-]/gu, '').trim().slice(0, n);
+// The browser makers' own notification services. Nothing else gets called.
+const PUSH = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w.-]+\.push\.apple\.com|[\w.-]+\.notify\.windows\.com)\//;
+
+export default {
+  async fetch(req, env) {
+    const u = new URL(req.url), api = u.pathname.startsWith('/api/'); if (!api && !u.pathname.startsWith('/mod/')) return env.ASSETS.fetch(req);
+    if (api && req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    let body = {}; if (req.method === 'POST') {
+      if (!(req.headers.get('content-type') || '').startsWith('application/json')) return reply({ error: 'json only' }, 415, api ? CORS : {});
+      if (!api && req.headers.get('origin') !== u.origin) return reply({ error: 'wrong site' }, 403);
+      const raw = await req.text(); if (raw.length > 8000) return reply({ error: 'too long' }, 413, api ? CORS : {}); try { body = JSON.parse(raw); } catch { return reply({ error: 'bad json' }, 400, api ? CORS : {}); } if (!body || typeof body !== 'object') body = {};
+    }
+    const out = await env.BOOK.get(env.BOOK.idFromName('main')).handle(req.method + ' ' + u.pathname, body, req.headers.get('cf-connecting-ip') || '', /(?:^|; )mod=([\w.-]+)/.exec(req.headers.get('cookie') || '')?.[1] || '', u.origin);
+    return reply(out.body, out.status || 200, { ...(api ? CORS : {}), ...(out.cookie !== undefined ? { 'set-cookie': `mod=${out.cookie}; Path=/mod/; HttpOnly; Secure; SameSite=Strict; Max-Age=${out.cookie ? 2592000 : 0}` } : {}) });
+  },
+};
+
+export class Book extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.sql = ctx.storage.sql; this.hits = new Map(); ctx.blockConcurrencyWhile(() => this.open()); }
+  q(s, ...a) { return this.sql.exec(s, ...a).toArray(); }
+  async open() {
+    this.q('CREATE TABLE IF NOT EXISTS players (pid TEXT PRIMARY KEY, name TEXT, meta INTEGER, seen INTEGER)'); this.q('CREATE TABLE IF NOT EXISTS bans (pid TEXT PRIMARY KEY, until INTEGER, reason TEXT, by TEXT)');
+    this.q('CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, name TEXT, by TEXT, byName TEXT, reason TEXT, done INTEGER DEFAULT 0)'); this.q('CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, at INTEGER)');
+    const K = this.ctx.storage; let k = await K.get('keys');
+    if (!k) { const pair = async () => { const p = await crypto.subtle.generateKey(EC, true, ['sign', 'verify']); return { priv: await crypto.subtle.exportKey('jwk', p.privateKey), pub: b64(await crypto.subtle.exportKey('raw', p.publicKey)) }; }; k = { card: await pair(), push: await pair(), salt: b64(crypto.getRandomValues(new Uint8Array(32))) }; await K.put('keys', k); }
+    this.keys = k; const priv = j => crypto.subtle.importKey('jwk', j, EC, false, ['sign']); this.cardKey = await priv(k.card.priv); this.pushKey = await priv(k.push.priv); this.cardPub = await crypto.subtle.importKey('raw', unb64(k.card.pub), EC, false, ['verify']); this.salt = await crypto.subtle.importKey('raw', unb64(k.salt), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    if (!await K.getAlarm()) await K.setAlarm(Date.now() + DAY);
+  }
+  /** Once a day: forget what is no longer needed. */
+  async alarm() { const old = Date.now() - KEEP; this.q('DELETE FROM reports WHERE at < ?', old); this.q('DELETE FROM players WHERE seen < ?', old); this.q('DELETE FROM bans WHERE until < ?', Date.now()); await this.ctx.storage.setAlarm(Date.now() + DAY); }
+  async hash(s) { return b64(await crypto.subtle.sign('HMAC', this.salt, enc.encode(s))); }
+  /** Signed text anyone with the public key can check. kind keeps a card from being used as a token. */
+  async sign(kind, o) { const p = b64(enc.encode(JSON.stringify({ k: kind, ...o }))); return p + '.' + b64(await crypto.subtle.sign(SIG, this.cardKey, enc.encode(p))); }
+  async read(kind, s, late = 0) { try { const [p, g, x] = String(s).split('.'); if (x !== undefined || !g || !await crypto.subtle.verify(SIG, this.cardPub, unb64(g), enc.encode(p))) return null; const o = JSON.parse(dec.decode(unb64(p))); return o.k === kind && o.e + late > Date.now() ? o : null; } catch { return null; } }
+  many(key, n, ms) { const now = Date.now(), l = (this.hits.get(key) || []).filter(t => now - t < ms); if (l.length >= n) return true; l.push(now); this.hits.set(key, l); if (this.hits.size > 5000) this.hits.clear(); return false; }
+  ban(pid) { const b = this.q('SELECT until, reason FROM bans WHERE pid = ? AND until > ?', pid, Date.now())[0]; return b ? { until: b.until, reason: b.reason } : null; }
+  mods() { return String(this.env.MODERATORS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean); }
+  /** Asks Meta whether this really is the player, and what their name is. */
+  async meta(m) {
+    const { META_APP_ID: id, META_APP_SECRET: secret } = this.env; if (!id || !secret || !/^\d{1,30}$/.test(m?.id) || typeof m.nonce !== 'string' || !m.nonce || m.nonce.length > 1000) return null;
+    const base = this.env.META_URL || 'https://graph.oculus.com', token = `OC|${id}|${secret}`;
+    try {
+      const v = await (await fetch(base + '/user_nonce_validate', { method: 'POST', body: new URLSearchParams({ access_token: token, nonce: m.nonce, user_id: m.id }) })).json(); if (v?.is_valid !== true) return null;
+      const n = await (await fetch(`${base}/${m.id}?` + new URLSearchParams({ access_token: token, fields: 'id,alias' }))).json(); let name = n?.alias;
+      // the documented way to the name: with the player's own access token. It has to be the same player.
+      if (!name && typeof m.key === 'string' && m.key && m.key.length < 1000) { const o = await (await fetch(base + '/me?' + new URLSearchParams({ access_token: m.key, fields: 'id,alias' }))).json(); if (String(o?.id) === m.id) name = o.alias; }
+      return { id: m.id, name: text(name, 32) };
+    } catch { return null; }
+  }
+  async handle(path, b, ip, cookie, origin) {
+    const f = { 'GET /api/config': () => ({ key: this.keys.card.pub, app: String(this.env.META_APP_ID || ''), reasons: REASONS }), 'POST /api/session': () => this.session(b, ip), 'POST /api/check': () => this.check(b), 'POST /api/report': () => this.report(b, origin), 'POST /mod/login': () => this.login(b, ip) }[path];
+    if (f) { const r = await f(); return r.body ? r : { body: r }; }
+    if (path === 'GET /mod/state' && !this.env.MOD_PASSWORD) return { status: 401, body: { error: 'setup' } };
+    const who = path.includes(' /mod/') && await this.read('mod', cookie); if (!who || who.w !== await this.hash('pw' + this.env.MOD_PASSWORD)) return { status: path.includes(' /mod/') ? 401 : 404, body: { error: 'log in' } };
+    return this.moderate(path, b);
+  }
+  async session(b, ip) {
+    if (this.many('s' + ip, 60, 36e5)) return { status: 429, body: { error: 'TOO MANY TRIES. WAIT A WHILE' } };
+    let pid, name = '', meta = false; const old = b.token && await this.read('token', b.token);
+    if (b.meta) { const m = await this.meta(b.meta); if (!m) return { status: 401, body: { error: 'META DID NOT CONFIRM YOUR ACCOUNT' } }; pid = 'm' + (await this.hash('m' + m.id)).slice(0, 22); name = m.name; meta = true; }
+    else if (old) { pid = old.p; const r = this.q('SELECT name, meta FROM players WHERE pid = ?', pid)[0]; if (old.m && !r) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; name = r?.name || ''; meta = !!old.m; }
+    else { if (typeof b.dev !== 'string' || !/^[\w-]{8,64}$/.test(b.dev)) return { status: 400, body: { error: 'NO DEVICE' } }; pid = 'd' + (await this.hash('d' + b.dev)).slice(0, 22); }
+    const now = Date.now(); this.q('INSERT INTO players VALUES (?, ?, ?, ?) ON CONFLICT(pid) DO UPDATE SET name = excluded.name, seen = excluded.seen', pid, meta ? name : text(b.name, 12), meta ? 1 : 0, now);
+    const token = await this.sign('token', { p: pid, m: meta ? 1 : 0, e: meta && old && !b.meta ? old.e : now + TOKEN }), ban = this.ban(pid), mod = meta && !!name && this.mods().includes(name.toLowerCase());
+    if (ban) return { pid, token, ban }; return { pid, token, name: meta ? name : '', mod, card: await this.sign('card', { p: pid, n: meta ? name : '', m: mod ? 1 : 0, e: now + CARD }) };
+  }
+  /** Am I banned, and is anybody in my room? */
+  async check(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'log in' } }; const l = (Array.isArray(b.pids) ? b.pids : []).filter(p => typeof p === 'string' && p.length < 40).slice(0, 20); return { ban: this.ban(me.p), gone: l.filter(p => this.ban(p)) }; }
+  async report(b, origin) {
+    const me = await this.read('token', b.token), t = await this.read('card', b.card, DAY); if (!me) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; if (!t) return { status: 400, body: { error: 'THAT PLAYER IS UNKNOWN' } }; if (t.p === me.p) return { status: 400, body: { error: "YOU CAN'T REPORT YOURSELF" } };
+    const reason = REASONS.includes(b.reason) ? b.reason : 'OTHER', now = Date.now(); if (this.ban(me.p)) return { status: 403, body: { error: 'YOU ARE BANNED' } };
+    if (this.q('SELECT id FROM reports WHERE by = ? AND target = ? AND at > ?', me.p, t.p, now - DAY).length) return { status: 409, body: { error: 'YOU REPORTED THEM TODAY ALREADY' } };
+    if (this.q('SELECT COUNT(*) n FROM reports WHERE by = ? AND at > ?', me.p, now - DAY)[0].n >= REPORTS_A_DAY) return { status: 429, body: { error: 'TOO MANY REPORTS TODAY' } };
+    const nm = (p, d) => this.q('SELECT name FROM players WHERE pid = ?', p)[0]?.name || d, name = t.n || nm(t.p, text(b.name, 12)) || 'MONKE'; this.q('INSERT INTO reports (at, target, name, by, byName, reason) VALUES (?, ?, ?, ?, ?, ?)', now, t.p, name, me.p, nm(me.p, 'MONKE'), reason);
+    const n = this.q('SELECT COUNT(DISTINCT by) n FROM reports WHERE target = ? AND done = 0 AND at > ?', t.p, now - DAY)[0].n, need = Math.max(1, +this.env.REPORTS_TO_BAN || 1), safe = this.mods().includes(String(t.n).toLowerCase()) && !!t.m;
+    const banned = n >= need && !safe; if (banned && !(this.ban(t.p)?.until > now + DAY)) this.setBan(t.p, 1, reason, 'reports'); this.ctx.waitUntil(this.notify(origin)); return { ok: true, banned };
+  }
+  setBan(pid, days, reason, by) { this.q('INSERT INTO bans VALUES (?, ?, ?, ?) ON CONFLICT(pid) DO UPDATE SET until = excluded.until, reason = excluded.reason, by = excluded.by', pid, Date.now() + days * DAY, reason, by); }
+  // ---- the website
+  async login(b, ip) { const pw = this.env.MOD_PASSWORD; if (!pw) return { status: 401, body: { error: 'setup' } }; if (this.many('l' + ip, 8, 9e5)) return { status: 429, body: { error: 'Too many tries. Wait 15 minutes.' } }; const w = await this.hash('pw' + pw); if (typeof b.password !== 'string' || await this.hash('pw' + b.password) !== w) return { status: 401, body: { error: 'Wrong password' } }; return { body: { ok: true }, cookie: await this.sign('mod', { w, e: Date.now() + 30 * DAY }) }; }
+  moderate(path, b) {
+    const pid = typeof b.pid === 'string' ? b.pid.slice(0, 40) : '';
+    if (path === 'GET /mod/state') { const now = Date.now(); return { body: { push: this.keys.push.pub, reports: this.q('SELECT r.*, b.until FROM reports r LEFT JOIN bans b ON b.pid = r.target AND b.until > ? ORDER BY r.id DESC LIMIT 200', now), bans: this.q('SELECT b.*, p.name FROM bans b LEFT JOIN players p ON p.pid = b.pid WHERE b.until > ? ORDER BY b.until DESC LIMIT 200', now) } }; }
+    if (path === 'POST /mod/done') { this.q('UPDATE reports SET done = 1 WHERE id = ?', b.id | 0); return { body: { ok: true } }; }
+    if (path === 'POST /mod/lift' && pid) { this.q('DELETE FROM bans WHERE pid = ?', pid); this.q('UPDATE reports SET done = 1 WHERE target = ?', pid); return { body: { ok: true } }; }
+    if (path === 'POST /mod/ban' && pid) { this.setBan(pid, Math.max(1, Math.min(30, b.days | 0)), 'MODERATOR', 'moderator'); return { body: { ok: true } }; }
+    if (path === 'POST /mod/forget' && pid) { this.q('DELETE FROM players WHERE pid = ?', pid); this.q('DELETE FROM reports WHERE target = ? OR by = ?', pid, pid); this.q('DELETE FROM bans WHERE pid = ?', pid); return { body: { ok: true } }; }
+    if (path === 'POST /mod/push') { if (typeof b.endpoint !== 'string' || !PUSH.test(b.endpoint) || b.endpoint.length > 1500) return { status: 400, body: { error: 'This browser is not supported' } }; this.q('INSERT OR REPLACE INTO push VALUES (?, ?)', b.endpoint, Date.now()); return { body: { ok: true } }; }
+    if (path === 'POST /mod/logout') return { body: { ok: true }, cookie: '' };
+    return { status: 404, body: { error: 'unknown' } };
+  }
+  /** Wakes up every moderator's browser. The message has no text in it, so nothing personal goes through other companies. */
+  async notify(origin) {
+    const send = this.pushFetch || fetch; await Promise.allSettled(this.q('SELECT endpoint FROM push').map(async ({ endpoint }) => {
+      const j = o => b64(enc.encode(JSON.stringify(o))), h = j({ typ: 'JWT', alg: 'ES256' }) + '.' + j({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: origin }), sig = b64(await crypto.subtle.sign(SIG, this.pushKey, enc.encode(h)));
+      const r = await send(endpoint, { method: 'POST', headers: { ttl: '86400', urgency: 'high', authorization: `vapid t=${h}.${sig}, k=${this.keys.push.pub}` } }); if (r.status === 404 || r.status === 410) this.q('DELETE FROM push WHERE endpoint = ?', endpoint);
+    }));
+  }
+}

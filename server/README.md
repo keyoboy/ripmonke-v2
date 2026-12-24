@@ -1,0 +1,28 @@
+# Ripmonke server
+
+Knows who is who, keeps reports and one-day bans, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
+
+## Put it online (about ten steps, once)
+
+1. Make a free account at https://dash.cloudflare.com.
+2. Open **Workers & Pages**, press **Create**, and choose to import a repository from GitHub. Pick `ripmonke-v2`.
+3. Name it `ripmonke`. Set the **root directory** (under advanced settings) to `server`. The deploy command is `npx wrangler deploy`. There is no build command.
+4. Press **Deploy** and wait. You get an address like `https://ripmonke.yourname.workers.dev`.
+5. In the Worker's **Settings**, find **Variables and Secrets** and add three with type **Secret**:
+   - `MOD_PASSWORD`: a long password you make up. Moderators use it to log in to the website.
+   - `META_APP_ID`: the App ID from your app's **API** page in the Meta Horizon Developer Dashboard.
+   - `META_APP_SECRET`: the App Secret from the same page. Never share it.
+6. Put the address in `js/config.js`: `export const SERVER = 'https://ripmonke.yourname.workers.dev';`
+
+## Moderator notices
+
+Moderators open the server's address, log in with `MOD_PASSWORD` and press **Turn on notices**. The browser then shows a notice for every report, even when the page is closed. On an iPhone the page has to be added to the home screen first.
+
+## Settings, in `wrangler.toml`
+
+- `MODERATORS`: Meta names that open the moderator door, separated by commas.
+- `REPORTS_TO_BAN`: how many different players have to report somebody before the one-day ban starts. 1 means that a single report bans.
+
+## Try it here
+
+`npx wrangler@4 dev --port 8790` with a `.dev.vars` file that has the three secrets and `META_URL=http://127.0.0.1:8791`, then `node test/server.mjs http://localhost:8790 8791`.

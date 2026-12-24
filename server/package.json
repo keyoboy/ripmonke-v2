@@ -1,0 +1,1 @@
+{"name":"ripmonke-server","private":true,"type":"module","scripts":{"deploy":"npx wrangler@4 deploy","dev":"npx wrangler@4 dev","test":"node --test test/"}}

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Ripmonke Moderator Notifier</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><h1>Ripmonke <span>Moderator Notifier</span></h1><div id="tools" hidden><button id="bell">Turn on notices</button><button id="out" class="quiet">Log out</button></div></header>
+<main>
+<p id="msg" role="status" hidden></p>
+<form id="login" hidden><label for="pw">Moderator password</label><div class="row"><input id="pw" type="password" autocomplete="current-password" required><button>Log in</button></div></form>
+<section id="desk" hidden>
+<h2>New reports <b id="n">0</b></h2><ul id="new"></ul>
+<h2>Banned now</h2><ul id="bans"></ul>
+<details><summary>Handled reports</summary><ul id="old"></ul></details>
+</section></main><script src="app.js"></script></body></html>

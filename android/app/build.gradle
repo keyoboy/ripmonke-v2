@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+// key.properties holds the signing key's place and passwords. It is never in the repository.
+def key = new Properties(), keyFile = rootProject.file('key.properties')
+if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+android {
+    namespace 'io.github.keyoboy.ripmonke'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.keyoboy.ripmonke'
+        minSdk 32
+        //noinspection ExpiredTargetSdkVersion Meta wants exactly 34 for VR apps
+        targetSdk 34
+        versionCode 1 // has to go up by one for every upload
+        versionName '1.0.0'
+    }
+    signingConfigs { release { if (keyFile.exists()) { storeFile rootProject.file(key['storeFile']); storePassword key['storePassword']; keyAlias key['keyAlias']; keyPassword key['keyPassword'] } } }
+    buildTypes { release { minifyEnabled false; if (keyFile.exists()) signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+}
+dependencies {
+    implementation 'com.meta.androidbrowserhelper:androidbrowserhelper:2.5.0'
+    implementation 'com.meta.horizon.platform.sdk:core-kotlin:0.2.2'
+    implementation 'com.meta.horizon.platform.sdk:users-kotlin:0.2.2'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+}

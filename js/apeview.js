@@ -6,13 +6,13 @@ import { basis } from './anim.js';
 import { Spine } from './spine.js';
 
 const MAXW = 11;
-let tex, baseFurs, avatarFur, goreMat; const cache = new Map();
+let tex, baseFurs, wornFurs, goreMat; const cache = new Map();
 
 export async function initApeView(base = 'assets/') {
   tex = await new THREE.TextureLoader().loadAsync(base + 'ape.png');
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.magFilter = THREE.LinearFilter;
   baseFurs = COLORS.map((_, i) => furMaterial([], i));
-  avatarFur = furMaterial([]); avatarFur.side = THREE.FrontSide;
+  wornFurs = COLORS.map((_, i) => { const m = furMaterial([], i); m.side = THREE.FrontSide; return m; });
   goreMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x6a4a4a, side: THREE.DoubleSide });
 }
 
@@ -74,7 +74,7 @@ export class ApeView {
       const o = new THREE.Mesh(geo, mat); o.position.set(-B.center[0], -B.center[1], -B.center[2]); o.receiveShadow = true; P.g.add(o); return o;
     };
     const fur = B.meshes.filter(m => m.fur), loose = B.flags.spine ? B.meshes.find(m => m.name === 'spine') : null, gore = B.open ? B.meshes.filter(m => !m.fur && m !== loose) : [];
-    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = furMaterial(B.wounds, this.model.color)) : this.worn ? avatarFur : baseFurs[this.model.color]));
+    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = furMaterial(B.wounds, this.model.color)) : this.worn ? wornFurs[this.model.color] : baseFurs[this.model.color]));
     if (gore.length) P.gore = mk(gore, goreMat);
     if (P.mat) { setWounds(P.mat, B.wounds); this.sides(P, B); }
     const old = P.spine; if (old) { this.root.remove(old.mesh); old.dispose(); P.spine = null; }
@@ -91,6 +91,8 @@ export class ApeView {
     for (const B of r.added || []) { this.sync(B); const P = this.parts.get(B.id), Q = r.from && this.parts.get(r.from.id); if (Q) { P.g.position.copy(Q.g.position); P.g.quaternion.copy(Q.g.quaternion); } }
     for (const B of r.removed || []) this.drop(B.id);
   }
+  /** Another fur colour. */
+  dye(c) { if (this.model.color === c) return; this.model.color = c; for (const [id, P] of this.parts) { P.mat?.dispose(); P.mat = null; const B = this.model.body(id); if (B) this.sync(B); } }
   drop(id) { const P = this.parts.get(id); if (!P) return; this.root.remove(P.g); if (P.spine) { this.root.remove(P.spine.mesh); P.spine.dispose(); } P.own.forEach(o => o.dispose()); P.mat?.dispose(); this.parts.delete(id); }
   dispose() { for (const id of [...this.parts.keys()]) this.drop(id); this.scene.remove(this.root); }
 }
@@ -107,7 +109,7 @@ export class Avatar {
       const pivot = p === 'Body' ? [0, .61 * S, 0] : p === 'Head' ? [0, .80 * S, .02] : J({ U: 'shoulder', F: 'elbow', H: 'wrist' }[p[0]] + p.slice(-1)).anchor;
       if (bare) { const g = new THREE.Group(); g.userData.pivot = V(...pivot); this.root.add(g); this.parts[p] = g; continue; }
       const geo = cache.get(p) || (cache.set(p, toBuffer(mergeGeometry(hand.filter(m => m.part === p && m.fur).map(m => m.geo)))), cache.get(p));
-      const g = new THREE.Group(), o = new THREE.Mesh(geo, avatarFur); g.userData.pivot = V(...pivot); o.position.set(-pivot[0], -pivot[1], -pivot[2]); o.receiveShadow = true; o.frustumCulled = false; g.add(o); this.root.add(g); this.parts[p] = g;
+      const g = new THREE.Group(), o = new THREE.Mesh(geo, wornFurs[0]); g.userData.pivot = V(...pivot); o.position.set(-pivot[0], -pivot[1], -pivot[2]); o.receiveShadow = true; o.frustumCulled = false; g.add(o); this.root.add(g); this.parts[p] = g;
     }
     this.arm = ['L', 'R'].map(s => {
       const sh = V(...J('shoulder' + s).anchor), el = V(...J('elbow' + s).anchor), wr = V(...J('wrist' + s).anchor);
@@ -120,6 +122,7 @@ export class Avatar {
     this.plat = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), new THREE.MeshBasicMaterial({ color: 0x18b4ff, transparent: true, opacity: .75 })); m.visible = false; scene.add(m); return m; });
     if (name) this.root.add(this.tag = nameTag(name));
   }
+  dye(c) { for (const g of Object.values(this.parts)) for (const o of g.children) if (wornFurs.includes(o.material)) o.material = wornFurs[c] || wornFurs[0]; }
   /** Where a piece of this player's body is: c is its rest-space centre. */
   place(part, c) { const g = this.parts[part]; return { p: V(...c).sub(g.userData.pivot).multiply(g.scale).applyQuaternion(g.quaternion).add(g.position), q: g.quaternion, s: g.scale.x }; }
   /** head/hands are world poses {p,q}; hands are the wrists' target positions. */

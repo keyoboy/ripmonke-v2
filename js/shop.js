@@ -5,6 +5,8 @@ import { Panel, C } from './panel.js';
 import { ITEMS, PAY } from './wallet.js';
 import { model, dress } from './cosmetics.js';
 import { Avatar } from './apeview.js';
+import { COLORS } from './ape.js';
+export const DYES = ['PURPLE', 'RED', 'ORANGE', 'YELLOW', 'GREEN', 'BLUE', 'CYAN', 'PINK', 'BLACK', 'WHITE', 'BROWN'];
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 /** changed(): the player bought or put on something. The door looks towards -x. */
 export function buildShop(lobby, phys, height, asset, wallet, changed, sound) {
@@ -27,13 +29,15 @@ export function buildShop(lobby, phys, height, asset, wallet, changed, sound) {
   // a dummy that wears what you wear, because you cannot see your own head
   const dummy = new Avatar(lobby, asset, {}), stand = V(D - .42, 0, .98); { const q = new T.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI * .36), at = O.clone().add(stand), h = at.clone().add(V(0, .92, 0)), hand = x => ({ p: h.clone().add(V(x, -.56, -.13).applyQuaternion(q)), q: q.clone().multiply(new T.Quaternion().setFromAxisAngle(V(1, 0, 0), -.7)) }); for (let i = 0; i < 3; i++) dummy.pose({ p: h, q }, [hand(-.25), hand(.25)], {}, 1); }
   phys.addCylinder(O.clone().add(stand).add(V(0, .4, 0)), .4, .2);
-  const p = new Panel(900, 960, .92); p.mesh.position.copy(O).add(V(D - .09, 1.0, -.42)); p.mesh.rotation.y = -Math.PI / 2; lobby.add(p.mesh);
+  const p = new Panel(900, 960, .92); p.mesh.position.copy(O).add(V(D - .09, 1.04, -.42)); p.mesh.rotation.y = -Math.PI / 2; lobby.add(p.mesh);
   p.draw = () => {
     p.title('COSMETICS', 58); p.text(`${wallet.coins} COINS`, 450, 158, 50, '#ffd21c', 'center');
     ITEMS.forEach((it, i) => { const y = 206 + i * 104, own = wallet.has(i), on = wallet.on(i), can = wallet.coins >= it.price; p.text(it.name, 50, y + 32, 34, C.text, 'left', 520); p.text(own ? 'YOURS' : `${it.price} COINS`, 50, y + 70, 24, own ? C.good : can ? '#ffd21c' : C.dim);
       p.button(it.id, on ? 'TAKE OFF' : own ? 'PUT ON' : 'BUY', 600, y + 8, 250, 80, () => { const ok = own ? wallet.wear(i) : wallet.buy(i); if (ok) { sound.play(own ? 'click' : 'coin'); update(); changed(); } }, { size: 32, disabled: !own && !can, fill: on ? '#0b3f7a' : own ? undefined : '#5a4300' }); });
     p.text(`WIN BE THE MONSTER: +${PAY.win}`, 450, 858, 27, C.dim, 'center', 800); p.text(`LAST IN THE OTHER MODES: +${PAY.coins} EVERY ${PAY.every} SECONDS`, 450, 902, 27, C.dim, 'center', 800);
   };
-  const update = () => dress(dummy, wallet.worn, asset); update(); p.refresh();
-  return { panel: p, dummy, at: O, front: V(X - D - 1.1, top + 1, Z), tick(dt) { for (const g of shown) g.rotation.y += dt * .6; if (dummy.cape) dummy.cape.tick(dt); } };
+  const dye = new Panel(900, 330, .92); dye.mesh.position.copy(O).add(V(D - .09, .33, -.42)); dye.mesh.rotation.y = -Math.PI / 2; lobby.add(dye.mesh);
+  dye.draw = () => { dye.text(`YOUR COLOUR: ${DYES[wallet.color] || DYES[0]}`, 450, 48, 38, C.text, 'center', 800); COLORS.forEach((c, i) => { const x = 48 + (i % 6) * 137, y = 86 + Math.floor(i / 6) * 112; dye.button('c' + i, '', x, y, 119, 98, () => { wallet.dye(i); sound.play('squelch', null, .4); update(); changed(); }, { fill: c || '#8b2be2', stroke: wallet.color === i ? '#fff' : '#0008' }); if (wallet.color === i) { dye.x.strokeStyle = '#fff'; dye.x.lineWidth = 9; dye.rr(x, y, 119, 98, 20); dye.x.stroke(); } }); };
+  const update = () => { dress(dummy, wallet.worn, asset); dummy.dye(wallet.color); }; update(); p.refresh(); dye.refresh();
+  return { panel: p, dye, dummy, at: O, front: V(X - D - 1.1, top + 1, Z), tick(dt) { for (const g of shown) g.rotation.y += dt * .6; if (dummy.cape) dummy.cape.tick(dt); } };
 }

@@ -1,4 +1,4 @@
-# Ripmonke V2
+# Ripmonke
 
 A gory VR ape sandbox that runs in the Quest browser. Swing your arms to move, spawn apes, take them apart, and bring friends in with a 5 letter code.
 
@@ -27,11 +27,11 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Chest:** pull the grey belly off, then the ribs, then the heart and lungs. Guts, liver and stomach come out once the belly is off.
 - **Head:** ripping it off pulls the spine out with it, and the spine dangles and swings.
 - **Pain:** apes whimper, yelp and scream when you hurt them, then sit down and cry for a while.
-- **Colours:** every ape you spawn gets a random fur colour that no other ape has yet. Players stay purple.
+- **Colours:** every ape you spawn gets a random fur colour that no other ape has yet. Players start purple and pick their own colour in the cosmetics hut.
 - **Flesh:** keep pulling a dislocated limb and the skin and sinew stretch, then snap string by string.
 - **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body.
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
-- **The menu** is behind the door in the big tree. The door only opens when you type the right code on the keypad beside it, and shutting it locks it again. The code is `CODE` in `js/keypad.js`.
+- **The menu** is behind the door in the big tree. Hold your hand on the scanner beside it (or click it). The door only opens for Meta names listed under `MODERATORS` in `server/wrangler.toml`, and shutting it locks it again. The name comes from Meta through the Store app, so typing it doesn't help.
 
 ## Game modes
 
@@ -56,7 +56,7 @@ Go through **GAME MODES**, then **BE THE MONSTER**. You wait in a closed room in
 
 ## Coins and cosmetics
 
-Winning Be the Monster pays 150 coins. The other modes pay 10 coins for every 10 seconds you last. Spend them in the cosmetics hut in the forest: sunglasses 50, top hat 120, durag 300, crown 700, gold cape 1500, golden ape skull 3000. Coins are saved in your browser.
+Winning Be the Monster pays 150 coins. The other modes pay 10 coins for every 10 seconds you last. Spend them in the cosmetics hut in the forest: sunglasses 50, top hat 120, durag 300, crown 700, gold cape 1500, golden ape skull 3000. Coins are saved in your browser. The panel under the shop changes your colour for free.
 
 ## Sewing things back on
 
@@ -76,3 +76,13 @@ Kick and Ban only work for the host. A ban sticks to that friend's browser for 1
 ## Tests
 
 `npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs` and `monster.cjs`), and `mouse.cjs`.
+
+## Reports and bans
+
+The **REPORT A PLAYER** board in the forest lists everyone you played with in the last hour. A report bans that player from playing online for a day and shows up on the moderator website. Moderators can't be banned this way.
+
+Names from Meta, the scanner, reports and bans need the server in `server/` (see its README) and its address in `js/config.js`. Without it the game and friend codes still work, but the scanner lets nobody in.
+
+## Store app
+
+`android/` is the app for the Meta Horizon Store. `app.webmanifest` and `icons/` belong to it.
