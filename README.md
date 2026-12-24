@@ -33,6 +33,16 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
 - **The menu** is behind the door in the big tree. The door only opens when you type the right code on the keypad beside it, and shutting it locks it again. The code is `CODE` in `js/keypad.js`.
 
+## Game modes
+
+The portal in the forest leads to a room with three more. Walking in starts a 10 second countdown; friends can join until it ends. The last one left wins. Alone you play for time. Mods are off inside, and pressing Y (or M) twice leaves.
+
+- **Floor is acid mode:** a desert canyon where the acid never stops rising. Run up the spiral paths, cross the bridges, and punch the others: punches shove and take health.
+- **Blackout:** a pitch-black facility, 129 m across. Hold the right trigger (or left click) to paint dots with your lidar. A or B (or right click) does a big scan, which the hound can hear. It also sees you, and gets faster.
+- **Hexagon fall:** four floors of tiles that drop half a second after you touch them. Punches shove.
+
+The rules are in `js/rounds.js`. `tools/build_hound.py` makes the hound from `source/Hound.blend`, which is not in the repository.
+
 ## Friends
 
 Walk to the board. **Host a room** shows a code; your friend picks **Join a friend** and types it. Up to 6 players. The host's headset runs the apes, so the room closes when the host leaves.

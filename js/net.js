@@ -1,5 +1,5 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, PROTO = 3;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, PROTO = 4;
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
@@ -25,9 +25,9 @@ export function readPose(a) {
   for (const o of parts.slice(1)) if (Math.hypot(...o.p.map((x, i) => x - parts[0].p[i])) > 3) return null;
   const f = a[21] | 0; return { head: parts[0], hands: parts.slice(1), gripL: !!(f & 1), gripR: !!(f & 2), blades: !!(f & 4), power: !!(f & 8), platL: !!(f & 16), platR: !!(f & 32), jump: !!(f & 64), trigL: !!(f & 128), trigR: !!(f & 256) };
 }
-// ---- body snapshots: ape id, body id, position in mm/4 and a 16 bit rotation
-export function packBodies(list) { const b = new Int16Array(list.length * 9), c = (v, k) => Math.max(-32767, Math.min(32767, Math.round(v * k))); list.forEach((o, i) => b.set([o.a, o.b, c(o.p.x, 500), c(o.p.y, 500), c(o.p.z, 500), c(o.q.x, 32767), c(o.q.y, 32767), c(o.q.z, 32767), c(o.q.w, 32767)], i * 9)); return b.buffer; }
-export function readBodies(buf) { if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength); if (!(buf instanceof ArrayBuffer) || buf.byteLength % 18) return []; const b = new Int16Array(buf), out = []; for (let i = 0; i < b.length; i += 9) out.push({ a: b[i], b: b[i + 1], p: [b[i + 2] / 500, b[i + 3] / 500, b[i + 4] / 500], q: [b[i + 5] / 32767, b[i + 6] / 32767, b[i + 7] / 32767, b[i + 8] / 32767] }); return out; }
+// ---- body snapshots: ape id, body id, position in 2 mm steps (4 mm up and down, because places are stacked) and a 16 bit rotation
+export function packBodies(list) { const b = new Int16Array(list.length * 9), c = (v, k) => Math.max(-32767, Math.min(32767, Math.round(v * k))); list.forEach((o, i) => b.set([o.a, o.b, c(o.p.x, 500), c(o.p.y, 250), c(o.p.z, 500), c(o.q.x, 32767), c(o.q.y, 32767), c(o.q.z, 32767), c(o.q.w, 32767)], i * 9)); return b.buffer; }
+export function readBodies(buf) { if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength); if (!(buf instanceof ArrayBuffer) || buf.byteLength % 18) return []; const b = new Int16Array(buf), out = []; for (let i = 0; i < b.length; i += 9) out.push({ a: b[i], b: b[i + 1], p: [b[i + 2] / 500, b[i + 3] / 250, b[i + 4] / 500], q: [b[i + 5] / 32767, b[i + 6] / 32767, b[i + 7] / 32767, b[i + 8] / 32767] }); return out; }
 
 const ERR = { 'peer-unavailable': 'NO ROOM WITH THAT CODE', network: "CAN'T REACH THE CODE SERVER", 'server-error': "CAN'T REACH THE CODE SERVER", 'browser-incompatible': "THIS BROWSER CAN'T DO MULTIPLAYER" };
 
@@ -70,6 +70,7 @@ export class Net {
       else if (m.t === 'spawn') { if (now - (P.spawned || 0) > 700) { P.spawned = now; this.hooks.spawn?.(P.id); } }
       else if (m.t === 'heal') { if (now - (P.healed || 0) > 400) { P.healed = now; this.hooks.heal?.(P.id); } }
       else if (m.t === 'clear') this.hooks.clear?.(P.id);
+      else if (m.t === 'go' || m.t === 'quit' || m.t === 'noise') this.hooks.game?.(P.id, m);
     });
     const gone = () => { clearTimeout(timer); if (P && this.peers.delete(P.id)) { this.hooks.left?.(P.id); this.sendRoster(); this.say(`${P.name} LEFT`); } };
     c.on('close', gone); c.on('error', gone);
