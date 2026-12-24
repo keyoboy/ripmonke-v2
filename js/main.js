@@ -6,7 +6,7 @@ import { Flesh } from './flesh.js';
 import { setMood } from './mood.js';
 import { scanner } from './scanner.js';
 import { reportBoard } from './report.js';
-import { Account, launchLogin } from './account.js';
+import { Account, launchInfo } from './account.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
@@ -122,7 +122,7 @@ const net = new Net({
 }, { name: prefs.name, device, bans: new BanList(store), Peer: window.Peer, options });
 sim.addSelf(0); net.worn = wallet.look; look(0, wallet.look);
 // who you are, according to the server
-const inApp = /[#&]app=1/.test(location.hash) || window.getDigitalGoodsService !== undefined, local8 = ['localhost', '127.0.0.1'].includes(location.hostname), acct = new Account({ url: local8 ? params.get('server') || '' : SERVER, store, device, name: prefs.name, login: launchLogin(), changed: () => {
+const launch = launchInfo(), inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.hostname), acct = new Account({ url: local8 ? params.get('server') || '' : SERVER, store, device, name: prefs.name, login: launch.login, why: launch.why, changed: () => {
   prefs.locked = !!acct.name; net.name = acct.name || prefs.name; net.card = acct.card; net.pid = acct.pid; if (acct.state === 'banned' && net.role !== 'solo') { net.leave(); net.say(acct.stop, true); say('YOU WERE REPORTED AND BANNED', 6); } else if (acct.state === 'banned') net.say(acct.stop, true); if (acct.state === 'ok' && !acct.mod) shutMenu(); board?.refresh(); reports?.refresh();
 } });
 if (acct.on) { net.gate = async c => { const o = await acct.read(c); return o && !(await acct.check([o.p])).includes(o.p) ? o : null; }; net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
@@ -141,7 +141,7 @@ const help = new Panel(700, 800, .62); help.draw = p => { p.title('HOW TO PLAY',
 help.mesh.position.copy(board.mesh.position).add(V(-.95, 0, .42)); help.mesh.lookAt(forest.spawnPoint.clone().setY(help.mesh.position.y + .1)); lobby.add(help.mesh);
 { // the keypad sits on the trunk on the handle side of the door, on a block of wood that reaches into the bark
   const a = Math.atan2(forest.doorFace.z, forest.doorFace.x) + .80, n = V(Math.cos(a), 0, Math.sin(a)), at = forest.doorAt.clone().add(V(0, .80, 0)).addScaledVector(n, 1.62);
-  const who = () => acct.mod ? { ok: true, text: acct.name } : { ok: false, text: !acct.on ? 'THE SERVER IS NOT SET UP YET' : acct.state === 'busy' || acct.state === 'fail' ? 'NO ANSWER FROM THE SERVER' : acct.name ? `${acct.name} IS NOT A MODERATOR` : 'NO META NAME. USE THE STORE APP' };
+  const who = () => acct.mod ? { ok: true, text: acct.name } : { ok: false, text: !acct.on ? 'THE SERVER IS NOT SET UP YET' : acct.state === 'busy' || acct.state === 'fail' ? 'NO ANSWER FROM THE SERVER' : acct.name ? `${acct.name} IS NOT A MODERATOR` : acct.why || 'NO META NAME' };
   pad = scanner(() => door.goal > .5, who, ok => { if (ok) { door.goal = 1.9; door.wait = .9; sound.play('unlock', at); } else sound.play('deny', at); }, () => sound.play('click', at, .6)); pad.mesh.position.copy(at); pad.mesh.lookAt(at.clone().add(n).add(V(0, .12, 0)).addScaledVector(forest.doorFace, .25));
   const wood = new T.Mesh(new T.BoxGeometry(.42, .59, .34), new T.MeshLambertMaterial({ color: 0x5b3d26 })); wood.position.z = -.19; wood.receiveShadow = true; pad.mesh.add(wood); lobby.add(pad.mesh);
 }
@@ -310,6 +310,7 @@ const vr = $('vr'), can = await navigator.xr?.isSessionSupported?.('immersive-vr
 vr.textContent = can ? 'Enter VR' : 'No headset found'; vr.disabled = !can; $('desk').disabled = false; $('load').hidden = true;
 vr.onclick = async () => { try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); begin(); renderer.xr.setFoveation(1); await renderer.xr.setSession(s); if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { input.playing = false; menu.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); } catch (e) { $('note').textContent = "VR didn't start: " + e.message; } };
 if (params.has('debug')) window.rm = { T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
-ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : ''); else if (acct.stop) net.say(acct.stop, true); }); }
+ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';
+addEventListener('hashchange', () => { if (/[#&]app=1/.test(location.hash)) location.reload(); }); // the app was opened again while the game was still there
 if (inApp && can) vr.onclick(); // the Store app goes straight into VR

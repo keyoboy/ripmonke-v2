@@ -1,11 +1,15 @@
 // Who you are, according to the Ripmonke server. The server signs a card for every player; everybody else can check it.
 const raw = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const TRIES = [2, 5, 15, 30, 60]; // seconds between attempts to reach the server
-/** The Store app starts the game with #meta=<user id>.<one-time code>&key=<access token>. Taken out of the address at once. */
-export function launchLogin(loc = location, hist = history) { const h = String(loc.hash || ''), m = /[#&]meta=(\d{1,30})\.([^&]+)/.exec(h), k = /[#&]key=([^&]+)/.exec(h); if (h) hist.replaceState(null, '', loc.pathname + loc.search); if (!m) return null; try { return { id: m[1], nonce: decodeURIComponent(m[2]), key: k ? decodeURIComponent(k[1]) : '' }; } catch { return null; } }
+/** The Store app starts the game with #app=1 and either &meta=<user id>.<one-time code>&key=<access token> or &why=<what went wrong>. Taken out of the address at once. */
+export function launchInfo(loc = location, hist = history, pwa = typeof window !== 'undefined' && window.getDigitalGoodsService !== undefined) {
+  const h = String(loc.hash || ''), get = k => { try { return decodeURIComponent(new RegExp(`[#&]${k}=([^&]*)`).exec(h)?.[1] || ''); } catch { return ''; } }; if (h) hist.replaceState(null, '', loc.pathname + loc.search);
+  const m = /^(\d{1,30})\.(.+)$/.exec(get('meta')), app = get('app') === '1' || !!m, why = get('why'); if (m && !/^0+$/.test(m[1])) return { app, login: { id: m[1], nonce: m[2], key: get('key') }, why: '' };
+  return { app: app || pwa, login: null, why: m || why === 'id' ? 'META GAVE NO USER ID. ALLOW USER ID IN DATA USE CHECKUP' : why === 'slow' ? 'META LOGIN TOOK TOO LONG. CLOSE THE APP AND OPEN IT AGAIN' : why ? 'META LOGIN FAILED: ' + why.slice(0, 70).toUpperCase() : app ? 'THE APP GOT NO META LOGIN. UPDATE THE APP' : pwa ? 'THE META LOGIN GOT LOST. CLOSE THE APP AND OPEN IT AGAIN' : 'THIS IS THE BROWSER VERSION. OPEN RIPMONKE FROM YOUR LIBRARY' };
+}
 export class Account {
   /** changed(): something about you is different now. */
-  constructor({ url, store, device, name = '', login = null, changed = () => {}, fetch: f = (...a) => fetch(...a) }) { Object.assign(this, { url, store, device, login, changed, f, typed: name, state: url ? 'busy' : 'off', name: '', mod: false, card: '', pid: '', token: '', until: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
+  constructor({ url, store, device, name = '', login = null, why = '', changed = () => {}, fetch: f = (...a) => fetch(...a) }) { Object.assign(this, { url, store, device, login, why, changed, f, typed: name, state: url ? 'busy' : 'off', name: '', mod: false, card: '', pid: '', token: '', until: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
   get on() { return !!this.url; }
   async call(path, body) { const r = await this.f(this.url + '/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined), o = await r.json(); if (!r.ok) throw Object.assign(new Error(o.error || 'SERVER PROBLEM'), { told: true, status: r.status }); return o; }
   async start() {
@@ -13,7 +17,7 @@ export class Account {
     try {
       this.key ||= await crypto.subtle.importKey('raw', raw((await this.call('config')).key), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); let o;
       const as = x => this.call('session', { dev: this.device, name: this.typed, ...x });
-      if (this.login) { const meta = this.login; this.login = null; try { o = await as({ meta }); } catch (e) { if (!e.told) { this.login = meta; throw e; } } }
+      if (this.login) { const meta = this.login; this.login = null; try { o = await as({ meta }); } catch (e) { if (!e.told) { this.login = meta; throw e; } this.why = e.message; } if (o && !o.name && !o.ban) this.why = 'META GAVE NO NAME. ALLOW USER PROFILE IN DATA USE CHECKUP'; }
       if (!o && this.token) { try { o = await as({ token: this.token }); } catch (e) { if (!e.told || e.status === 429) throw e; } }
       this.take(o || await as({})); this.tries = 0;
     } catch (e) { if (!this.card) { this.state = 'fail'; this.reason = e.told ? e.message : "CAN'T REACH THE RIPMONKE SERVER"; this.changed(); } this.timer = setTimeout(() => this.start(), TRIES[Math.min(this.tries++, TRIES.length - 1)] * 1000); }
