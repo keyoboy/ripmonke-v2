@@ -47,6 +47,21 @@ The rules are in `js/rounds.js`. `tools/build_hound.py` makes the hound from `so
 
 Walk to the board. **Host a room** shows a code; your friend picks **Join a friend** and types it. Up to 6 players. The host's headset runs the apes, so the room closes when the host leaves.
 
+## Be the Monster
+
+Go through **GAME MODES**, then **BE THE MONSTER**. You wait in a closed room in the backrooms.
+
+- **Computer:** joins a public lobby with up to 20 players. Anyone can be in there, and players' devices connect to each other directly, so they can see each other's internet address. You can also play with friends in a normal room.
+- **Red button:** picks a random monster after 5 seconds. The others get a 12 second head start, then have to survive 4 minutes. The monster catches by touching. Alone, you get a practice round as the monster.
+
+## Coins and cosmetics
+
+Winning Be the Monster pays 150 coins. The other modes pay 10 coins for every 10 seconds you last. Spend them in the cosmetics hut in the forest: sunglasses 50, top hat 120, durag 300, crown 700, gold cape 1500, golden ape skull 3000. Coins are saved in your browser.
+
+## Sewing things back on
+
+Grip a torn-off piece, hold it where it came from, and it goes back on. Works for limbs, heads, slices, faces, bellies and organs, on apes and on yourself. A piece only fits its own body, and a dead ape stays dead.
+
 Codes go through the free public PeerJS service, and players then connect to each other directly, which means players' devices can see each other's internet address. Only play with people you trust. Some strict school or work networks block this.
 
 Kick and Ban only work for the host. A ban sticks to that friend's browser for 1-5 days, so clearing browser data gets round it.
@@ -60,4 +75,4 @@ Kick and Ban only work for the host. A ban sticks to that friend's browser for 1
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server), and `mouse.cjs`.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs` and `monster.cjs`), and `mouse.cjs`.

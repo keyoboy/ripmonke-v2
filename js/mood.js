@@ -8,7 +8,7 @@ const EYES = {
   scream: ['...XXXXXX...', '..XwwwwwwX..', '..XrrrrrrX..', '..XrttttrX..', '...XXXXXX...'],
   cry: ['............', '....XXXX....', '.XXX....XXX.', 'X..........X', '............'],
 }, INK = { '.': '#b0aeae', X: '#0f0708', w: '#e6e2da', r: '#5c0a10', t: '#c4525a', b: '#7cc8f0' };
-const X0 = -.0664, X1 = .0664, Y1 = .5449, Y0 = .4101, mats = {}, geos = new Map();
+const X0 = -.0664, X1 = .0664, Y1 = .5449, Y0 = .4101, mats = {}, geos = new WeakMap();
 
 function material(kind) {
   const c = document.createElement('canvas'); c.width = 18; c.height = 17; const g = c.getContext('2d'), put = (x, y, k) => { g.fillStyle = INK[k]; g.fillRect(x + 1, y + 1, 1, 1); };
@@ -21,10 +21,13 @@ function geometry(face) {
   for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = face.pos[i * 3 + k] + face.nor[i * 3 + k] * .0012; uv[i * 2] = ((face.pos[i * 3] - X0) / (X1 - X0) * 16 + 1) / 18; uv[i * 2 + 1] = ((face.pos[i * 3 + 1] - Y0) / (Y1 - Y0) * 15 + 1) / 17; }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(face.nor, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(new T.BufferAttribute(face.idx, 1)); geos.set(face, g); return g;
 }
-/** Shows 'scream', 'cry' or nothing on an ape that still has its whole face. */
+/** Shows 'scream', 'cry' or nothing on whatever is left of an ape's face, wherever it is now. */
 export function setMood(view, kind) {
-  const B = view.model.body(1), P = view.parts.get(1), face = view.model.asset.meshes.face_skin.geo; let m = P?.mood;
-  if (!kind || !P || !B?.meshes.some(x => x.geo === face)) { if (m) m.visible = false; return; }
-  if (!m) { m = P.mood = new T.Mesh(geometry(face)); m.receiveShadow = true; P.g.add(m); }
-  m.visible = true; m.material = mats[kind] ||= material(kind); m.position.set(-B.center[0], -B.center[1], -B.center[2]);
+  for (const [id, P] of view.parts) {
+    const B = view.model.body(id), geo = kind && B?.meshes.find(x => x.name === 'face_skin')?.geo; let m = P.mood;
+    if (!geo) { if (m) m.visible = false; continue; }
+    if (!m) { m = P.mood = new T.Mesh(); m.receiveShadow = true; P.g.add(m); }
+    if (m.src !== geo) { m.src = geo; m.geometry = geometry(geo); }
+    m.visible = true; m.material = mats[kind] ||= material(kind); m.position.set(-B.center[0], -B.center[1], -B.center[2]);
+  }
 }

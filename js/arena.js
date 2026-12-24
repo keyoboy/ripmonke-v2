@@ -6,7 +6,11 @@ import { buildHex } from './hex.js';
 import { buildFacility, plan, Dots } from './facility.js';
 import { Round, WAIT } from './rounds.js';
 import { Body, loadHound } from './hound.js';
-const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { acid: buildCanyon, hex: buildHex, blackout: buildFacility }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', left: 'YOU LEFT THE ROUND' };
+import { Hunt, PICK, HEAD, LONG, TRY } from './hunt.js';
+import { buildBackrooms, maze } from './backrooms.js';
+import { Suit, loadMonster } from './monster.js';
+import { PAY } from './wallet.js';
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER GOT YOU!', left: 'YOU LEFT THE ROUND' };
 
 export class Arena {
   /** g: { scene, lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id) } */
@@ -14,18 +18,18 @@ export class Arena {
     this.g = g; const home = V(-4.35, g.height(-4.35, -.1) - .02, -.1); this.gate = portal(g.lobby, 'forest', home, V(0, 0, 1)); for (let k = 0; k < 9; k++) g.phys.addBox(home.clone().applyMatrix4(new T.Matrix4()).add(V(0, .93 + Math.sin(k / 8 * Math.PI) * 1.02, 0).add(V(Math.cos(k / 8 * Math.PI) * 1.02, 0, 0).applyQuaternion(this.gate.g.quaternion))), [.12, .12, .12], this.gate.g.quaternion);
     this.places = {}; this.area = 'forest'; this.mine = null; this.cool = 1; this.plan = null; this.info = Object.fromEntries(MODES.map(m => [m, { m, ph: 'idle', time: 0, ids: [], last: '' }])); this.sky = { bg: g.scene.background, fog: g.scene.fog }; this.charge = 1; this.home = null; this.count = null;
     this.hud = this.makeHud(); g.scene.add(this.hud); this.veil = new T.Mesh(new T.SphereGeometry(.3, 16, 12), new T.MeshBasicMaterial({ color: 0xffffff, side: T.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); this.veil.renderOrder = 50; this.veil.visible = false; g.scene.add(this.veil);
-    loadHound().then(a => { this.houndAsset = a; if (this.places.blackout) this.addHound(); }).catch(e => console.warn(e)); this.reset();
+    loadHound().then(a => { this.houndAsset = a; if (this.places.blackout) this.addHound(); }).catch(e => console.warn(e)); loadMonster().then(a => { this.suit = new Suit(g.scene, a); }).catch(e => console.warn(e)); this.reset();
   }
   makeHud() { const c = document.createElement('canvas'); c.width = 1024; c.height = 96; const t = new T.CanvasTexture(c), s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false })), x = c.getContext('2d'); s.scale.set(.82, .077, 1); s.renderOrder = 19; s.visible = false; s.write = a => { if (a === s.was) return; s.was = a; s.visible = !!a; x.clearRect(0, 0, 1024, 96); x.font = '900 50px "Arial Black", Roboto, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 12; x.strokeStyle = '#000d'; x.strokeText(a, 512, 50, 1000); x.fillStyle = '#eaffff'; x.fillText(a, 512, 50, 1000); t.needsUpdate = true; }; return s; }
   /** Only whoever runs the room has rounds. */
   reset() {
-    const { net, me, players, hands, state } = this.g; this.rounds = net.role === 'client' ? null : Object.fromEntries(MODES.map(m => [m, new Round(m, { plan: this.plan ||= plan(), emit: x => { net.cast(x); this.on(x); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), name: id => this.name(id), fists: () => hands.list, mods: id => (id === net.me ? { power: state.superPunch, blades: state.blades } : players.get(id)?.flags) })]));
-    for (const m of MODES) Object.assign(this.info[m], { ph: 'idle', time: 0, ids: [], last: '' }); if (this.mine) { this.mine = null; this.to(this.area === 'forest' ? 'forest' : 'hub'); }
+    const { net, me, players, hands, state } = this.g; this.rounds = net.role === 'client' ? null : Object.fromEntries(MODES.map(m => { const o = { plan: m === 'monster' ? this.maze ||= maze() : this.plan ||= plan(), emit: x => { net.cast(x); this.on(x); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), name: id => this.name(id), fists: () => hands.list, mods: id => (id === net.me ? { power: state.superPunch, blades: state.blades } : players.get(id)?.flags) }; return [m, m === 'monster' ? new Hunt(o) : new Round(m, o)]; }));
+    this.who = null; this.out = false; for (const m of MODES) Object.assign(this.info[m], { ph: 'idle', time: 0, ids: [], last: '' }); if (this.area === 'monster') { this.mine = null; this.ask('go', { m: 'monster' }); } else if (this.mine) { this.mine = null; this.to(this.area === 'forest' ? 'forest' : 'hub'); }
   }
   name(id) { return this.g.net.everyone().find(p => p.id === id)?.name || 'MONKE'; }
   snapshot() { return MODES.map(m => this.rounds[m].info()); }
   place(a) {
-    const g = this.g; if (a === 'forest') return null; if (!this.places[a]) { this.places[a] = a === 'hub' ? buildHub(g.scene, g.phys) : BUILD[a](g.scene, g.phys); if (a === 'blackout') this.addHound(); g.phys.step(1 / 72); } return this.places[a];
+    const g = this.g; if (a === 'forest') return null; if (!this.places[a]) { this.places[a] = a === 'hub' ? buildHub(g.scene, g.phys) : BUILD[a](g.scene, g.phys, g, this); if (a === 'blackout') this.addHound(); g.phys.step(1 / 72); } return this.places[a];
   }
   addHound() { if (this.hound || !this.houndAsset) return; this.hound = new Body(this.places.blackout.g, this.houndAsset); this.places.blackout.hound = this.hound; }
   /** Puts the player somewhere else, facing `yaw`. */
@@ -42,21 +46,54 @@ export class Arena {
   ask(m, more) { const { net } = this.g; if (net.role === 'client') net.send({ t: m, ...more }); else this.asked(net.me, { t: m, ...more }); }
   asked(id, m) { // host only; everything a friend sends is checked here
     if (!this.rounds) return; const P = id === this.g.net.me ? this.g.me : this.g.players.get(id)?.cur; if (!P) return;
-    if (m.t === 'go' && MODES.includes(m.m)) { for (const k of MODES) if (k !== m.m) this.rounds[k].leave(id); if (!this.rounds[m.m].enter(id)) this.rounds[m.m].tell(); } else if (m.t === 'quit') for (const k of MODES) this.rounds[k].leave(id); else if (m.t === 'noise') this.rounds.blackout.noise(id, P.head.p);
+    if (m.t === 'go' && MODES.includes(m.m)) { for (const k of MODES) if (k !== m.m) this.rounds[k].leave(id); if (!this.rounds[m.m].enter(id)) this.rounds[m.m].tell(); } else if (m.t === 'quit') for (const k of MODES) this.rounds[k].leave(id); else if (m.t === 'noise') this.rounds.blackout.noise(id, P.head.p); else if (m.t === 'start') this.rounds.monster.press(id);
   }
   gone(id) { if (this.rounds) for (const k of MODES) this.rounds[k].leave(id); }
   leave() { if (!this.playing) return; this.mine = null; this.ask('quit'); this.to('hub'); }
   /** Two presses leave, for players without the menu. */
   quit() { const now = performance.now(); if (this.quitAt && now - this.quitAt < 3500) this.leave(); else { this.quitAt = now; this.g.say(this.g.input.vr ? 'PRESS Y AGAIN TO LEAVE' : 'PRESS M AGAIN TO LEAVE', 3); } }
+  // ---- be the monster
+  buttons() { return this.area === 'monster' ? [this.places.monster.btn] : []; }
+  press() { const I = this.info.monster; if (I.ph !== 'idle') { this.g.sound.play('deny'); return; } this.ask('start'); }
+  get hunting() { return this.who === this.g.net.me && this.info.monster.ph === 'play'; }
+  warp(slot) { const s = this.places.monster.spawn(slot); this.g.turnTo(s.yaw, s.p); this.veil.material.color.set(0); this.veil.material.opacity = 1; this.g.moved(); }
+  prey() { const I = this.info.monster, L = []; for (const [id, on] of I.ids) { if (!on || id === this.g.net.me || id === I.who) continue; const p = this.g.players.get(id); if (p?.ready) L.push(p.cur.head.p); } return L; }
+  hunt(m, was) {
+    const { net, say, sound, buzz, input } = this.g, s = m.ids.find(x => x[0] === net.me); if (!s) return; if (this.mine !== 'monster') { this.mine = 'monster'; if (this.area !== 'monster') this.to('monster'); if (m.ph === 'play' && !s[1]) say('WAIT HERE FOR THE NEXT ROUND', 4); }
+    if (was === m.ph) return;
+    if (m.ph === 'play' && s[1]) { this.who = m.who; this.loose = false; if (this.hunting) { say(m.n < 2 ? 'YOU ARE THE MONSTER! PRACTICE ALONE' : 'YOU ARE THE MONSTER!', 5); sound.play('roar'); buzz(0, 1, 600); buzz(1, 1, 600); } else { this.warp(1000 + s[2]); say('HIDE! THE MONSTER IS COMING', 5); sound.play('go'); } }
+    if (m.ph === 'over' || m.ph === 'idle') { this.who = null; if (!this.places.monster.room(this.g.me.head.p) && this.home === null) this.home = m.ph === 'over' ? 4 : .01; }
+  }
+  hunted(dt, I, p) {
+    const { say, sound, net, buzz } = this.g, P = this.places.monster, mm = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, n = I.ids.length, on = I.ids.find(x => x[0] === net.me)?.[1], left = I.ids.filter(x => x[1] && x[0] !== I.who).length;
+    if (P.gate.through(p) && this.cool < 0) { this.leave(); return ''; }
+    if (I.ph === 'idle') return n > 1 ? `${n} PLAYERS HERE   ·   PRESS THE RED BUTTON` : 'ONLY YOU HERE   ·   RED BUTTON: PRACTICE';
+    if (I.ph === 'wait') { const k = Math.max(0, Math.ceil(PICK - I.time)); if (k !== this.count && k > 0) sound.play('click'); this.count = k; return `CHOOSING THE MONSTER IN ${k}`; }
+    if (I.ph === 'over') return I.last; const go = Math.ceil(HEAD - I.time), clock = mm(Math.max(0, (I.n < 2 ? TRY : LONG) - I.time));
+    if (this.hunting) {
+      const prey = this.prey(); if (go > 0) return `YOU ARE LET OUT IN ${go}`;
+      if (!this.loose) { this.loose = true; const far = q => Math.min(999, ...prey.map(o => Math.hypot(o.x - q.x, o.z - q.z))), L = P.spots.map((q, i) => [far(q), i]).sort((a, b) => a[0] - b[0]), k = L.find(a => a[0] > 20) || L.at(-1); this.warp(1000 + k[1]); say('HUNT!', 2); sound.play('roar'); }
+      const d = Math.min(...prey.map(o => o.distanceTo(p))); return I.n < 2 ? `PRACTICE   ·   ${clock}` : `${clock}   ·   ${left} LEFT   ·   NEAREST ${Number.isFinite(d) ? Math.round(d) + ' M' : '?'}`;
+    }
+    const M = this.g.players.get(I.who); if (on && M?.ready && go <= 0) { const q = M.cur.head.p, d = q.distanceTo(p); this.beat = (this.beat || 0) - dt; if (d < 18 && this.beat < 0) { this.beat = .35 + d * .05; sound.play('heart', null, 1.1 - d / 22); buzz(0, Math.max(0, .5 - d * .025), 40); } this.growl = (this.growl || 2) - dt; if (this.growl < 0) { this.growl = 2.5 + Math.random() * 3; if (d < 30) sound.play('growl', q.clone(), 1.6); } }
+    return on ? (go > 0 ? `HIDE! THE MONSTER IS LET OUT IN ${go}` : `SURVIVE   ·   ${clock}   ·   ${left} LEFT`) : `${left} STILL HIDING   ·   ${clock}`;
+  }
+  /** Coins for every 10 seconds you last in the other modes. */
+  pay(dt) { const { wallet, sound } = this.g, m = this.mine; if (!m || m === 'monster' || this.info[m].ph !== 'play') return; this.purse = (this.purse || 0) + dt; if (this.purse > PAY.every) { this.purse -= PAY.every; wallet.earn(PAY.coins); this.got = (this.got || 0) + PAY.coins; sound.play('coin', null, .5); } }
   // ---- news from the host
   on(m) {
     const { net, say, sound, loco, me, fx, buzz } = this.g, own = m.id === net.me, here = m.m === this.area;
     if (m.t === 'g') {
-      const I = this.info[m.m]; if (!I) return; const was = I.ph; Object.assign(I, m); const s = m.ids.find(x => x[0] === net.me);
+      const I = this.info[m.m]; if (!I) return; const was = I.ph; Object.assign(I, m); if (m.m === 'monster') return this.hunt(m, was); const s = m.ids.find(x => x[0] === net.me);
       if (s && s[1] && this.mine !== m.m && (m.ph === 'wait' || m.ph === 'play')) { this.mine = m.m; this.to(m.m, m.ids.findIndex(x => x[0] === net.me)); if (m.m === 'hex') this.places.hex.reset(); if (m.m === 'blackout') { this.places.blackout.reset(); this.hound?.show(false); const vr = this.g.input.vr; Dots.px.value = vr ? 1.7 : 1.1; say(vr ? 'HOLD RIGHT TRIGGER TO SCAN' : 'HOLD LEFT CLICK TO SCAN', 4); this.next = [4, vr ? 'A OR B: BIG SCAN' : 'RIGHT CLICK: BIG SCAN', 3, 'IT CAN HEAR BIG SCANS']; } if (m.m === 'acid') say('CLIMB! PUNCH THE OTHERS OFF!', 6); if (m.m === 'hex') say("KEEP MOVING! TILES DROP BEHIND YOU", 6); }
-      if (this.mine === m.m && was !== m.ph) { if (m.ph === 'play') { say('GO!', 1.5); sound.play('go'); if (m.m === 'blackout') this.hound?.show(true), this.fresh = true; } if (m.ph === 'idle') { this.mine = null; if (this.area === m.m) this.home = .01; } }
+      if (this.mine === m.m && was !== m.ph) { if (m.ph === 'play') { this.purse = this.got = 0; say('GO!', 1.5); sound.play('go'); if (m.m === 'blackout') this.hound?.show(true), this.fresh = true; } if (m.ph === 'idle') { this.mine = null; if (this.area === m.m) this.home = .01; } }
       return;
     }
+    if (m.t === 'out' && m.m === 'monster') {
+      if (m.why === 'monster' && here) { const p = own ? me.head.p : this.g.players.get(m.id)?.cur.head.p; if (p) { fx.burst(p.clone(), V(0, 1, 0), 46, 3); sound.play('rip', p.clone()); sound.voice(9000 + m.id, 'scream', p.clone()); } if (m.id !== net.me && this.hunting) { buzz(0, 1, 200); buzz(1, 1, 200); } }
+      if (own) { if (m.why !== 'left') { say(LOSE.monster, 3); sound.play('scare'); buzz(0, 1, 600); buzz(1, 1, 600); this.veil.material.color.set(0x7a0008); this.veil.material.opacity = 1; } this.home = m.why === 'left' ? .01 : 1.1; } else if (here) say(`${this.name(m.id)} ${m.why === 'left' ? 'LEFT' : 'WAS CAUGHT'}`, 2.5); return;
+    }
+    if (m.t === 'won' && m.m === 'monster') { if (!here) return; const win = m.ids.includes(net.me); say(win ? `YOU WIN! +${PAY.win} COINS` : m.text, 5); if (win) { this.g.wallet.earn(PAY.win); sound.play('unlock'); sound.play('coin'); } return; }
     if (m.t === 'out') { if (own && this.mine === m.m) { this.mine = null; if (m.why === 'left') { this.home = .01; return; } say(LOSE[m.why] || 'OUT!', 3); buzz(0, 1, 500); buzz(1, 1, 500); if (m.why === 'hound' && this.hound) { this.hound.show(true); this.hound.attack(me.head.p, me.head.q); sound.play('scare'); this.home = 1.6; } else { sound.play(m.why === 'acid' ? 'sizzle' : 'out'); if (m.why === 'acid') { this.veil.material.color.set(0x9dff20); this.veil.material.opacity = 1; } this.home = m.why === 'fell' ? .2 : .7; } } else if (here && !own) { say(`${this.name(m.id)} IS OUT`, 2.5); sound.play('out'); } return; }
     if (m.t === 'won') { if (here || this.area === 'hub') { say(m.id === net.me ? 'YOU WIN!' : m.text, 5); if (m.id === net.me) { sound.play('unlock'); buzz(0, 1, 300); buzz(1, 1, 300); } } return; }
     if (m.t === 'tiles') { if (this.places.hex) for (const i of m.l) this.places.hex.drop(i); return; }
@@ -76,11 +113,12 @@ export class Arena {
   // ---- every frame
   tick(dt) {
     const g = this.g, { me, say, sound } = g; clock.value += dt; this.cool -= dt; if (this.next?.length && this.area === 'blackout' && (this.next[0] -= dt) < 0) { say(this.next[1], 3); this.next.splice(0, 2); } for (const m of MODES) { const I = this.info[m]; if (I.ph === 'wait' || I.ph === 'play') I.time += dt; }
-    if (this.home !== null && (this.home -= dt) <= 0) { this.home = null; this.hound?.show(false); if (this.playing) this.to('hub'); }
-    const p = me.head.p; if (g.input.playing && this.cool < 0) { if (this.area === 'forest' && this.gate.through(p)) this.to('hub'); else if (this.area === 'hub') { const P = this.places.hub.portals; for (const [k, o] of Object.entries(P)) if (o.through(p)) { this.cool = 1; if (k === 'back') this.to('forest'); else { const I = this.info[k]; if (I.ph === 'idle' || (I.ph === 'wait' && I.time < WAIT - 1.6)) this.ask('go', { m: k }); else { sound.play('deny'); say('WAIT FOR THIS ROUND TO END', 2.5); this.cool = 2; } } break; } } }
-    const alive = I => I.ids.filter(x => x[1]).length; if (this.area === 'hub') for (const m of MODES) { const I = this.info[m], L = this.places.hub.portals[m].label; L.write(I.ph === 'wait' ? `STARTS IN ${Math.max(0, Math.ceil(WAIT - I.time))}` : I.ph === 'play' ? `${alive(I)} LEFT` : I.last || 'WALK IN TO PLAY'); }
-    const P = this.places[this.area]; if (P?.tick) P.tick(dt, this.info[this.area]); let text = '';
-    if (this.playing) {
+    if (this.home !== null && (this.home -= dt) <= 0) { this.home = null; this.hound?.show(false); if (this.area === 'monster') this.warp(0); else if (this.playing) { this.to('hub'); if (this.got) { say(`+${this.got} COINS`, 3); this.got = 0; } } }
+    const p = me.head.p; if (g.input.playing && this.cool < 0) { if (this.area === 'forest' && this.gate.through(p)) this.to('hub'); else if (this.area === 'hub') { const P = this.places.hub.portals; for (const [k, o] of Object.entries(P)) if (o.through(p)) { this.cool = 1; if (k === 'back') this.to('forest'); else { const I = this.info[k]; if (k === 'monster' || I.ph === 'idle' || (I.ph === 'wait' && I.time < WAIT - 1.6)) this.ask('go', { m: k }); else { sound.play('deny'); say('WAIT FOR THIS ROUND TO END', 2.5); this.cool = 2; } } break; } } }
+    const alive = I => I.ids.filter(x => x[1]).length; if (this.area === 'hub') for (const m of MODES) { const I = this.info[m], L = this.places.hub.portals[m].label; L.write(m === 'monster' ? (I.ph === 'play' ? `ROUND ON, ${I.ids.length} INSIDE` : I.ids.length ? `${I.ids.length} INSIDE` : 'WALK IN TO PLAY') : I.ph === 'wait' ? `STARTS IN ${Math.max(0, Math.ceil(WAIT - I.time))}` : I.ph === 'play' ? `${alive(I)} LEFT` : I.last || 'WALK IN TO PLAY'); }
+    const P = this.places[this.area]; if (P?.tick) P.tick(dt, this.info[this.area]); let text = ''; this.pay(dt); if (this.area === 'hub') text = `${g.wallet.coins} COINS`;
+    if (this.area === 'monster') text = this.hunted(dt, this.info.monster, p);
+    else if (this.playing) {
       const I = this.info[this.area], s = I.ids.find(x => x[0] === g.net.me); if (I.ph === 'wait') { const n = Math.max(0, Math.ceil(WAIT - I.time)); text = `STARTS IN ${n}   ·   ${alive(I)} PLAYER${alive(I) === 1 ? '' : 'S'}`; if (n !== this.count && n <= 3 && n > 0) sound.play('click'); this.count = n; }
       if (I.ph === 'play') { const c = `${Math.floor(I.time / 60)}:${String(Math.floor(I.time % 60)).padStart(2, '0')}`; if (this.area === 'acid') text = `${alive(I)} LEFT   ·   HEALTH ${s ? s[2] : 0}   ·   ACID ${Math.max(0, p.y - .32 - AREA.acid - acidAt(I.time)).toFixed(1)} M BELOW`; if (this.area === 'hex') text = `${alive(I)} LEFT   ·   ${c}`; if (this.area === 'blackout') text = `${alive(I)} LEFT   ·   ${c}   ·   BIG SCAN ${this.charge >= 1 ? 'READY' : Math.round(this.charge * 100) + '%'}`; }
       if (I.ph === 'over') text = I.last;

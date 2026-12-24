@@ -55,6 +55,12 @@ export class ApeSim {
     for (const [id, rb] of a.rb) if (!on.has(id) && rb.isKinematic()) { rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true); this.collide(a, a.model.body(id), rb); }
     for (const j of a.model.joints) if (j.state < 2 && !on.has(j.a) && !on.has(j.b) && !a.joints[j.i]) this.makeJoint(a, j);
   }
+  /** The opposite: what hangs on the torso again is carried by the player again. */
+  carry(a) {
+    const on = a.model.connected(0);
+    for (const j of a.model.joints) if (a.joints[j.i] && on.has(j.a) && on.has(j.b)) { this.phys.world.removeImpulseJoint(a.joints[j.i].h, true); a.joints[j.i] = null; }
+    for (const id of on) { const rb = a.rb.get(id); if (rb && !rb.isKinematic()) { rb.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); this.collide(a, a.model.body(id), rb); } }
+  }
   remove(id) {
     const a = this.get(id); if (!a) return;
     for (const b of a.rb.keys()) this.dropBody(a, b);
@@ -128,7 +134,11 @@ export class ApeSim {
       a.stun = Math.max(a.stun, 2.2); a.bleed += 10; a.fear = 8;
     }
     if (r.dislocated) { this.makeJoint(a, r.dislocated); a.stun = Math.max(a.stun, 1.1); a.fear = 6; }
+    if (r.torn) r.torn.at = this.time; if (r.added) for (const N of r.added) N.at = this.time;
     if (r.removed) for (const B of r.removed) this.dropBody(a, B.id);
+    if (r.joined) { for (const B of r.changed) this.collide(a, B, a.rb.get(B.id)); this.makeJoint(a, r.joined); a.stun = Math.max(a.stun, .5); a.bleed = Math.max(0, a.bleed - 12); }
+    if (r.merged) { const B = r.from; rb0.setTranslation(v3(B.center).sub(oldC).applyQuaternion(pose.q).add(pose.p), true); this.collide(a, B, rb0); for (const j of m.jointsOf(B.id)) this.makeJoint(a, j); a.bleed = Math.max(0, a.bleed - 8); }
+    if (a.owner !== undefined && (r.joined || r.merged)) this.carry(a);
     if (a.owner !== undefined) this.shed(a);
     if (m.alive && a.owner === undefined) { // only what is still attached can hurt
       const on = m.connected(0), felt = r.torn ? on.has(r.torn.a) || on.has(r.torn.b) : r.dislocated ? on.has(r.dislocated.b) : (r.sliced || r.added) && on.has(op.b);

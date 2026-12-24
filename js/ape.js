@@ -39,7 +39,7 @@ const REACH = {
   brain: b => !has(b, 'skullcap'),
 };
 export const VITAL = new Set(['heart', 'brain']);
-export const canReach = (b, name) => b.open && (b.flags.sliced || (REACH[name] ? REACH[name](b) : true));
+export const canReach = (b, name) => b.open && !b.sealed && (b.flags.sliced || (REACH[name] ? REACH[name](b) : true));
 
 function rng(seed) { let a = seed >>> 0 || 1; return () => { a ^= a << 13; a ^= a >>> 17; a ^= a << 5; return (a >>> 0) / 4294967296; }; }
 
@@ -65,7 +65,18 @@ function tatters(outlines, n, r) {
   return { pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), col: new Uint8Array(col), idx: new Uint32Array(idx) };
 }
 
-const gore = (name, geo) => ({ name, kind: 'gore', fur: false, geo });
+const gore = (name, geo, tag) => ({ name, kind: 'gore', fur: false, geo, ...tag });
+/** Black thread across a seam. */
+function stitches(segs, n) {
+  if (!segs.length) return null; const mid = [0, 0, 0]; for (const [a] of segs) for (let i = 0; i < 3; i++) mid[i] += a[i] / segs.length;
+  const pos = [], nor = [], uv = [], col = [], idx = []; let left = 0;
+  for (const [a, b] of segs) {
+    const l = Math.hypot(...sub(b, a)); left -= l; if (left > 0 || l < 1e-6) continue; left = .021;
+    const p = a.map((x, i) => (x + b[i]) / 2), t = norm(sub(b, a)); let o = sub(p, mid); o = norm(add(o, n, -dot(o, n)));
+    for (const [w, h, d] of [[t, .0022, 0], [o, .0026, 1]]) { const base = pos.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(...add(add(add(p, o, .0022), n, x * .013), w, y * h)); nor.push(...(d ? t : o)); uv.push(0, 0); col.push(20, 9, 12, 255); } idx.push(base, base + 1, base + 2, base, base + 2, base + 3); }
+  }
+  return idx.length ? { pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), col: new Uint8Array(col), idx: new Uint32Array(idx) } : null;
+}
 const isSkin = m => m.kind === 'skin' || m.kind === 'flap';
 const bounds = meshes => {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -121,8 +132,9 @@ export class Ape {
     J.state = 2;
     const r = rng(977 + j * 31 + this.id * 7);
     const A = this.body(J.a), B = this.body(J.b);
-    if (A) this.stump(A, J.na, J.anchor, J.oa, r);
-    if (B) this.stump(B, J.nb.map(x => -x), J.anchor, -J.ob, r);
+    if (B) B.meshes = B.meshes.filter(m => !(m.name === 'stitch' && m.j === j));
+    if (A) this.stump(A, J.na, J.anchor, J.oa, r, j);
+    if (B) this.stump(B, J.nb.map(x => -x), J.anchor, -J.ob, r, j);
     if (j === 0) {
       this.alive = false;
       const bone = m => m.name === 'spine'; // the backbone slides out with the head
@@ -132,7 +144,7 @@ export class Ape {
   }
 
   /** Trims the rounded end of a part and leaves raw, ragged meat with the bone sticking out. */
-  stump(B, n, anchor, off, r) {
+  stump(B, n, anchor, off, r, j) {
     const d = dot(n, add(anchor, n, off));
     const segs = [], keep = [], extra = [];
     for (const m of B.meshes) {
@@ -140,21 +152,46 @@ export class Ape {
       const c = clipGeometry(m.geo, n, d);
       if (!c || !c.neg) { keep.push(m); continue; }
       if (isSkin(m)) segs.push(...c.cap.flat());
-      keep.push({ ...m, geo: c.neg });
+      keep.push({ ...m, geo: c.neg, base: m.base || m.geo, trims: [...(m.trims || []), [j, n, d]] }); // remembers its whole shape for sewing back on
     }
     if (segs.length) {
       const out = loops(segs);
-      extra.push(gore('stump', mergeGeometry([capGeometry(out, n, -.002, flesh(r)), tatters(out, n, r)])));
+      extra.push(gore('stump', mergeGeometry([capGeometry(out, n, -.002, flesh(r)), tatters(out, n, r)]), { j }));
     }
     B.meshes = keep.concat(extra.filter(m => m.geo));
-    B.open = true; B.pristine = false; B.flags.torn = true;
+    B.open = true; B.pristine = false; B.sealed = false; B.flags.torn = true;
     B.wounds.push([...add(anchor, n, off), .085]);
   }
 
+  /** Sews a torn joint back together. */
+  op_join({ j }) {
+    const J = this.joints[j], A = J && this.body(J.a), B = J && this.body(J.b); if (!A || !B || J.state !== 2 || this.connected(J.a).has(J.b)) return null;
+    J.state = 0; J.give = 0;
+    for (const X of [A, B]) X.meshes = X.meshes.filter(m => !(m.name === 'stump' && m.j === j)).map(m => {
+      if (!m.trims?.some(t => t[0] === j)) return m; const { base, trims, ...o } = m, rest = trims.filter(t => t[0] !== j); let geo = base;
+      for (const [, n, d] of rest) geo = clipGeometry(geo, n, d)?.neg || geo; return rest.length ? { ...o, geo, base, trims: rest } : { ...o, geo };
+    });
+    if (j === 0 && B.flags.spine) { const s = m => m.name === 'spine'; A.meshes.push(...B.meshes.filter(s)); B.meshes = B.meshes.filter(m => !s(m)); B.flags.spine = false; }
+    const at = dot(J.nb, add(J.anchor, J.nb, J.ob)), segs = B.meshes.filter(isSkin).flatMap(m => clipGeometry(m.geo, J.nb, at)?.cap.flat() || []), geo = stitches(segs, J.nb); if (geo) B.meshes.push(gore('stitch', geo, { j }));
+    this.seal(A); this.seal(B); return { changed: [A, B], joined: J };
+  }
+  /** Puts a cut-off half, a face, a belly or an organ back where it came from. */
+  op_merge({ b, id }) {
+    const B = this.body(b), N = this.body(id); if (!B || !N || N.from !== b || B === N) return null;
+    const mine = m => m.name === 'cut' && m.cid === id; B.meshes = B.meshes.filter(m => !mine(m)).concat(N.meshes.filter(m => !mine(m)));
+    const geo = N.seam && stitches(N.seam.segs, N.seam.n); if (geo) B.meshes.push(gore('stitch', geo));
+    if (N.flags.flap) B.flags[B.part === 'Body' ? 'chest' : 'face'] = false;
+    for (const j of this.joints) { if (j.a === id) j.a = b; if (j.b === id) j.b = b; } for (const x of this.bodies.values()) if (x.from === id) x.from = b;
+    if (N.flags.sliced && !N.item) { B.center = bounds(B.meshes.filter(isSkin).length ? B.meshes.filter(isSkin) : B.meshes).center; B.mass += N.mass; if (!N.gib) B.gib = false; }
+    B.flags.sliced = B.meshes.some(m => m.name === 'cut'); B.pristine = false; this.bodies.delete(id); this.seal(B); return { changed: [B], removed: [N], merged: N, from: B };
+  }
+  /** Closed skin keeps hands out again. */
+  seal(B) { B.sealed = !B.meshes.some(m => m.trims || m.name === 'cut' || m.name === 'stump') && !B.flags.chest && !B.flags.face; }
+
   detach(B, pick, id, mass) {
     const got = B.meshes.filter(pick); if (!got.length) return null;
-    B.meshes = B.meshes.filter(m => !pick(m)); B.pristine = false; B.open = true;
-    const N = { id, part: B.part, meshes: got, center: bounds(got).center, open: true, pristine: false, flags: { loose: true }, wounds: B.wounds.slice(), mass, gib: true };
+    B.meshes = B.meshes.filter(m => !pick(m)); B.pristine = false; B.open = true; B.sealed = false;
+    const N = { id, from: B.id, part: B.part, meshes: got, center: bounds(got).center, open: true, pristine: false, flags: { loose: true }, wounds: B.wounds.slice(), mass, gib: true };
     this.bodies.set(id, N); this.next = Math.max(this.next, id + 1);
     return N;
   }
@@ -181,9 +218,10 @@ export class Ape {
     let hit = false;
     for (const m of B.meshes) {
       const c = clipGeometry(m.geo, n, d);
-      if (!c) { const p = m.geo.pos; (dot(n, p) > d ? P : N).push(m); continue; }
+      const whole = m.base && clipGeometry(m.base, n, d), half = k => (m.base ? { base: whole?.[k] || m.base } : {});
+      if (!c) { const p = m.geo.pos, up = dot(n, p) > d; (up ? P : N).push(whole ? { ...m, ...half(up ? 'pos' : 'neg') } : m); continue; }
       hit = true;
-      P.push({ ...m, geo: c.pos }); N.push({ ...m, geo: c.neg });
+      P.push({ ...m, geo: c.pos, ...half('pos') }); N.push({ ...m, geo: c.neg, ...half('neg') });
       if (isSkin(m)) skin.push(...c.cap.flat());
       else if (m.kind === 'item' || m.kind === 'frame') caps.push([m, c.cap]);
     }
@@ -194,10 +232,10 @@ export class Ape {
     const m = n.map(x => -x);
     if (skin.length) {
       const o = loops(skin);
-      P.push(gore('cut', capGeometry(o, m, 0, flesh(r)))); N.push(gore('cut', capGeometry(o, n, 0, flesh(r))));
+      P.push(gore('cut', capGeometry(o, m, 0, flesh(r)), { cid: id })); N.push(gore('cut', capGeometry(o, n, 0, flesh(r)), { cid: id }));
     }
     const lift = skin.length ? .0014 : 0;
-    for (const [q, o] of caps) { P.push(gore('cut', capGeometry(o, m, lift, tone(q)))); N.push(gore('cut', capGeometry(o, n, lift, tone(q)))); }
+    for (const [q, o] of caps) { P.push(gore('cut', capGeometry(o, m, lift, tone(q)), { cid: id })); N.push(gore('cut', capGeometry(o, n, lift, tone(q)), { cid: id })); }
     for (const L of [P, N]) for (let i = L.length; i--;) if (!L[i].geo) L.splice(i, 1);
     const mine = this.jointsOf(b), side = j => dot(n, j.anchor) > d;
     // the piece still hanging from the ape keeps its id
@@ -206,8 +244,8 @@ export class Ape {
     const keepPos = root ? side(root) : vol(P) >= vol(N);
     const keep = keepPos ? P : N, lose = keepPos ? N : P;
     const share = vol(lose) / (vol(lose) + vol(keep) || 1);
-    const New = { id, part: B.part, meshes: lose, center: bounds(lose).center, open: true, pristine: false, flags: { ...B.flags, sliced: true, loose: true }, wounds: B.wounds.slice(), mass: Math.max(.2, B.mass * share), item: B.item, gib: B.gib || share < .25 };
-    B.meshes = keep; B.oldCenter = B.center; B.center = bounds(keep).center; B.mass = Math.max(.2, B.mass * (1 - share)); B.open = true; B.pristine = false; B.flags.sliced = true;
+    const New = { id, from: b, seam: { segs: skin, n }, part: B.part, meshes: lose, center: bounds(lose).center, open: true, pristine: false, flags: { ...B.flags, sliced: true, loose: true }, wounds: B.wounds.slice(), mass: Math.max(.2, B.mass * share), item: B.item, gib: B.gib || share < .25 };
+    B.meshes = keep; B.oldCenter = B.center; B.center = bounds(keep).center; B.mass = Math.max(.2, B.mass * (1 - share)); B.open = true; B.pristine = false; B.sealed = false; B.flags.sliced = true;
     this.bodies.set(id, New); this.next = Math.max(this.next, id + 1);
     const moved = mine.filter(j => side(j) !== keepPos);
     for (const j of moved) { if (j.a === b) j.a = id; else j.b = id; }
@@ -227,8 +265,11 @@ export class Ape {
 /** Closest thing a hand at rest-space point p would take hold of in this body. */
 export function pickInside(B, p) {
   let best = null, bd = .055;
-  if (B.open && !B.gib) for (const m of B.meshes) {
+  // a bone only comes out of a torn limb at the torn end, so you can still pick the limb up
+  const ends = /Arm|arm|Hand/.test(B.part) && !B.flags.sliced ? B.meshes.flatMap(m => (m.kind === 'skin' && m.trims) || []) : null;
+  if (B.open && !B.sealed && !B.gib) for (const m of B.meshes) {
     if (m.kind !== 'item' || !canReach(B, m.name)) continue;
+    if (ends && !ends.some(([, n, d]) => Math.abs(dot(n, p) - d) < .05)) continue;
     const pos = m.geo.pos, step = Math.max(1, Math.floor(pos.length / 3 / 160)) * 3; let d = 1e9;
     for (let i = 0; i < pos.length; i += step) d = Math.min(d, Math.hypot(pos[i] - p[0], pos[i + 1] - p[1], pos[i + 2] - p[2]));
     if (d < bd) { bd = d; best = { kind: 'item', name: m.name }; }

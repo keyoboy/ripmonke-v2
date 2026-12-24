@@ -125,6 +125,10 @@ export class Flesh {
   tear(id, j, color) { const t = this.open(id, j, color); if (t) { t.torn = true; t.a = j.a; t.b = j.b; } }
   /** A blade went through that body, so nothing is left hanging between the halves. */
   cut(id, body) { for (const t of this.list) if (t.on && t.torn && t.id === id && (t.a === body || t.b === body)) t.stop(); }
+  /** Sewn back on. */
+  mend(id, j) { for (const t of this.list) if (t.on && t.id === id && t.j === j) t.stop(); }
+  /** Body `from` became part of `to`. */
+  moved(id, from, to) { for (const t of this.list) if (t.on && t.id === id) { if (t.a === from) t.a = to; if (t.b === from) t.b = to; } }
   forget(id) { for (const t of this.list) if (t.id === id) t.stop(); }
   clear() { for (const t of this.list) t.stop(); }
   /** views: id -> {model}. point(id, body, rest) gives a world point or null. */

@@ -1,7 +1,7 @@
 // Host only: what each player's two hands do to the apes. Works the same for local and remote players.
 import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { GROUP, groups, RAPIER } from './physics.js';
-import { pickInside } from './ape.js';
+import { pickInside, canReach } from './ape.js';
 import { v, q, arr, angle, SELF, GIVE } from './apesim.js';
 
 const TOUCH = groups(7, GROUP.APE | GROUP.GIB | GROUP.SELF), ID = { x: 0, y: 0, z: 0, w: 1 };
@@ -70,7 +70,7 @@ export class Hands {
     if (!rb || !B || sim.get(a.model.id) !== a) { h.hold = null; return; }
     const at = sim.toWorld(a, id, H.rest), err = h.p.clone().sub(at), e = err.length();
     if (e > 1.6) { h.hold = null; return; }
-    const own = rb.isKinematic(), M = this.mass(a, id), light = !own && M < 6;
+    const own = rb.isKinematic(), M = this.mass(a, id), light = !own && M < 6.5; // a whole arm still follows the hand
     const vel = v(rb.linvel()).add(v(rb.angvel()).cross(at.clone().sub(v(rb.translation()))));
     if (own) { /* carried by the player: nothing to push, only strain to measure */ } else if (light) {
       const want = err.clone().multiplyScalar(22).add(h.vel); if (want.length() > 14) want.setLength(14);
@@ -86,6 +86,7 @@ export class Hands {
     a.held.set(id, sim.time);
     H.t += dt;
     if (H.t < .12) return;
+    if (H.what.kind === 'part' && this.mend(h)) return;
 
     // strain: how far the hands have been pulled past what the flesh allows
     const other = this.list.find(o => o !== h && o.hold && o.hold.a === a && o.hold.id !== id && a.model.connected(id).has(o.hold.id));
@@ -103,9 +104,9 @@ export class Hands {
     const j = this.weakest(a, id, other && other.hold.id); if (!j) { h.stress = 0; return; }
     const ra = a.rb.get(j.a), rc = a.rb.get(j.b); if (!ra || !rc) return;
     if (j.state && !own) strain += GIVE * (j.give || 0); // the limb came along by that much
-    const limit = other ? 1 : TUNE.solo / TUNE.rip;
+    const limit = other ? 1 : TUNE.solo / TUNE.rip * (light && !same ? 2 : 1); // a loose arm bumping into things does not fall apart
     const neck = j.i === 0 ? 1.15 : 1;
-    const turn = own ? tw * .8 : this.twist(j, q(ra.rotation()), q(rc.rotation()));
+    const turn = light && !other && !same ? 0 : own ? tw * .8 : this.twist(j, q(ra.rotation()), q(rc.rotation()));
     const pullN = strain / (TUNE.rip * limit * neck), disN = strain / (TUNE.dislocate * limit * neck);
     h.stress = Math.min(1, Math.max(j.state ? pullN : disN, turn / (j.state ? TUNE.twistRip : TUNE.twist)) * .95);
     H.over = (disN > 1 || turn > TUNE.twist) && (other || same || light || disN > 1) ? (H.over || 0) + dt : 0;
@@ -119,6 +120,22 @@ export class Hands {
       sim.op(a, { t: 'tear', j: j.i }); H.t = -.2;
       sim.onfx({ k: 'rip', p: arr(world), d: arr(dir), who: h.player, h: h.i, a: a.model.id, b: [j.a, j.b], r: j.anchor });
     }
+  }
+
+  /** Holding a loose piece against the place it came from puts it back. It has to have been away from there first. */
+  mend(h) {
+    const { a, id } = h.hold, sim = this.sim, m = a.model, S = m.connected(id), off = h.p.clone().sub(sim.toWorld(a, id, h.hold.rest)).clampLength(0, .3), old = t => sim.time - (t ?? -9) > 1.2, done = (op, p) => { if (!sim.op(a, op)) return false; h.hold = null; h.stress = 0; sim.onfx({ k: 'join', p: arr(p), who: h.player, h: h.i }); return true; };
+    for (const j of m.joints) {
+      if (j.state !== 2 || S.has(j.a) === S.has(j.b) || !a.rb.get(j.a) || !a.rb.get(j.b)) continue; const p = sim.toWorld(a, j.a, j.anchor), o = sim.toWorld(a, j.b, j.anchor), d = Math.min(p.distanceTo(o), p.distanceTo(o.add(S.has(j.b) ? off : off.clone().negate()))); // bodies bump into each other, so where the hand wants it counts too
+      if (d > .28 || old(j.at)) j.apart = j.at; if (j.apart !== j.at) continue; if (d < .13) return done({ t: 'join', j: j.i }, p);
+      const L = a.rb.get(S.has(j.b) ? j.b : j.a), to = S.has(j.b) ? p.clone().sub(sim.toWorld(a, j.b, j.anchor)) : sim.toWorld(a, j.b, j.anchor).sub(p), n = to.length(); if (n < .42 && L.isDynamic()) { const u = L.linvel(), w = L.angvel(); to.multiplyScalar(Math.min(9, 2.2 / n)); L.setLinvel({ x: u.x + (to.x - u.x) * .4, y: u.y + (to.y - u.y) * .4, z: u.z + (to.z - u.z) * .4 }, true); L.setAngvel({ x: w.x * .8, y: w.y * .8, z: w.z * .8 }, true); } // the torn end is drawn to its place
+    }
+    for (const N of m.bodies.values()) {
+      const B = m.body(N.from); if (!B || S.has(N.id) === S.has(B.id) || !a.rb.get(N.id) || !a.rb.get(B.id)) continue; const p = sim.toWorld(a, N.id, N.center), o = sim.toWorld(a, B.id, N.center), d = Math.min(p.distanceTo(o), p.distanceTo(o.add(S.has(B.id) ? off : off.clone().negate())));
+      if (d > .22 || old(N.at)) N.apart = true; if (!N.apart || d > (N.item ? .11 : .09)) continue; if (N.item && !canReach(B, N.item)) continue; if (!N.item && angle(q(a.rb.get(N.id).rotation()), q(a.rb.get(B.id).rotation())) > 1.3) continue;
+      return done({ t: 'merge', b: B.id, id: N.id }, p);
+    }
+    return false;
   }
 
   extract(h, what) {

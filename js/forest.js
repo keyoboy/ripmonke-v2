@@ -176,6 +176,7 @@ export function buildForest(scene, phys, lobby = scene) {
   for (let i = 0; i < 90; i++) { const g = giants[i % giants.length], a = R() * 6.28, d = g[2] * rr(1.9, 3.2), x = g[0] + Math.cos(a) * d, z = g[1] + Math.sin(a) * d; if (Math.abs(x - streamX(z)) < 1.3) continue; const lit = i % 5 === 0; shroom(V(x, height(x, z) - .01, z), rr(.05, .15), lit ? [70, 220, 235] : i % 3 ? [196, 46, 34] : [206, 150, 84], lit); }
   for (let i = 0; i < 26; i++) { const g = giants[i % giants.length], a = R() * 6.28, y = rr(.8, 3), p = V(g[0] + Math.cos(a) * g[2] * .98, height(g[0], g[1]) + y, g[1] + Math.sin(a) * g[2] * .98); stone.geo(new T.CylinderGeometry(1, .7, .22, 12), p, null, rr(.1, .22), [206, 160, 96]); }
 
+  spots.push([4.75, -.35, 2.5]); // the cosmetics hut
   const ok = (x, z, m) => Math.abs(x - streamX(z)) > 1.15 && !spots.some(s => s[2] < 3 ? Math.hypot(s[0] - x, s[1] - z) < s[2] * m : false) && Math.hypot(x - D.x, z - D.z) > 1.9;
   const inst = (geo, mat, list) => { const m = new T.InstancedMesh(geo, mat, list.length), M = new T.Matrix4(), c = new T.Color(); list.forEach(([p, q, s, col], i) => { m.setMatrixAt(i, M.compose(p, q, s.isVector3 ? s : V(s, s, s))); m.setColorAt(i, c.set(col)); }); m.receiveShadow = true; lobby.add(m); return m; };
   const yq = () => new T.Quaternion().setFromAxisAngle(V(0, 1, 0), R() * 6.28);

@@ -107,7 +107,7 @@ export class Avatar {
       const pivot = p === 'Body' ? [0, .61 * S, 0] : p === 'Head' ? [0, .80 * S, .02] : J({ U: 'shoulder', F: 'elbow', H: 'wrist' }[p[0]] + p.slice(-1)).anchor;
       if (bare) { const g = new THREE.Group(); g.userData.pivot = V(...pivot); this.root.add(g); this.parts[p] = g; continue; }
       const geo = cache.get(p) || (cache.set(p, toBuffer(mergeGeometry(hand.filter(m => m.part === p && m.fur).map(m => m.geo)))), cache.get(p));
-      const g = new THREE.Group(), o = new THREE.Mesh(geo, avatarFur); o.position.set(-pivot[0], -pivot[1], -pivot[2]); o.receiveShadow = true; o.frustumCulled = false; g.add(o); this.root.add(g); this.parts[p] = g;
+      const g = new THREE.Group(), o = new THREE.Mesh(geo, avatarFur); g.userData.pivot = V(...pivot); o.position.set(-pivot[0], -pivot[1], -pivot[2]); o.receiveShadow = true; o.frustumCulled = false; g.add(o); this.root.add(g); this.parts[p] = g;
     }
     this.arm = ['L', 'R'].map(s => {
       const sh = V(...J('shoulder' + s).anchor), el = V(...J('elbow' + s).anchor), wr = V(...J('wrist' + s).anchor);

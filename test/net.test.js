@@ -28,3 +28,9 @@ test('a lost connection attempt is tried again by itself', async () => {
   class Flaky extends Peer { connect(id) { return ++n === 1 ? { on() {}, close() {}, open: false } : super.connect(id); } }
   const c = mk(Flaky, 'friend001'); c.join(h.code); await wait(); assert.equal(c.role, 'busy'); await wait(3700); assert.equal(c.role, 'client'); assert.equal(n, 2); assert.equal(h.others().length, 1);
 });
+test('public lobby: the first one runs it, 20 fit, the next one gets a new lobby, clothes are seen', async () => {
+  const Base = fakePeers(), up = new Set(); class Peer extends Base { constructor(id) { super(id); if (typeof id === 'string') up.add(id); } connect(id) { if (!up.has(id)) { setImmediate(() => this.emit('error', { type: 'peer-unavailable' })); return { on() {}, close() {}, open: false }; } return super.connect(id); } }
+  const worn = [], all = []; for (let i = 0; i < 21; i++) { const n = mk(Peer, 'player' + String(i).padStart(3, '0'), i ? {} : { wear: (id, w) => worn.push([id, w]) }); n.worn = i; n.joinPublic(); await wait(60); all.push(n); }
+  assert.equal(all[0].role, 'host'); assert.equal(all[0].everyone().length, 20); assert.deepEqual(all.slice(1, 20).map(n => n.role + n.room), Array(19).fill('client1')); assert.equal(all[20].role + all[20].room, 'host2'); assert.equal(all[5].roster.size, 20); assert.equal([...all[5].roster.values()].find(p => p.id === 7).worn, 7);
+  await wait(300); all[3].wear(9); await wait(); assert.ok(worn.some(([id, w]) => id === 3 && w === 9)); all.forEach(n => n.leave());
+});
