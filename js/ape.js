@@ -9,6 +9,10 @@ const sub = (a, b) => a.map((x, i) => x - b[i]);
 const add = (a, b, k = 1) => a.map((x, i) => x + b[i] * k);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
+/** Fur colours apes can spawn in. 0 is the original purple, which players keep. */
+export const COLORS = [null, '#d81e1e', '#ff7a12', '#ffd21c', '#2fbf3a', '#1450e6', '#17c8d8', '#ff4fa8', '#22222a', '#f2f2f2', '#7a4a22'];
+export const cleanColor = c => (Number.isInteger(c) && c > 0 && c < COLORS.length ? c : 0);
+
 export const PARTS = ['Body', 'Head', 'UpperArmL', 'UpperArmR', 'ForearmL', 'ForearmR', 'HandL', 'HandR'];
 export const MASS = { Body: 13, Head: 4, UpperArmL: 3, UpperArmR: 3, ForearmL: 2.2, ForearmR: 2.2, HandL: .9, HandR: .9 };
 const sideJoints = (s, L) => {
@@ -70,8 +74,8 @@ const bounds = meshes => {
 };
 
 export class Ape {
-  constructor(asset, id) {
-    this.id = id; this.asset = asset; this.ops = []; this.alive = true;
+  constructor(asset, id, color = 0) {
+    this.id = id; this.color = cleanColor(color); this.asset = asset; this.ops = []; this.alive = true;
     this.bodies = new Map();
     PARTS.forEach((part, i) => {
       const meshes = Object.values(asset.meshes).filter(m => m.part === part).map(m => ({ name: m.name, kind: m.kind, fur: m.fur, geo: m.geo }));

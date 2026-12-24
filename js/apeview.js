@@ -1,36 +1,39 @@
 // Draws apes (whole, open and in pieces) and player avatars.
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometry } from './slice.js';
-import { PARTS, JOINTS, S } from './ape.js';
+import { PARTS, JOINTS, S, COLORS } from './ape.js';
 import { basis } from './anim.js';
 import { Spine } from './spine.js';
 
 const MAXW = 11;
-let tex, baseFur, avatarFur, goreMat; const cache = new Map();
+let tex, baseFurs, avatarFur, goreMat; const cache = new Map();
 
 export async function initApeView(base = 'assets/') {
   tex = await new THREE.TextureLoader().loadAsync(base + 'ape.png');
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.magFilter = THREE.LinearFilter;
-  baseFur = furMaterial([]);
+  baseFurs = COLORS.map((_, i) => furMaterial([], i));
   avatarFur = furMaterial([]); avatarFur.side = THREE.FrontSide;
   goreMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x6a4a4a, side: THREE.DoubleSide });
 }
 
 /** Fur that shows bruises and blood around wound points, and raw flesh when seen from inside. */
-function furMaterial(wounds) {
+function furMaterial(wounds, color = 0) {
   const m = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
   const w = Array.from({ length: MAXW }, () => new THREE.Vector4(0, -99, 0, 0));
+  const dye = new THREE.Vector4(0, 0, 0, 0); if (COLORS[color]) { const c = new THREE.Color(COLORS[color]); dye.set(c.r, c.g, c.b, 1); }
   m.userData.w = w; setWounds(m, wounds);
   m.onBeforeCompile = s => {
-    s.uniforms.wounds = { value: w };
+    s.uniforms.wounds = { value: w }; s.uniforms.dye = { value: dye };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vRest; uniform vec4 wounds[${MAXW}];
+varying vec3 vRest; uniform vec4 wounds[${MAXW}]; uniform vec4 dye;
 float h3(vec3 p){ p = fract(p*.3183+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float n3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
  mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+ { float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)); // only the purple fur takes the dye, not the grey face
+  diffuseColor.rgb = mix(diffuseColor.rgb, (dye.rgb + .015) * clamp(hi * hi * 2.6 + .12, .2, 1.2), dye.w * smoothstep(.3, .6, (hi - lo) / max(hi, .001))); }
  if (!gl_FrontFacing) diffuseColor.rgb = vec3(.30,.02,.02);
  else {
   float nz = n3(vRest*70.)*.6 + n3(vRest*170.)*.4, bl = 0., br = 0.;
@@ -71,14 +74,14 @@ export class ApeView {
       const o = new THREE.Mesh(geo, mat); o.position.set(-B.center[0], -B.center[1], -B.center[2]); o.receiveShadow = true; P.g.add(o); return o;
     };
     const fur = B.meshes.filter(m => m.fur), loose = B.flags.spine ? B.meshes.find(m => m.name === 'spine') : null, gore = B.open ? B.meshes.filter(m => !m.fur && m !== loose) : [];
-    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = furMaterial(B.wounds)) : this.worn ? avatarFur : baseFur));
+    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = furMaterial(B.wounds, this.model.color)) : this.worn ? avatarFur : baseFurs[this.model.color]));
     if (gore.length) P.gore = mk(gore, goreMat);
     if (P.mat) { setWounds(P.mat, B.wounds); this.sides(P, B); }
     const old = P.spine; if (old) { this.root.remove(old.mesh); old.dispose(); P.spine = null; }
     if (loose) { P.spine = new Spine(loose.geo, toBuffer(loose.geo), goreMat, B.center, old); this.root.add(P.spine.mesh); }
     P.center = B.center;
   }
-  wound(B) { const P = this.parts.get(B.id); if (!P) return; if (!P.mat) { P.mat = furMaterial(B.wounds); if (P.fur) P.fur.material = P.mat; } this.sides(P, B); setWounds(P.mat, B.wounds); }
+  wound(B) { const P = this.parts.get(B.id); if (!P) return; if (!P.mat) { P.mat = furMaterial(B.wounds, this.model.color); if (P.fur) P.fur.material = P.mat; } this.sides(P, B); setWounds(P.mat, B.wounds); }
   /** A body you wear only shows its inside once it is open, so you never look out through your own skin. */
   sides(P, B) { const s = this.worn && !B.open ? THREE.FrontSide : THREE.DoubleSide; if (P.mat.side !== s) { P.mat.side = s; P.mat.needsUpdate = true; } }
   /** Refreshes what an op touched. r is the record returned by Ape.apply. */

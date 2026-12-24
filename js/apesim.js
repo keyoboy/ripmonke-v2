@@ -1,6 +1,6 @@
 // Host only: gives every ape body weight, muscles and joints, and turns ops into physics.
 import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
-import { Ape, JOINTS } from './ape.js';
+import { Ape, JOINTS, COLORS } from './ape.js';
 import { Animator, ACTS } from './anim.js';
 import { RAPIER, GROUP, groups } from './physics.js';
 
@@ -19,17 +19,19 @@ export class ApeSim {
     this.byCollider = new Map(); this.onop = () => {}; this.onfx = () => {}; this.players = () => [];
   }
 
-  spawn(p, yaw, id = this.nextId++) {
+  /** A random colour that no ape in the forest has yet, as long as there are some left. */
+  color() { const used = new Set([...this.apes.values()].map(a => a.model.color)), free = COLORS.map((_, i) => i).filter(i => !used.has(i)); return free[Math.floor(Math.random() * free.length)] ?? 0; }
+  spawn(p, yaw, id = this.nextId++, color = this.color()) {
     if (this.apes.size >= MAX_APES) {
       const L = [...this.apes.values()]; this.remove((L.find(a => !a.model.alive) || L[0]).model.id);
     }
-    const model = new Ape(this.asset, id);
+    const model = new Ape(this.asset, id, color);
     const a = { model, rb: new Map(), joints: [], stun: 0, blood: 100, bleed: 0, yaw, walk: 0, rise: 1, anim: new Animator(yaw), next: 1 + Math.random() * 3, fear: 0, born: this.time, gibs: [], held: new Map() };
     this.apes.set(id, a);
     const q = new Q4().setFromAxisAngle(UP, yaw);
     for (const B of model.bodies.values()) this.makeBody(a, B, v3(B.center).applyQuaternion(q).add(p), q);
     for (const j of model.joints) this.makeJoint(a, j);
-    this.onop(id, { t: 'spawn' });
+    this.onop(id, { t: 'spawn', c: model.color });
     return a;
   }
   get(id) { return this.apes.get(id) || this.selves.get(id); }

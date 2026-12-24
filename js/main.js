@@ -35,7 +35,7 @@ const model = id => (net.role === 'client' ? mirror.get(id) : sim.get(id)?.model
 let told = -1e9;
 function showOp(id, op, r) {
   if (op.t === 'spawn' || op.t === 'remove') flesh.forget(id);
-  if (op.t === 'tear') flesh.tear(id, r.torn); if (op.t === 'slice') flesh.cut(id, op.b);
+  if (op.t === 'tear') flesh.tear(id, r.torn, model(id)?.color); if (op.t === 'slice') flesh.cut(id, op.b);
   if (op.t === 'spawn') { views.get(id)?.dispose(); views.set(id, new ApeView(scene, model(id), id >= SELF)); return; }
   if (op.t === 'remove') { views.get(id)?.dispose(); views.delete(id); return; }
   views.get(id)?.changed(op, r);
@@ -92,8 +92,8 @@ const net = new Net({
   changed: () => { board?.refresh(); menu?.refresh(); }, joined: (id, name) => addPlayer(id, name), left: dropPlayer, pose: setPose,
   heal: healFor,
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
-  state: () => ({ apes: sim.all().map(a => ({ id: a.model.id, ops: a.model.ops })) }),
-  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn' }); for (const o of a.ops) mirrorOp(a.id, o); } flesh.clear(); },
+  state: () => ({ apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, ops: a.model.ops })) }),
+  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c }); for (const o of a.ops) mirrorOp(a.id, o); } flesh.clear(); },
   ended: () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.addSelf(0); },
   msg: m => {
     if (m.t === 'op') mirrorOp(m.a, m.o);
@@ -104,7 +104,7 @@ const net = new Net({
 }, { name: prefs.name, device, bans: new BanList(store), Peer: window.Peer, options });
 sim.addSelf(0);
 function mirrorOp(id, op) {
-  if (op.t === 'spawn') { mirror.set(id, new Ape(asset, id)); showOp(id, op); } else if (op.t === 'remove') { showOp(id, op); mirror.delete(id); } else { const a = mirror.get(id), r = a?.apply(op); if (r) showOp(id, op, r); }
+  if (op.t === 'spawn') { mirror.set(id, new Ape(asset, id, op.c)); showOp(id, op); } else if (op.t === 'remove') { showOp(id, op); mirror.delete(id); } else { const a = mirror.get(id), r = a?.apply(op); if (r) showOp(id, op, r); }
 }
 
 // ---------------------------------------------------------------- panels
@@ -190,7 +190,9 @@ function platforms() { for (const i of [0, 1]) { const want = state.platforms &&
 // ---------------------------------------------------------------- frame
 let last = 0, acc = 0, sendPose = 0, sendBodies = 0, full = 0, blades = false, jumps = 0, jumpSent = true;
 const flags = () => ({ gripL: input.grip[0], gripR: input.grip[1], blades: state.blades, power: state.superPunch, trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1] });
-function frame(now, xr) {
+let drawn = 0;
+function frame(now, xr, spare) {
+  if (!spare) drawn = performance.now();
   const dt = Math.min(.1, Math.max(.001, (now - last) / 1000)); last = now; forest.time.value += dt; input.vr = renderer.xr.isPresenting;
   loco.handsSolid = input.vr; loco.maxJump = state.speed ? 11.5 : 6.5; loco.jumpMul = state.speed ? 1.5 : 1.12; loco.armLength = state.longArms ? 2.3 : 1.15;
   const mine = broken(net.me); loco.off = mine.gone;
@@ -246,6 +248,13 @@ function frame(now, xr) {
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);
+// Browsers stop drawing a hidden tab or a headset that was taken off. Friends still need the apes to move,
+// so a small worker (its timer is not slowed down) keeps the game going meanwhile.
+try {
+  const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' })));
+  w.onmessage = () => { net.beat(); const now = performance.now(); if (net.role !== 'solo' && now - drawn > 150) frame(Math.max(now, last + 1), null, true); };
+} catch { setInterval(() => net.beat(), 1000); }
+addEventListener('pagehide', e => { if (!e.persisted) net.stop(); });
 
 // ---------------------------------------------------------------- title screen
 const begin = () => { input.playing = true; $('title').hidden = true; sound.start(); };

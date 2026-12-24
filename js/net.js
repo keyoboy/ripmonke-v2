@@ -1,5 +1,6 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, PROTO = 2;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, PROTO = 3;
+const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
 export const makeCode = (rnd = n => crypto.getRandomValues(new Uint32Array(1))[0] % n) => Array.from({ length: CODE_LEN }, () => ABC[rnd(ABC.length)]).join('');
 export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LEN);
@@ -32,6 +33,13 @@ const ERR = { 'peer-unavailable': 'NO ROOM WITH THAT CODE', network: "CAN'T REAC
 export class Net {
   /** hooks: changed(), joined(id,name), left(id), pose(id,pose), spawn(id), clear(id), welcome(), msg(m), state() */
   constructor(hooks, { name, device, bans, Peer, options = {} }) { Object.assign(this, { hooks, name, device, bans, Peer, options, role: 'solo', code: '', message: '', bad: false, peers: new Map(), roster: new Map(), me: 0, nextId: 1 }); }
+  /** Both sides keep saying hello, so a crashed or closed game never leaves a ghost behind. */
+  beat() {
+    const now = Date.now(); if (now - (this.beatAt || 0) < BEAT) return; const slept = now - (this.beatAt || now) > SILENT / 2; this.beatAt = now;
+    if (slept) { this.heard = now; for (const P of this.peers.values()) P.heard = now; } // it was us who were away
+    if (this.role === 'host') { this.cast({ t: 'beat' }); for (const P of [...this.peers.values()]) if (now - P.heard > SILENT) P.gone?.(); }
+    if (this.role === 'client') { this.send({ t: 'beat' }); if (now - this.heard > SILENT) this.lost?.('CONNECTION LOST'); }
+  }
   say(m, bad = false) { this.message = m; this.bad = bad; this.hooks.changed?.(); }
   others() { return [...(this.role === 'host' ? this.peers : this.roster).values()].filter(p => p.id !== this.me).map(p => ({ id: p.id, name: p.name })); }
   everyone() { if (this.role === 'client') return [...this.roster.values()].map(p => ({ ...p, host: p.id === 0 })); return [{ id: 0, name: this.name, host: this.role === 'host' }, ...[...this.peers.values()].map(p => ({ id: p.id, name: p.name }))]; }
@@ -51,12 +59,12 @@ export class Net {
       const now = Date.now(); budget = Math.min(200, budget + (now - last) * .12); last = now; if (--budget < 0 || !m || typeof m !== 'object') return;
       if (!P) {
         if (m.t !== 'hello' || typeof m.dev !== 'string' || !/^[\w-]{8,64}$/.test(m.dev)) return; clearTimeout(timer);
-        if (m.v !== PROTO) return refuse('full', { why: 'DIFFERENT GAME VERSION' }); const ban = this.bans.check(m.dev); if (ban) return refuse('banned', { days: ban.days, reason: ban.reason });
+        if (m.v !== PROTO) return refuse('full', { why: 'DIFFERENT VERSION. BOTH RELOAD THE PAGE' }); const ban = this.bans.check(m.dev); if (ban) return refuse('banned', { days: ban.days, reason: ban.reason });
         if (this.peers.size >= MAX_PLAYERS - 1) return refuse('full', { why: 'ROOM IS FULL' });
-        P = { id: this.nextId++, name: cleanText(m.name, 12) || 'MONKE', c, dev: m.dev }; this.peers.set(P.id, P);
+        P = { id: this.nextId++, name: cleanText(m.name, 12) || 'MONKE', c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
         c.send({ t: 'welcome', id: P.id, ...this.hooks.state() }); this.sendRoster(); this.hooks.joined?.(P.id, P.name); this.say(`${P.name} JOINED`); return;
       }
-      if (!this.peers.has(P.id)) return;
+      if (!this.peers.has(P.id)) return; P.heard = now;
       if (m.t === 'pose') { const p = readPose(m.d); if (p) { P.pose = m.d; this.hooks.pose?.(P.id, p); } }
       else if (m.t === 'spawn') { if (now - (P.spawned || 0) > 700) { P.spawned = now; this.hooks.spawn?.(P.id); } }
       else if (m.t === 'heal') { if (now - (P.healed || 0) > 400) { P.healed = now; this.hooks.heal?.(P.id); } }
@@ -72,11 +80,11 @@ export class Net {
   join(code) {
     if (this.role !== 'solo') return; code = cleanCode(code); this.role = 'busy'; this.say('LOOKING FOR ROOM…'); const peer = this.peer = new this.Peer(this.options); let ended = false;
     const end = (m, bad = true) => { if (ended || this.peer !== peer) return; ended = true; const was = this.role; this.stop(); this.say(m, bad); if (was === 'client') this.hooks.ended?.(); };
-    const timer = setTimeout(() => { if (this.role === 'busy') end('NO ANSWER FROM THAT ROOM'); }, 15000);
+    this.lost = end; const timer = setTimeout(() => { if (this.role === 'busy') end('NO ANSWER FROM THAT ROOM'); }, 15000);
     peer.on('error', e => { if (this.role === 'busy') end(ERR[e.type] || 'COULD NOT JOIN'); });
     peer.on('open', () => { if (this.peer !== peer) return; const c = this.conn = peer.connect(PREFIX + code, { reliable: true });
       c.on('open', () => c.send({ t: 'hello', v: PROTO, name: this.name, dev: this.device })); c.on('close', () => end('THE ROOM CLOSED')); c.on('error', () => end('CONNECTION LOST'));
-      c.on('data', m => { if (this.peer !== peer || !m || typeof m !== 'object') return; const why = cleanText(m.reason, 40);
+      c.on('data', m => { if (this.peer !== peer || !m || typeof m !== 'object') return; this.heard = Date.now(); const why = cleanText(m.reason, 40);
         if (m.t === 'welcome') { clearTimeout(timer); this.role = 'client'; this.code = code; this.me = m.id; this.say('JOINED!'); this.hooks.welcome?.(m); }
         else if (m.t === 'kicked') end('YOU WERE KICKED' + (why ? ': ' + why : '')); else if (m.t === 'banned') end(`BANNED FOR ${m.days | 0} DAY${m.days === 1 ? '' : 'S'}` + (why ? ': ' + why : '')); else if (m.t === 'full') end(cleanText(m.why, 40) || 'ROOM IS FULL');
         else if (m.t === 'roster' && Array.isArray(m.list)) { const was = this.roster; this.roster = new Map(m.list.slice(0, MAX_PLAYERS).map(([id, n]) => [id | 0, { id: id | 0, name: cleanText(n, 12) }])); for (const [id, o] of this.roster) if (id !== this.me && !was.has(id)) this.hooks.joined?.(id, o.name); for (const id of was.keys()) if (!this.roster.has(id)) this.hooks.left?.(id); this.hooks.changed?.(); }

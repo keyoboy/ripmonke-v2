@@ -2,6 +2,7 @@
 // few cords of muscle and sinew, thins into strings as the gap grows, and snaps one string at a time.
 import * as T from '../vendor/three.module.js';
 import { clipGeometry } from './slice.js';
+import { COLORS } from './ape.js';
 
 const SKIN = 14, CORDS = 6, N = SKIN + CORDS, HALF = 6, ROWS = HALF * 2, MAX = 10, LIFE = 14;
 const R = (a = 0, b = 1) => a + Math.random() * (b - a), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -40,7 +41,8 @@ class Tear {
     const g = this.geo = new T.BufferGeometry(); for (const [n, a] of [['position', this.pos], ['normal', this.nor], ['color', this.col]]) g.setAttribute(n, new T.BufferAttribute(a, 3).setUsage(T.DynamicDrawUsage)); g.setIndex(idx);
     this.mesh = new T.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.visible = false; this.on = false;
   }
-  start(key, rim) {
+  start(key, rim, color = 0) {
+    const fur = COLORS[color] ? new T.Color(COLORS[color]).multiplyScalar(.6).toArray() : [.20, .012, .30];
     this.key = key; this.rim = rim; this.on = true; this.torn = false; this.age = 0; this.wait = 0; this.reach = 0; this.fade = 1;
     this.s = Array.from({ length: N }, (_, i) => ({
       skin: i < SKIN, cut: R(.36, .64), snapped: false, wob: R(0, 6.28), w: i < SKIN ? rim.A.r * Math.PI / SKIN * 1.12 : R(.005, .010),
@@ -48,7 +50,7 @@ class Tear {
     }));
     this.s.forEach((s, i) => { // colours never change: bruised skin outside, wet meat inside, pale sinew in some cords
       const k = R(.7, 1.15), pale = !s.skin && i % 3 === 0; for (let r = 0; r < ROWS; r++) { const m = Math.sin(r / (ROWS - 1) * Math.PI); for (let q = 0; q < 4; q++) {
-        const c = s.skin && q === 1 ? [.20 + .28 * m, .012, .30 * (1 - m) + .03] : pale ? [.74, .46, .36] : s.skin ? [.46, .03, .035] : [.36, .012, .018]; this.col.set(c.map(x => x * k), ((i * ROWS + r) * 4 + q) * 3); } }
+        const c = s.skin && q === 1 ? fur.map((x, n) => x * (1 - m) + [.48, .012, .03][n] * m) : pale ? [.74, .46, .36] : s.skin ? [.46, .03, .035] : [.36, .012, .018]; this.col.set(c.map(x => x * k), ((i * ROWS + r) * 4 + q) * 3); } }
     }); this.geo.attributes.color.needsUpdate = true;
   }
   stop() { this.on = this.mesh.visible = false; }
@@ -113,21 +115,21 @@ export class Flesh {
     this.mat = new T.MeshPhongMaterial({ vertexColors: true, shininess: 95, specular: 0x8a5555, side: T.DoubleSide });
   }
   find(key) { return this.list.find(t => t.on && t.key === key); }
-  open(id, j) {
+  open(id, j, color) {
     const key = id + ':' + j.i, had = this.find(key); if (had) return had;
     if (!this.rim.has(j.i)) { const names = { ...j, a: j.partA, b: j.partB }; this.rim.set(j.i, rims(this.asset, names)); }
     let t = this.list.find(x => !x.on); if (!t) { if (this.list.length < MAX) { t = new Tear(this.mat); this.list.push(t); this.scene.add(t.mesh); } else t = this.list.filter(x => x.torn).sort((x, y) => y.age - x.age)[0]; }
-    if (!t) return null; t.start(key, this.rim.get(j.i)); t.id = id; t.j = j; t.a = j.a; t.b = j.b; return t;
+    if (!t) return null; t.start(key, this.rim.get(j.i), color); t.id = id; t.j = j; t.a = j.a; t.b = j.b; return t;
   }
   /** Something was torn off just now: from here on the strings have to give. */
-  tear(id, j) { const t = this.open(id, j); if (t) { t.torn = true; t.a = j.a; t.b = j.b; } }
+  tear(id, j, color) { const t = this.open(id, j, color); if (t) { t.torn = true; t.a = j.a; t.b = j.b; } }
   /** A blade went through that body, so nothing is left hanging between the halves. */
   cut(id, body) { for (const t of this.list) if (t.on && t.torn && t.id === id && (t.a === body || t.b === body)) t.stop(); }
   forget(id) { for (const t of this.list) if (t.id === id) t.stop(); }
   clear() { for (const t of this.list) t.stop(); }
   /** views: id -> {model}. point(id, body, rest) gives a world point or null. */
   update(dt, views, point, floor, onsnap) {
-    for (const [id, v] of views) for (const j of v.model.joints) if (j.state === 1) this.open(id, j);
+    for (const [id, v] of views) for (const j of v.model.joints) if (j.state === 1) this.open(id, j, v.model.color);
     for (const t of this.list) {
       if (!t.on) continue; const v = views.get(t.id); if (!v) { t.stop(); continue; }
       if (!t.torn) { if (t.j.state !== 1) { t.stop(); continue; } t.a = t.j.a; t.b = t.j.b; }
