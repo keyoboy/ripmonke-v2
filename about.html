@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ripmonke: a VR ape sandbox</title>
+<meta name="description" content="Swing through the forest with your arms, mess with physics apes, and survive four game modes with friends.">
+<meta property="og:title" content="Ripmonke"><meta property="og:description" content="Swing through the forest with your arms, mess with physics apes, and survive four game modes with friends."><meta property="og:image" content="https://keyoboy.github.io/ripmonke-v2/site/cover.jpg">
+<link rel="icon" href="site/icon.png">
+<style>
+:root{--bg:#0b1207;--card:#15200e;--text:#eef4e6;--soft:#b9c7ab;--gold:#ffd84f}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:400 18px/1.6 system-ui,sans-serif}
+header img{display:block;width:100%;max-height:72vh;object-fit:cover}
+main{max-width:1040px;margin:0 auto;padding:36px 20px 64px}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.12;margin:0 0 12px;text-wrap:balance}h2{font-size:28px;line-height:1.2;margin:56px 0 16px}h3{margin:0 0 4px;font-size:20px}
+p{margin:0 0 14px;max-width:66ch}a{color:var(--gold)}
+.go{display:inline-block;background:var(--gold);color:#17130a;font-weight:800;text-decoration:none;padding:14px 28px;border-radius:10px;margin:8px 0}
+a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+figure{margin:0;background:var(--card);border-radius:12px;overflow:hidden}figure img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}figcaption{padding:16px 18px 18px;color:var(--soft)}figcaption h3{color:var(--text)}
+.note{color:var(--soft)}li{margin:6px 0}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><img src="site/cover.jpg" width="1600" height="900" alt="Ripmonke: a red, a purple and a green ape in a forest"></header>
+<main>
+<h1>Swing through the forest. Mess with the apes.</h1>
+<p>Ripmonke is a VR sandbox for Meta Quest. There is no joystick walking: you push off the ground, the trees and the rocks with your own hands. Spawn apes in every colour, take them apart, put them back together, then see who survives the game modes.</p>
+<p><a class="go" href="./">Play in your browser</a></p>
+<p class="note">Open it in the Quest browser for VR, or on a computer to try it with a mouse. Ages 13 and up. Strong cartoon gore.</p>
+
+<h2>What's inside</h2>
+<div class="grid">
+<figure><img loading="lazy" src="site/forest.jpg" alt="Apes in the forest next to the game modes portal"><figcaption><h3>The forest</h3>Climb, spawn apes and meet friends. They wave, scratch, sulk and run away.</figcaption></figure>
+<figure><img loading="lazy" src="site/acid.jpg" alt="Green acid rising in a desert canyon"><figcaption><h3>Floor Is Acid</h3>Climb the canyon before the acid gets you. The last one standing wins.</figcaption></figure>
+<figure><img loading="lazy" src="site/blackout.jpg" alt="Lidar dots showing a room in the dark"><figcaption><h3>Blackout</h3>A pitch-black facility and a lidar scanner. Something else is in there.</figcaption></figure>
+<figure><img loading="lazy" src="site/hexagons.jpg" alt="Four coloured floors of hexagon tiles in the sky"><figcaption><h3>Hexagon Fall</h3>Four floors of tiles that drop once you touch them.</figcaption></figure>
+<figure><img loading="lazy" src="site/cosmetics.jpg" alt="An ape wearing a crown in the cosmetics hut"><figcaption><h3>Cosmetics</h3>Earn coins by playing and spend them on hats, shades and a golden cape.</figcaption></figure>
+</div>
+<p style="margin-top:20px">There's also <strong>Be the Monster</strong>, where one player hunts everybody else through the backrooms. Play with friends using a 5-letter code, or join a public lobby with up to 20 players.</p>
+
+<h2 id="help">Help</h2>
+<ul>
+<li><strong>Something isn't working:</strong> <a href="https://github.com/keyoboy/ripmonke-v2/issues">tell us here</a>. That page is public, so don't write anything private. You need a free GitHub account.</li>
+<li><strong>Game won't load or looks old:</strong> close it fully, check your internet connection, and open it again.</li>
+<li><strong>Friend code doesn't connect:</strong> both of you should reload the game. Some school and work networks block it, so try another one.</li>
+<li><strong>Someone is being awful:</strong> use the Report A Player board near the start. Reported players are banned for a day and a moderator is told.</li>
+</ul>
+<p><a href="privacy.html">Privacy policy</a></p>
+</main>
+</body>
+</html>
