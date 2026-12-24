@@ -35,7 +35,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 
 ## Game modes
 
-The portal in the forest leads to a room with three more. Walking in starts a 10 second countdown; friends can join until it ends. The last one left wins. Alone you play for time. Mods are off inside, and pressing Y (or M) twice leaves.
+The portal in the forest leads to a room with three more. Walking in starts a 10 second countdown; friends can join until it ends. The last one left wins. Alone you play for time. Y (or M) opens the admin menu there too, with a button to leave the round; players who have not unlocked it press Y twice to leave. Mods work in rounds: Super Punch shoves harder and Blades reach further, and both take more health.
 
 - **Floor is acid mode:** a desert canyon where the acid never stops rising. Run up the spiral paths, cross the bridges, and punch the others: punches shove and take health.
 - **Blackout:** a pitch-black facility, 129 m across. Hold the right trigger (or left click) to paint dots with your lidar. A or B (or right click) does a big scan, which the hound can hear. It also sees you, and gets faster.

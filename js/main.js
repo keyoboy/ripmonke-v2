@@ -125,11 +125,10 @@ help.mesh.position.copy(board.mesh.position).add(V(-.95, 0, .42)); help.mesh.loo
   pad = keypad(() => door.goal > .5, r => { if (r === 'open') { door.goal = 1.9; door.wait = .9; sound.play('unlock', at); } if (r === 'wrong') sound.play('deny', at); }); pad.mesh.position.copy(at); pad.mesh.lookAt(at.clone().add(n).add(V(0, .12, 0)).addScaledVector(forest.doorFace, .25));
   const wood = new T.Mesh(new T.BoxGeometry(.42, .59, .34), new T.MeshLambertMaterial({ color: 0x5b3d26 })); wood.position.z = -.19; wood.receiveShadow = true; pad.mesh.add(wood); lobby.add(pad.mesh);
 }
-menu = coolskiMenu(state, net); menu.mesh.visible = false; scene.add(menu.mesh); board.refresh(); menu.refresh();
+menu = coolskiMenu(state, net, { playing: () => !!arena?.playing, leave: () => { menu.mesh.visible = false; arena.leave(); } }); menu.mesh.visible = false; scene.add(menu.mesh); board.refresh(); menu.refresh();
 let hint = null; const say = (t, s = 6) => { if (hint) scene.remove(hint); hint = nameTag(t); hint.material.depthTest = false; hint.material.fog = false; hint.renderOrder = 20; hint.scale.multiplyScalar(1.5); hint.userData.t = s; scene.add(hint); };
 function toggleMenu() {
-  if (arena.quit()) return;
-  if (!state.unlocked) { say('FIND THE DOOR IN A TREE FIRST', 3); return; } menu.home(); menu.refresh(); menu.mesh.visible = !menu.mesh.visible; sound.play('click', null, .8);
+  if (!state.unlocked) { if (arena.playing) { arena.quit(); return; } say('FIND THE DOOR IN A TREE FIRST', 3); return; } menu.home(); menu.refresh(); menu.mesh.visible = !menu.mesh.visible; sound.play('click', null, .8);
   if (menu.mesh.visible && !input.vr) { const f = V(0, 0, -1).applyQuaternion(me.head.q); menu.mesh.position.copy(me.head.p).addScaledVector(f, .55); menu.mesh.quaternion.copy(me.head.q); }
 }
 
@@ -141,7 +140,7 @@ const yawTo = (yaw, p) => { if (input.vr) input.turn = yaw - yawOf(local.head.q)
 function buzz(h, power, ms) { const a = input.pads[h]?.hapticActuators?.[0]; try { a?.pulse?.(Math.min(1, power), ms); } catch { /* no rumble */ } }
 const local = { head: { p: HEAD.clone(), q: new T.Quaternion() }, hands: [pose0(), pose0()] };
 
-arena = new Arena({ scene, lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, turnTo: yawTo, yaw: () => yawOf(me.head.q) });
+arena = new Arena({ scene, lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, turnTo: yawTo, moved: () => { if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
 function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
 function readXR(frame) {
   const ref = renderer.xr.getReferenceSpace(), vp = ref && frame.getViewerPose(ref); if (!vp) return false; const set = (o, t) => { o.p.set(t.position.x, t.position.y, t.position.z); o.q.set(t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w); };
@@ -172,7 +171,7 @@ function readDesk(dt) {
   });
 }
 const canvas = renderer.domElement;
-canvas.addEventListener('mousedown', e => { if (!input.playing || input.vr) return; if (document.pointerLockElement !== canvas) { lock(); return; } if (arena.area === 'blackout') { if (e.button === 2) arena.burst(); else input.scan = true; return; } const h = aimPanel(); if (h) { if (h[0].press(h[1])) sound.play('click', null, .8); return; } if (e.button === 0 && nearDoor()) { if (door.goal > .5) door.goal = 0; else locked(); return; } const b = nearButton(); if (e.button === 0 && b) { b(); return; } desk[e.button === 2 ? 1 : 0].punch = 1; });
+canvas.addEventListener('mousedown', e => { if (!input.playing || input.vr) return; if (document.pointerLockElement !== canvas) { lock(); return; } if (arena.area === 'blackout' && !aimPanel()) { if (e.button === 2) arena.burst(); else input.scan = true; return; } const h = aimPanel(); if (h) { if (h[0].press(h[1])) sound.play('click', null, .8); return; } if (e.button === 0 && nearDoor()) { if (door.goal > .5) door.goal = 0; else locked(); return; } const b = nearButton(); if (e.button === 0 && b) { b(); return; } desk[e.button === 2 ? 1 : 0].punch = 1; });
 addEventListener('mouseup', e => { if (e.button === 0) input.scan = false; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas) return; input.yaw -= e.movementX * .0023; input.pitch = Math.max(-1.5, Math.min(1.5, input.pitch - e.movementY * .0023)); });

@@ -12,14 +12,14 @@ export class Arena {
   /** g: { scene, lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id) } */
   constructor(g) {
     this.g = g; const home = V(-4.35, g.height(-4.35, -.1) - .02, -.1); this.gate = portal(g.lobby, 'forest', home, V(0, 0, 1)); for (let k = 0; k < 9; k++) g.phys.addBox(home.clone().applyMatrix4(new T.Matrix4()).add(V(0, .93 + Math.sin(k / 8 * Math.PI) * 1.02, 0).add(V(Math.cos(k / 8 * Math.PI) * 1.02, 0, 0).applyQuaternion(this.gate.g.quaternion))), [.12, .12, .12], this.gate.g.quaternion);
-    this.places = {}; this.area = 'forest'; this.mine = null; this.cool = 1; this.plan = null; this.info = Object.fromEntries(MODES.map(m => [m, { m, ph: 'idle', time: 0, ids: [], last: '' }])); this.sky = { bg: g.scene.background, fog: g.scene.fog }; this.kept = null; this.charge = 1; this.home = null; this.count = null;
+    this.places = {}; this.area = 'forest'; this.mine = null; this.cool = 1; this.plan = null; this.info = Object.fromEntries(MODES.map(m => [m, { m, ph: 'idle', time: 0, ids: [], last: '' }])); this.sky = { bg: g.scene.background, fog: g.scene.fog }; this.charge = 1; this.home = null; this.count = null;
     this.hud = this.makeHud(); g.scene.add(this.hud); this.veil = new T.Mesh(new T.SphereGeometry(.3, 16, 12), new T.MeshBasicMaterial({ color: 0xffffff, side: T.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); this.veil.renderOrder = 50; this.veil.visible = false; g.scene.add(this.veil);
     loadHound().then(a => { this.houndAsset = a; if (this.places.blackout) this.addHound(); }).catch(e => console.warn(e)); this.reset();
   }
   makeHud() { const c = document.createElement('canvas'); c.width = 1024; c.height = 96; const t = new T.CanvasTexture(c), s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false })), x = c.getContext('2d'); s.scale.set(.82, .077, 1); s.renderOrder = 19; s.visible = false; s.write = a => { if (a === s.was) return; s.was = a; s.visible = !!a; x.clearRect(0, 0, 1024, 96); x.font = '900 50px "Arial Black", Roboto, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 12; x.strokeStyle = '#000d'; x.strokeText(a, 512, 50, 1000); x.fillStyle = '#eaffff'; x.fillText(a, 512, 50, 1000); t.needsUpdate = true; }; return s; }
   /** Only whoever runs the room has rounds. */
   reset() {
-    const { net, me, players, hands } = this.g; this.rounds = net.role === 'client' ? null : Object.fromEntries(MODES.map(m => [m, new Round(m, { plan: this.plan ||= plan(), emit: x => { net.cast(x); this.on(x); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), name: id => this.name(id), fists: () => hands.list })]));
+    const { net, me, players, hands, state } = this.g; this.rounds = net.role === 'client' ? null : Object.fromEntries(MODES.map(m => [m, new Round(m, { plan: this.plan ||= plan(), emit: x => { net.cast(x); this.on(x); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), name: id => this.name(id), fists: () => hands.list, mods: id => (id === net.me ? { power: state.superPunch, blades: state.blades } : players.get(id)?.flags) })]));
     for (const m of MODES) Object.assign(this.info[m], { ph: 'idle', time: 0, ids: [], last: '' }); if (this.mine) { this.mine = null; this.to(this.area === 'forest' ? 'forest' : 'hub'); }
   }
   name(id) { return this.g.net.everyone().find(p => p.id === id)?.name || 'MONKE'; }
@@ -31,9 +31,8 @@ export class Arena {
   /** Puts the player somewhere else, facing `yaw`. */
   to(a, slot = 0) {
     const g = this.g, P = this.place(a), was = this.area, s = P ? P.spawn(slot) : { p: this.gate.at.clone().add(V(0, 1, 0)).addScaledVector(V(0, 0, 1).applyQuaternion(this.gate.g.quaternion), 1.3), yaw: Math.PI + Math.atan2(V(0, 0, 1).applyQuaternion(this.gate.g.quaternion).x, V(0, 0, 1).applyQuaternion(this.gate.g.quaternion).z) };
-    if (a === 'acid' || a === 'hex') { const mod = ['platforms', 'speed', 'longArms', 'superPunch', 'blades']; if (!this.kept) { this.kept = Object.fromEntries(mod.map(k => [k, g.state[k]])); for (const k of mod) g.state[k] = false; } } else if (a === 'blackout') { if (!this.kept) { this.kept = { ...g.state }; for (const k of ['platforms', 'speed', 'longArms', 'superPunch', 'blades']) g.state[k] = false; } } else if (this.kept) { for (const k of ['platforms', 'speed', 'longArms', 'superPunch', 'blades']) g.state[k] = this.kept[k]; this.kept = null; }
     this.area = a; this.cool = 1.2; g.turnTo(s.yaw, s.p); g.lobby.visible = a === 'forest'; for (const [k, p] of Object.entries(this.places)) p.g.visible = k === a;
-    g.scene.background = P ? new T.Color(P.bg) : this.sky.bg; g.scene.fog = P ? (P.fog ? new T.FogExp2(P.bg, P.fog) : null) : this.sky.fog; this.veil.material.color.set(a === 'blackout' ? 0 : 0xffffff); this.veil.material.opacity = 1; if (was !== a) { g.sound.play('portal'); g.buzz(0, .7, 140); g.buzz(1, .7, 140); } this.quitAt = 0;
+    g.scene.background = P ? new T.Color(P.bg) : this.sky.bg; g.scene.fog = P ? (P.fog ? new T.FogExp2(P.bg, P.fog) : null) : this.sky.fog; this.veil.material.color.set(a === 'blackout' ? 0 : 0xffffff); this.veil.material.opacity = 1; if (was !== a) { g.sound.play('portal'); g.buzz(0, .7, 140); g.buzz(1, .7, 140); } this.quitAt = 0; g.moved();
   }
   floor(x, z) { const P = this.places[this.area]; return P ? P.floor : this.g.height(x, z); }
   /** The ground below, for blob shadows; null over a drop. */
@@ -46,7 +45,9 @@ export class Arena {
     if (m.t === 'go' && MODES.includes(m.m)) { for (const k of MODES) if (k !== m.m) this.rounds[k].leave(id); if (!this.rounds[m.m].enter(id)) this.rounds[m.m].tell(); } else if (m.t === 'quit') for (const k of MODES) this.rounds[k].leave(id); else if (m.t === 'noise') this.rounds.blackout.noise(id, P.head.p);
   }
   gone(id) { if (this.rounds) for (const k of MODES) this.rounds[k].leave(id); }
-  quit() { if (!this.playing) return false; const now = performance.now(); if (now - (this.quitAt || 0) < 3500 && this.quitAt) { this.mine = null; this.ask('quit'); this.to('hub'); } else { this.quitAt = now; this.g.say(this.g.input.vr ? 'PRESS Y AGAIN TO LEAVE' : 'PRESS M AGAIN TO LEAVE', 3); } return true; }
+  leave() { if (!this.playing) return; this.mine = null; this.ask('quit'); this.to('hub'); }
+  /** Two presses leave, for players without the menu. */
+  quit() { const now = performance.now(); if (this.quitAt && now - this.quitAt < 3500) this.leave(); else { this.quitAt = now; this.g.say(this.g.input.vr ? 'PRESS Y AGAIN TO LEAVE' : 'PRESS M AGAIN TO LEAVE', 3); } }
   // ---- news from the host
   on(m) {
     const { net, say, sound, loco, me, fx, buzz } = this.g, own = m.id === net.me, here = m.m === this.area;

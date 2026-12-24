@@ -2,7 +2,7 @@
 import { Panel, keys, C } from './panel.js';
 import { CODE_LEN } from './net.js';
 
-export function coolskiMenu(state, net) {
+export function coolskiMenu(state, net, round = { playing: () => false, leave() {} }) {
   const p = new Panel(760, 980, .40); let page = 'home', target = null, reason = '', days = 1, pick = false, typing = false, note = '';
   const go = q => () => { page = q; typing = pick = false; note = ''; };
   const back = () => p.button('back', '‹ BACK', 50, 868, 240, 74, go('home'), { size: 32, col: C.neon });
@@ -17,11 +17,11 @@ export function coolskiMenu(state, net) {
   };
   const flip = k => () => { state[k] = !state[k]; };
   p.draw = () => {
-    if (page === 'home') { p.title('COOLSKI MENU'); [['kick', 'KICK'], ['ban', 'BAN'], ['other', 'OTHER'], ['monster', 'BECOME MONSTER']].forEach(([k, l], i) => p.button(k, l, 50, 160 + i * 150, 660, 124, go(k), { size: 46 })); p.text(net.role === 'host' ? `HOST  •  CODE ${net.code}` : net.role === 'client' ? `IN ROOM ${net.code}` : 'PLAYING SOLO', 380, 806, 30, C.dim, 'center'); p.button('close', 'CLOSE', 250, 850, 260, 80, () => { p.mesh.visible = false; }, { size: 34, col: C.neon }); }
+    if (page === 'home') { p.title('COOLSKI MENU'); [['kick', 'KICK'], ['ban', 'BAN'], ['other', 'OTHER'], ['monster', 'BECOME MONSTER']].forEach(([k, l], i) => p.button(k, l, 50, 160 + i * 150, 660, 124, go(k), { size: 46 })); p.text(net.role === 'host' ? `HOST  •  CODE ${net.code}` : net.role === 'client' ? `IN ROOM ${net.code}` : 'PLAYING SOLO', 380, 806, 30, C.dim, 'center'); const on = round.playing(); if (on) p.button('leave', 'LEAVE ROUND', 50, 850, 380, 80, round.leave, { size: 34, fill: '#4a0b16', stroke: C.bad }); p.button('close', 'CLOSE', on ? 450 : 250, 850, 260, 80, () => { p.mesh.visible = false; }, { size: 34, col: C.neon }); }
     if (page === 'kick') { p.title('KICK'); act('kick'); back(); }
     if (page === 'ban') { p.title('BAN'); act('ban'); back(); }
     if (page === 'other') { p.title('OTHER'); p.toggle('plat', 'PLATFORMS', 160, state.platforms, flip('platforms')); p.toggle('speed', 'SPEED BOOST', 274, state.speed, flip('speed')); p.toggle('arms', 'LONG ARMS', 388, state.longArms, flip('longArms')); p.toggle('punch', 'SUPER PUNCH', 502, state.superPunch, flip('superPunch')); p.text('PLATFORMS: SQUEEZE GRIP IN MID-AIR', 380, 650, 25, C.dim, 'center'); back(); }
-    if (page === 'monster') { p.title('BECOME MONSTER'); p.toggle('blades', 'BECOME BLADES', 160, state.blades, flip('blades')); p.text('SWING YOUR HANDS TO SLICE APES.', 380, 316, 26, C.dim, 'center'); p.text('YOU CAN STILL GRAB WITH GRIP.', 380, 356, 26, C.dim, 'center'); p.text('HOLD TRIGGER TO CUT YOURSELF TOO.', 380, 396, 26, C.dim, 'center'); back(); }
+    if (page === 'monster') { p.title('BECOME MONSTER'); p.toggle('blades', 'BECOME BLADES', 160, state.blades, flip('blades')); p.text('SWING TO SLICE APES. HURTS PLAYERS IN ROUNDS.', 380, 316, 26, C.dim, 'center'); p.text('YOU CAN STILL GRAB WITH GRIP.', 380, 356, 26, C.dim, 'center'); p.text('HOLD TRIGGER TO CUT YOURSELF TOO.', 380, 396, 26, C.dim, 'center'); back(); }
   };
   p.home = go('home'); return p;
 }
