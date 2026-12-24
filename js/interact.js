@@ -2,7 +2,7 @@
 import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { GROUP, groups, RAPIER } from './physics.js';
 import { pickInside } from './ape.js';
-import { v, q, arr, angle, SELF } from './apesim.js';
+import { v, q, arr, angle, SELF, GIVE } from './apesim.js';
 
 const TOUCH = groups(7, GROUP.APE | GROUP.GIB | GROUP.SELF), ID = { x: 0, y: 0, z: 0, w: 1 };
 export const TUNE = { punch: 2.3, dislocate: .13, rip: .24, flap: .13, item: .10, solo: .36, twist: 1.45, twistRip: 2.6 };
@@ -90,7 +90,7 @@ export class Hands {
     // strain: how far the hands have been pulled past what the flesh allows
     const other = this.list.find(o => o !== h && o.hold && o.hold.a === a && o.hold.id !== id && a.model.connected(id).has(o.hold.id));
     const same = this.list.find(o => o !== h && o.hold && o.hold.a === a && o.hold.id === id);
-    const strain = other ? e + sim.toWorld(a, other.hold.id, other.hold.rest).distanceTo(other.p) : e;
+    let strain = other ? e + sim.toWorld(a, other.hold.id, other.hold.rest).distanceTo(other.p) : e;
 
     if (H.what.kind !== 'part') {
       const lim = (H.what.kind === 'flap' ? TUNE.flap : TUNE.item) * (light && !same ? 9 : 1);
@@ -102,17 +102,19 @@ export class Hands {
     }
     const j = this.weakest(a, id, other && other.hold.id); if (!j) { h.stress = 0; return; }
     const ra = a.rb.get(j.a), rc = a.rb.get(j.b); if (!ra || !rc) return;
+    if (j.state && !own) strain += GIVE * (j.give || 0); // the limb came along by that much
     const limit = other ? 1 : TUNE.solo / TUNE.rip;
     const neck = j.i === 0 ? 1.15 : 1;
     const turn = own ? tw * .8 : this.twist(j, q(ra.rotation()), q(rc.rotation()));
     const pullN = strain / (TUNE.rip * limit * neck), disN = strain / (TUNE.dislocate * limit * neck);
     h.stress = Math.min(1, Math.max(j.state ? pullN : disN, turn / (j.state ? TUNE.twistRip : TUNE.twist)) * .95);
     H.over = (disN > 1 || turn > TUNE.twist) && (other || same || light || disN > 1) ? (H.over || 0) + dt : 0;
+    if (j.state === 1) sim.strain(a, j, Math.max(pullN, turn / TUNE.twistRip));
     const world = sim.toWorld(a, j.b, j.anchor);
     if (!j.state && H.over > .05) {
       sim.op(a, { t: 'dis', j: j.i }); H.over = 0; H.t = -.18; sim.hurt(a, 6, 1);
       sim.onfx({ k: 'crack', p: arr(world), who: h.player, h: h.i });
-    } else if (j.state === 1 && (pullN > 1 || turn > TUNE.twistRip)) {
+    } else if (j.state === 1 && (j.give || 0) > .95 && (pullN > 1 || turn > TUNE.twistRip)) {
       const dir = h.p.clone().sub(world).normalize();
       sim.op(a, { t: 'tear', j: j.i }); H.t = -.2;
       sim.onfx({ k: 'rip', p: arr(world), d: arr(dir), who: h.player, h: h.i, a: a.model.id, b: [j.a, j.b], r: j.anchor });

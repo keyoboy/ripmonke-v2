@@ -25,7 +25,8 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 
 - **Dislocate** by twisting a limb, or hold the body with one hand and pull with the other. **Keep pulling** to rip it off.
 - **Chest:** pull the grey belly off, then the ribs, then the heart and lungs. Guts, liver and stomach come out once the belly is off.
-- **Head:** ripping it off pulls the spine out with it.
+- **Head:** ripping it off pulls the spine out with it, and the spine dangles and swings.
+- **Flesh:** keep pulling a dislocated limb and the skin and sinew stretch, then snap string by string.
 - **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body.
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
 - **The menu** is locked until you open the door in the big tree.

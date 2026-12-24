@@ -2,6 +2,8 @@
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometry } from './slice.js';
 import { PARTS, JOINTS, S } from './ape.js';
+import { basis } from './anim.js';
+import { Spine } from './spine.js';
 
 const MAXW = 11;
 let tex, baseFur, avatarFur, goreMat; const cache = new Map();
@@ -68,10 +70,12 @@ export class ApeView {
       else { const g = mergeGeometry(list.map(m => m.geo)); if (!g) return null; geo = toBuffer(g); P.own.push(geo); }
       const o = new THREE.Mesh(geo, mat); o.position.set(-B.center[0], -B.center[1], -B.center[2]); o.receiveShadow = true; P.g.add(o); return o;
     };
-    const fur = B.meshes.filter(m => m.fur), gore = B.open ? B.meshes.filter(m => !m.fur) : [];
+    const fur = B.meshes.filter(m => m.fur), loose = B.flags.spine ? B.meshes.find(m => m.name === 'spine') : null, gore = B.open ? B.meshes.filter(m => !m.fur && m !== loose) : [];
     if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = furMaterial(B.wounds)) : this.worn ? avatarFur : baseFur));
     if (gore.length) P.gore = mk(gore, goreMat);
     if (P.mat) { setWounds(P.mat, B.wounds); this.sides(P, B); }
+    const old = P.spine; if (old) { this.root.remove(old.mesh); old.dispose(); P.spine = null; }
+    if (loose) { P.spine = new Spine(loose.geo, toBuffer(loose.geo), goreMat, B.center, old); this.root.add(P.spine.mesh); }
     P.center = B.center;
   }
   wound(B) { const P = this.parts.get(B.id); if (!P) return; if (!P.mat) { P.mat = furMaterial(B.wounds); if (P.fur) P.fur.material = P.mat; } this.sides(P, B); setWounds(P.mat, B.wounds); }
@@ -84,14 +88,13 @@ export class ApeView {
     for (const B of r.added || []) { this.sync(B); const P = this.parts.get(B.id), Q = r.from && this.parts.get(r.from.id); if (Q) { P.g.position.copy(Q.g.position); P.g.quaternion.copy(Q.g.quaternion); } }
     for (const B of r.removed || []) this.drop(B.id);
   }
-  drop(id) { const P = this.parts.get(id); if (!P) return; this.root.remove(P.g); P.own.forEach(o => o.dispose()); P.mat?.dispose(); this.parts.delete(id); }
+  drop(id) { const P = this.parts.get(id); if (!P) return; this.root.remove(P.g); if (P.spine) { this.root.remove(P.spine.mesh); P.spine.dispose(); } P.own.forEach(o => o.dispose()); P.mat?.dispose(); this.parts.delete(id); }
   dispose() { for (const id of [...this.parts.keys()]) this.drop(id); this.scene.remove(this.root); }
 }
 
 // ---------------------------------------------------------------- player avatars
 const V = (...a) => new THREE.Vector3(...a);
 const J = n => JOINTS.find(j => j.name === n);
-const basis = (x, pole) => { const y = pole.clone().addScaledVector(x, -pole.dot(x)); if (y.lengthSq() < 1e-6) y.set(0, 0, 1).addScaledVector(x, -x.z); y.normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y))); };
 
 export class Avatar {
   constructor(scene, asset, { local = false, name = '', bare = false } = {}) {

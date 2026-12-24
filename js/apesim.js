@@ -1,12 +1,15 @@
 // Host only: gives every ape body weight, muscles and joints, and turns ops into physics.
-import { Vector3 as V3, Quaternion as Q4, Euler } from '../vendor/three.module.js';
+import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { Ape, JOINTS } from './ape.js';
+import { Animator, ACTS } from './anim.js';
 import { RAPIER, GROUP, groups } from './physics.js';
 
 const UP = new V3(0, 1, 0), REST = new Q4();
 const v3 = a => new V3(a[0], a[1], a[2]);
 const HOVER = .375;                 // torso height when standing on its knuckles
 const LIMIT = [1.0, 2.0, 2.2, 1.1, 2.0, 2.2, 1.1]; // how far each limp joint may bend
+export const GIVE = .17;           // how far dislocated flesh can stretch, in metres
+export const STRETCH = .42;        // seconds of hard pulling until it is stretched out
 export const SELF = 2000;           // ids of player bodies start here
 export const MAX_APES = 8, MAX_GIBS = 70;
 
@@ -21,7 +24,7 @@ export class ApeSim {
       const L = [...this.apes.values()]; this.remove((L.find(a => !a.model.alive) || L[0]).model.id);
     }
     const model = new Ape(this.asset, id);
-    const a = { model, rb: new Map(), joints: [], stun: 0, blood: 100, bleed: 0, yaw, walk: 0, phase: Math.random() * 9, next: 1 + Math.random() * 3, fear: 0, born: this.time, gibs: [], held: new Map() };
+    const a = { model, rb: new Map(), joints: [], stun: 0, blood: 100, bleed: 0, yaw, walk: 0, rise: 1, anim: new Animator(yaw), next: 1 + Math.random() * 3, fear: 0, born: this.time, gibs: [], held: new Map() };
     this.apes.set(id, a);
     const q = new Q4().setFromAxisAngle(UP, yaw);
     for (const B of model.bodies.values()) this.makeBody(a, B, v3(B.center).applyQuaternion(q).add(p), q);
@@ -77,11 +80,6 @@ export class ApeSim {
     const g = rb.isKinematic() ? groups(GROUP.SELF, 7) : B.gib ? groups(GROUP.GIB, GROUP.WORLD) : groups(GROUP.APE, GROUP.WORLD | GROUP.APE);
     const c = W.createCollider(cd.setMass(B.mass).setFriction(.8).setRestitution(.05).setCollisionGroups(g), rb);
     this.byCollider.set(c.handle, [a, B.id]);
-    if (B.flags.spine) for (const m of B.meshes) if (m.name === 'spine') { // a torn-off head drags its backbone
-      let lo = 1e9, hi = -1e9, z = 0, n = 0; for (let i = 0; i < m.geo.pos.length; i += 3) { lo = Math.min(lo, m.geo.pos[i + 1]); hi = Math.max(hi, m.geo.pos[i + 1]); z += m.geo.pos[i + 2]; n++; }
-      const s = W.createCollider(RAPIER.ColliderDesc.capsule(Math.max(.01, (hi - lo) / 2 - .02), .02).setTranslation(-B.center[0], (lo + hi) / 2 - B.center[1], z / n - B.center[2]).setMass(.5).setFriction(.8).setCollisionGroups(g), rb);
-      this.byCollider.set(s.handle, [a, B.id]);
-    }
   }
   dropBody(a, id) {
     const rb = a.rb.get(id); if (!rb) return;
@@ -97,9 +95,9 @@ export class ApeSim {
     const A = a.model.body(j.a), B = a.model.body(j.b), ra = a.rb.get(j.a), rb = a.rb.get(j.b);
     if (!A || !B || !ra || !rb) return;
     const pa = v3(j.anchor).sub(v3(A.center)), pb = v3(j.anchor).sub(v3(B.center));
-    const d = j.state ? RAPIER.JointData.rope(.05, pa, pb) : RAPIER.JointData.spherical(pa, pb);
+    const len = .05 + GIVE * (j.give || 0), d = j.state ? RAPIER.JointData.rope(len, pa, pb) : RAPIER.JointData.spherical(pa, pb);
     const h = this.phys.world.createImpulseJoint(d, ra, rb, true); h.setContactsEnabled(false);
-    a.joints[j.i] = { h, ra, rb };
+    a.joints[j.i] = { h, ra, rb, len };
   }
 
   /** Applies an op to the model and the physics, and tells everyone about it. */
@@ -138,8 +136,18 @@ export class ApeSim {
   toRest(a, id, p) { const rb = a.rb.get(id), B = a.model.body(id); return v3(B.center).add(p.clone().sub(v(rb.translation())).applyQuaternion(q(rb.rotation()).invert())); }
   toWorld(a, id, rest) { const rb = a.rb.get(id), B = a.model.body(id); return v3(rest).sub(v3(B.center)).applyQuaternion(q(rb.rotation())).add(v(rb.translation())); }
 
+  /** Flesh gives slowly under a pull (0 to 1) and shrinks back when let go. */
+  strain(a, j, pull) { j.pull = Math.max(j.pull || 0, Math.min(1, pull)); }
+  sag(a, dt) {
+    for (const j of a.model.joints) {
+      if (j.state !== 1) continue; const to = j.pull || 0, was = j.give || 0; j.pull = 0; if (!to && !was) continue;
+      j.give = to > was ? Math.min(to, was + dt / STRETCH) : Math.max(to, was - dt * 4);
+      const J = a.joints[j.i]; if (J && Math.abs(J.len - .05 - GIVE * j.give) > .006) this.makeJoint(a, j);
+    }
+  }
   step(dt) {
     this.time += dt;
+    for (const a of this.all()) this.sag(a, dt);
     for (const a of this.apes.values()) this.muscles(a, dt);
     this.phys.step(dt);
     let gibs = 0; for (const a of this.apes.values()) gibs += a.gibs.length;
@@ -156,54 +164,61 @@ export class ApeSim {
     a.blood -= Math.min(a.bleed, 22) * dt * .16; a.bleed *= Math.exp(-dt * .12);
     if (a.blood <= 0 && m.alive) this.op(a, { t: 'die' });
     const body = a.rb.get(0); if (!body) return;
-    const might = !m.alive ? 0 : a.stun > 0 ? .12 : 1;
+    a.rise = a.stun > 0 ? 0 : Math.min(1, a.rise + dt / .55); // gets back up instead of snapping upright
+    const might = !m.alive ? 0 : a.stun > 0 ? .12 : .15 + .85 * a.rise;
     const linked = m.connected(0), bq = q(body.rotation()), bp = v(body.translation());
-    const arms = [2, 3].filter(i => linked.has(i) && !m.joints.some(j => j.b === i && j.state)).length;
-    a.standing = false;
+    const whole = [1, 4].map(i => !m.joints[i].state && linked.has(m.joints[i].b)), arms = whole[0] + whole[1];
+    a.standing = false; let pose = null;
     if (might && arms) {
       const dist = this.phys.ground(bp, 1.4);
-      a.next -= dt;
-      if (a.next < 0) {
-        a.next = 1.5 + Math.random() * 4; a.walk = Math.random() < .6 ? .55 : 0; a.yaw += (Math.random() - .5) * 2.4;
-      }
-      let near = null, nd = 5;
-      for (const p of this.players()) { const d = p.distanceTo(bp); if (d < nd) { nd = d; near = p; } }
-      if (near && a.fear > 0) { a.yaw = Math.atan2(bp.x - near.x, bp.z - near.z); a.walk = 1.5; }
-      else if (near && nd < 1.6) { a.yaw = Math.atan2(near.x - bp.x, near.z - bp.z); a.walk = 0; }
+      let near = null, nd = 5; for (const p of this.players()) { const d = p.distanceTo(bp); if (d < nd) { nd = d; near = p; } }
+      const scared = near && a.fear > 0; a.next -= dt;
+      if (a.next < 0) this.decide(a, near && nd < 2.6, whole);
+      if (scared) { a.yaw = Math.atan2(bp.x - near.x, bp.z - near.z); a.walk = 1.6; a.ran = true; } else if (a.ran) { a.ran = false; a.walk = 0; }
+      else if (near && nd < 1.7) { a.yaw = Math.atan2(near.x - bp.x, near.z - bp.z); a.walk = 0; }
       if (Math.hypot(bp.x, bp.z) > 24) a.yaw = Math.atan2(-bp.x, -bp.z);
+      // look where you are going: turn away from trees and rocks
+      a.scan = (a.scan || 0) - dt; if (a.walk && a.scan < 0) { a.scan = .2; const f = new V3(Math.sin(a.anim.yaw), .12, Math.cos(a.anim.yaw)), hit = this.phys.cast(bp, f.multiplyScalar(.55 + a.walk * .4), .14); a.dodge = hit && hit.n.y < .6 ? a.dodge || (hit.n.x * Math.cos(a.anim.yaw) - hit.n.z * Math.sin(a.anim.yaw) > 0 ? 1.5 : -1.5) : 0; if (a.dodge && !scared) { a.yaw += a.dodge * .4; } }
+      const grip = [2, 4, 6, 3, 5, 7].find(i => a.held.get(i) > this.time - .1 && linked.has(i));
+      const lost = [1, 4].map(i => m.joints[i]).find(j => j.state === 2);
+      pose = a.anim.update(dt, { bp, bq, centre: v3(m.body(0).center), yaw: a.yaw + (scared ? a.dodge || 0 : 0), walk: a.walk * (a.stun > 0 ? 0 : 1), scared, near, usable: whole, stump: lost ? v3(lost.anchor) : null,
+        floor: p => { const o = p.clone(); o.y = Math.max(p.y, bp.y) + .05; const d = this.phys.ground(o, 1.6); return d === null ? null : o.y - d; },
+        grabbed: grip ? { arm: grip % 2, p: v(a.rb.get(grip).translation()) } : null, thump: p => this.onfx({ k: 'thump', p: p.toArray() }) });
       const h = HOVER + m.body(0).center[1];
-      if (dist !== null && dist < h + .25) {
-        a.standing = might === 1;
-        const lv = body.linvel(), M = 27, k = arms === 2 ? 1 : .72;
-        const target = h * (arms === 2 ? 1 : .8) + Math.sin(a.phase * 2) * .012 * (a.walk ? 1 : .3);
-        const f = Math.max(0, (target - dist) * 120 - lv.y * 14 + 9.8) * k * might;
-        const sp = a.walk * might, fx = Math.sin(a.yaw) * sp, fz = Math.cos(a.yaw) * sp;
+      if (dist !== null && dist < h * 1.2 + .25) {
+        a.standing = a.stun <= 0;
+        const lv = body.linvel(), M = 27, k = arms === 2 ? 1 : .72, f = Math.max(0, (h * pose.tall - dist) * 120 - lv.y * 14 + 9.8) * k * might, sp = pose.sp * might;
         const c = x => Math.max(-9, Math.min(9, x));
-        body.applyImpulse({ x: c((fx - lv.x) * 7) * M * dt * .6, y: Math.min(f, 32) * M * dt, z: c((fz - lv.z) * 7) * M * dt * .6 }, true);
-        a.phase += dt * (1.2 + a.walk * 5);
+        body.applyImpulse({ x: c((pose.fwd.x * sp - lv.x) * 7) * M * dt * .6, y: Math.min(f, 32) * M * dt, z: c((pose.fwd.z * sp - lv.z) * 7) * M * dt * .6 }, true);
       }
-      const lean = new Q4().setFromEuler(new Euler(a.walk * .12, a.yaw, arms === 1 ? (linked.has(2) ? -.35 : .35) : Math.sin(a.phase) * .03 * (1 + a.walk), 'YXZ'));
-      this.steer(body, bq, lean, might * .22, 9);
+      this.steer(body, bq, pose.body, might * .22, 9);
     } else if (might && Math.random() < dt * 2.5) { // armless, but not done yet
       body.applyTorqueImpulse({ x: (Math.random() - .5) * 1.6, y: (Math.random() - .5), z: (Math.random() - .5) * 1.6 }, true);
     }
+    const grabbed = [...a.held.values()].some(t => t > this.time - .1);
     for (const j of m.joints) {
       if (j.state) continue;
       const ra = a.rb.get(j.a), rb = a.rb.get(j.b); if (!ra || !rb) continue;
-      const qa = q(ra.rotation()), qb = q(rb.rotation());
-      const live = linked.has(j.b) && might > 0;
-      const goal = REST.clone();
-      if (live && a.standing) {
-        const s = JOINTS[j.i].name.endsWith('L') ? 1 : -1, w = Math.sin(a.phase + (s > 0 ? 0 : Math.PI)), g = Math.min(1, a.walk);
-        if (j.i === 0) goal.setFromEuler(new Euler(Math.sin(a.phase * .7) * .06, Math.sin(a.phase * .31) * .35 * (1 - g), 0));
-        else if (j.i === 1 || j.i === 4) goal.setFromEuler(new Euler(-w * .5 * g, 0, s * .05));
-        else if (j.i === 2 || j.i === 5) goal.setFromEuler(new Euler(-Math.max(0, w) * .6 * g, 0, 0));
-      }
-      const target = qa.clone().multiply(goal);
+      const qa = q(ra.rotation()), qb = q(rb.rotation()), live = linked.has(j.b) && might > 0;
+      const side = j.i > 3 ? 1 : 0, step = j.i ? (j.i - 1) % 3 : 0, arm = pose?.arms[side], up = m.joints.slice(j.i - step, j.i).every(x => !x.state);
+      const target = live && a.standing && pose ? (j.i === 0 ? pose.head : arm && up ? arm.q[step] : qa.clone()) : qa.clone();
       const ang = angle(qb, target), lim = LIMIT[j.i];
-      if (live) this.steer(rb, qb, target, (j.i === 0 ? .22 : .16) * might * (a.held.get(j.b) > this.time - .05 ? .08 : 1), 12);
+      if (live) this.steer(rb, qb, target, (j.i === 0 ? .22 : a.standing ? .30 : .16) * might * (a.held.get(j.b) > this.time - .05 ? .08 : 1), 14);
+      // carry the limb along with its joint, or its own weight would swallow the movement
+      if (live && a.standing && !grabbed) {
+        const c = rb.translation(), o = this.toWorld(a, j.a, j.anchor), pv = v(ra.linvel()).add(v(ra.angvel()).cross(o.clone().sub(v(ra.translation())))), w = v(rb.angvel()).cross(v(c).sub(o)).add(pv), l = v(rb.linvel()), g = .75 * might;
+        rb.setLinvel(l.lerp(w, g), true);
+      }
       else if (ang > lim) this.steer(rb, qb, qb.clone().slerp(target, 1 - lim / ang), .3, 10);
     }
+  }
+  /** What a calm ape does next. */
+  decide(a, company, whole) {
+    const r = Math.random(), act = n => { a.walk = 0; a.anim.play(n, whole[0] ? (whole[1] ? undefined : 0) : 1); a.next = ACTS[n] + .4 + Math.random() * 2; };
+    if (!(whole[0] && whole[1]) && r < .45) return act('clutch');
+    if (company) return act(r < .34 ? 'wave' : r < .6 ? 'beat' : r < .8 ? 'scratch' : 'look');
+    if (r < .6) { a.walk = .45 + Math.random() * .35; a.yaw += (Math.random() - .5) * 2.4; a.next = 2 + Math.random() * 4; return; }
+    act(r < .7 ? 'scratch' : r < .8 ? 'sniff' : r < .92 ? 'look' : 'beat');
   }
   /** Turns a body towards `goal` like a muscle would. */
   steer(rb, cur, goal, gain, max) {

@@ -2,6 +2,7 @@
 import * as T from '../vendor/three.module.js';
 import { loadApe } from './assets.js';
 import { makeWorld } from './physics.js';
+import { Flesh } from './flesh.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
 import { Ape } from './ape.js';
@@ -26,13 +27,15 @@ const size = () => { if (renderer.xr.isPresenting) return; renderer.setSize(inne
 const [asset, phys] = await Promise.all([loadApe(), makeWorld(), initApeView()]);
 const forest = buildForest(scene, phys); phys.step(STEP);
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
-const sound = new Sound(), fx = new Fx(scene, height, sound);
+const sound = new Sound(), fx = new Fx(scene, height, sound), flesh = new Flesh(scene, asset);
 
 // ---------------------------------------------------------------- apes: simulated here (solo/host) or mirrored (friend)
 const sim = new ApeSim(phys, asset), hands = new Hands(sim), views = new Map(), mirror = new Map();
 const model = id => (net.role === 'client' ? mirror.get(id) : sim.get(id)?.model);
 let told = -1e9;
 function showOp(id, op, r) {
+  if (op.t === 'spawn' || op.t === 'remove') flesh.forget(id);
+  if (op.t === 'tear') flesh.tear(id, r.torn); if (op.t === 'slice') flesh.cut(id, op.b);
   if (op.t === 'spawn') { views.get(id)?.dispose(); views.set(id, new ApeView(scene, model(id), id >= SELF)); return; }
   if (op.t === 'remove') { views.get(id)?.dispose(); views.delete(id); return; }
   views.get(id)?.changed(op, r);
@@ -43,14 +46,21 @@ function show(f) { fx.event(f, (a, b) => model(a)?.body(b)?.center); if (f.who =
 sim.onop = (id, op, r) => { showOp(id, op, r); net.cast({ t: 'op', a: id, o: op }); };
 sim.onfx = f => { const g = { ...f }; show(g); for (const k of ['p', 'd', 'n', 'r']) if (g[k]) g[k] = g[k].map(x => Math.round(x * 1e3) / 1e3); net.cast({ t: 'fx', f: g }); };
 sim.players = () => [me.head.p, ...[...players.values()].filter(p => p.ready).map(p => p.cur.head.p)];
-const bodyAt = (a, b, rest) => { const P = views.get(a)?.parts.get(b), B = model(a)?.body(b); if (!P || !B) return null; return V(...rest).sub(V(...B.center)).applyQuaternion(P.g.quaternion).add(P.g.position); };
+const bodyAt = (a, b, rest) => { const P = views.get(a)?.parts.get(b), B = model(a)?.body(b); if (!P || !B) return null; return V(...rest).sub(V(...B.center)).multiply(P.g.scale).applyQuaternion(P.g.quaternion).add(P.g.position); };
+const fleshAt = (a, b, rest) => (views.get(a)?.parts.get(b)?.g.visible && views.get(a).root.visible ? bodyAt(a, b, rest) : null);
+const snapped = p => { fx.burst(p, V(0, .25, 0), 4, 1.3); sound.play('snap', p, .8); me.hands.forEach((h, i) => { if (input.grip[i] && h.p.distanceTo(p) < .8) buzz(i, .55, 25); }); };
+let creak = 0;
+function stretchFlesh(dt) {
+  flesh.update(dt, views, fleshAt, height, snapped); creak -= dt;
+  if (creak < 0) { const t = flesh.list.find(t => t.on && t.left && t.speed > .12 && t.reach < 1); if (t) { creak = .28; const p = fleshAt(t.id, t.a, t.rim.A.c); if (p) sound.play('stretch', p, .7); } }
+}
 
 function spawnFor(head) {
   const f = V(0, 0, -1).applyQuaternion(head.q); f.y = 0; if (f.lengthSq() < .01) f.set(0, 0, -1); f.normalize();
   const p = head.p.clone().addScaledVector(f, 1.7).add(V((Math.random() - .5) * .8, 0, (Math.random() - .5) * .8)); if (head.p.distanceTo(forest.spawnBtn.p) < 1.8) p.set(.2 + (Math.random() - .5) * 1.4, 0, -.7 + (Math.random() - .5) * 1.2); // the button drops apes in the clearing
   p.y = height(p.x, p.z) + .55; if (Math.hypot(p.x, p.z) > 24) p.set(0, .6, 0); sim.spawn(p, Math.atan2(head.p.x - p.x, head.p.z - p.z)); sim.onfx({ k: 'spawn', p: p.toArray() });
 }
-const wantSpawn = () => { net.role === 'client' ? net.send({ t: 'spawn' }) : spawnFor(me.head); }, clearAll = () => { sim.clear(); fx.clear(); net.cast({ t: 'fx', f: { k: 'clear' } }); }, wantClear = () => { net.role === 'client' ? net.send({ t: 'clear' }) : clearAll(); };
+const wantSpawn = () => { net.role === 'client' ? net.send({ t: 'spawn' }) : spawnFor(me.head); }, clearAll = () => { sim.clear(); fx.clear(); flesh.clear(); net.cast({ t: 'fx', f: { k: 'clear' } }); }, wantClear = () => { net.role === 'client' ? net.send({ t: 'clear' }) : clearAll(); };
 
 // ---------------------------------------------------------------- players
 const pose0 = () => ({ p: V(0, 1, 0), q: new T.Quaternion() });
@@ -77,17 +87,17 @@ const device = (() => { let d = store?.getItem('rm2-device'); if (!d) { d = Arra
 const prefs = { name: store?.getItem('rm2-name') || 'MONKE' + (100 + Math.floor(Math.random() * 900)), setName(n) { this.name = net.name = n; try { store?.setItem('rm2-name', n); } catch { /* full */ } } };
 const broker = params.get('broker'), options = broker ? { host: broker.split(':')[0], port: +broker.split(':')[1], path: '/' } : {};
 let board, menu;
-const wipe = () => { sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); };
+const wipe = () => { sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); flesh.clear(); };
 const net = new Net({
   changed: () => { board?.refresh(); menu?.refresh(); }, joined: (id, name) => addPlayer(id, name), left: dropPlayer, pose: setPose,
   heal: healFor,
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
   state: () => ({ apes: sim.all().map(a => ({ id: a.model.id, ops: a.model.ops })) }),
-  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn' }); for (const o of a.ops) mirrorOp(a.id, o); } },
+  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn' }); for (const o of a.ops) mirrorOp(a.id, o); } flesh.clear(); },
   ended: () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.addSelf(0); },
   msg: m => {
     if (m.t === 'op') mirrorOp(m.a, m.o);
-    else if (m.t === 'fx') { if (m.f.k === 'clear') fx.clear(); else show(m.f); }
+    else if (m.t === 'fx') { if (m.f.k === 'clear') { fx.clear(); flesh.clear(); } else show(m.f); }
     else if (m.t === 'b') for (const o of readBodies(m.d)) { const P = views.get(o.a)?.parts.get(o.b); if (P) { P.tp.set(...o.p); P.tq.set(...o.q).normalize(); if (P.fresh) { P.g.position.copy(P.tp); P.g.quaternion.copy(P.tq); P.fresh = false; } } }
     else if (m.t === 'p') for (const [id, d] of m.l) if (id !== net.me) { const o = readPose(d); if (o) setPose(id, o); }
   },
@@ -155,14 +165,21 @@ const lock = () => { try { const p = canvas.requestPointerLock(); p?.catch?.(() 
 document.addEventListener('pointerlockchange', () => { $('paused').hidden = document.pointerLockElement === canvas || !input.playing || input.vr; });
 
 // ---------------------------------------------------------------- the door, buttons and platforms
-const door = { goal: null, held: -1, shown: 0 }, knob = () => forest.hinge.userData.knob.getWorldPosition(V());
+const door = { goal: null, held: -1, was: [false, false], shown: 0 }, knob = () => forest.hinge.userData.knob.getWorldPosition(V());
 const lookAtPoint = (p, r) => { const d = p.clone().sub(me.head.p), l = d.length(); return l < 2.4 && V(0, 0, -1).applyQuaternion(me.head.q).multiplyScalar(l).add(me.head.p).distanceTo(p) < r; };
 const nearDoor = () => { const u = forest.hinge.userData; return lookAtPoint(forest.hinge.localToWorld(V(u.width / 2, u.height / 2, 0)), .5); };
 const nearButton = () => (lookAtPoint(forest.spawnBtn.p, .17) ? () => { forest.spawnBtn.down = 1; wantSpawn(); } : lookAtPoint(forest.clearBtn.p, .1) ? () => { forest.clearBtn.down = 1; wantClear(); } : null);
 function useDoor(dt) {
   const H = forest.hinge, u = H.userData; let open = u.open;
-  me.hands.forEach((h, i) => { if (input.vr && input.grip[i] && door.held < 0 && !input.holding[i] && h.p.distanceTo(knob()) < .2) door.held = i; }); if (door.held >= 0 && !input.grip[door.held]) door.held = -1;
-  if (door.held >= 0) { const d = local.hands[door.held].p.clone().applyAxisAngle(UP, input.turn).add(loco.offset).sub(H.position), a = Math.atan2(-d.z, d.x) - u.closed; const t = Math.atan2(Math.sin(a), Math.cos(a)); open += (Math.max(0, Math.min(2.1, t < -1.6 ? 2.1 : t)) - open) * Math.min(1, dt * 14); door.goal = null; } else if (door.goal !== null) open += (door.goal - open) * Math.min(1, dt * 3.2);
+  // touch it, slap it or grip anywhere on it: it swings open by itself. Grip it again to shut it.
+  let grab = -1, touch = false; door.wait = Math.max(0, (door.wait || 0) - dt);
+  if (input.vr) me.hands.forEach((h, i) => {
+    const real = local.hands[i].p.clone().applyAxisAngle(UP, input.turn).add(loco.offset), near = Math.min(...[h.p, real].map(p => { const q = H.worldToLocal(p.clone()); return Math.hypot(q.x - Math.max(0, Math.min(u.width, q.x)), q.y - Math.max(0, Math.min(u.height, q.y)), q.z); })); // distance to the door panel
+    if (near < .12) touch = true; const g = input.grip[i]; if (g && !door.was[i] && (near < .28 || h.p.distanceTo(knob()) < .35)) grab = i; if (!g || near < .28) door.was[i] = g;
+  });
+  if (door.held >= 0 && !input.grip[door.held]) door.held = -1;
+  if (!door.wait && (grab >= 0 || (touch && open < .1))) { door.held = grab; door.goal = open > .9 && grab >= 0 ? 0 : 1.9; door.wait = .9; buzz(Math.max(0, grab), .6, 80); }
+  if (door.goal !== null) open += (door.goal - open) * Math.min(1, dt * 3.2);
   if (Math.abs(open - u.open) > .0008) { u.open = open; forest.placeDoor(); if (Math.abs(open - door.shown) > .12) { door.shown = open; sound.play('creak', H.position); } }
   if (open > .8 && !state.unlocked) { state.unlocked = true; sound.play('unlock'); say(input.vr ? 'COOLSKI MENU UNLOCKED! PRESS Y' : 'COOLSKI MENU UNLOCKED! PRESS M', 8); buzz(0, 1, 300); }
 }
@@ -216,7 +233,8 @@ function frame(now, xr) {
     if (id < SELF) continue; const own = id === SELF + net.me, av = avatarOf(id - SELF), on = v.model.connected(0); v.root.visible = !!av?.root.visible; if (!av) continue;
     for (const [b, P] of v.parts) { const t = on.has(b), B = v.model.body(b); if (t) { const o = av.place(B.part, B.center); P.g.position.copy(o.p); P.g.quaternion.copy(o.q); P.g.scale.setScalar(o.s); } else P.g.scale.setScalar(1); P.g.visible = !(own && t && B.part === 'Head'); }
   }
-  forest.shade(shade); fx.update(dt, bodyAt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
+  for (const v of views.values()) for (const P of v.parts.values()) P.spine?.update(dt, P.g, height);
+  forest.shade(shade); fx.update(dt, bodyAt); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
 
   // talk
   sendPose -= dt; sendBodies -= dt; full -= dt;
@@ -235,5 +253,5 @@ $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
 const vr = $('vr'), can = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false);
 vr.textContent = can ? 'Enter VR' : 'No headset found'; vr.disabled = !can; $('desk').disabled = false; $('load').hidden = true;
 vr.onclick = async () => { try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); begin(); renderer.xr.setFoveation(1); await renderer.xr.setSession(s); loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { input.playing = false; menu.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); } catch (e) { $('note').textContent = "VR didn't start: " + e.message; } };
-if (params.has('debug')) window.rm = { T, sim, hands, loco, net, state, forest, me, menu, board, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
+if (params.has('debug')) window.rm = { T, flesh, sim, hands, loco, net, state, forest, me, menu, board, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 document.body.dataset.ready = '1';

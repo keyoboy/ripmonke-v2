@@ -77,7 +77,7 @@ export class Ape {
       const meshes = Object.values(asset.meshes).filter(m => m.part === part).map(m => ({ name: m.name, kind: m.kind, fur: m.fur, geo: m.geo }));
       this.bodies.set(i, { id: i, part, meshes, center: bounds(meshes.filter(isSkin)).center, open: false, pristine: true, flags: {}, wounds: [], mass: MASS[part] });
     });
-    this.joints = JOINTS.map((j, i) => ({ ...j, i, a: PARTS.indexOf(j.a), b: PARTS.indexOf(j.b), state: 0 }));
+    this.joints = JOINTS.map((j, i) => ({ ...j, i, partA: j.a, partB: j.b, a: PARTS.indexOf(j.a), b: PARTS.indexOf(j.b), state: 0 }));
     this.next = PARTS.length;
   }
   body(id) { return this.bodies.get(id); }

@@ -49,7 +49,7 @@ export class Fx {
       s.play(f.k, p); this.burst(p, d, f.k === 'squelch' ? 14 : 46, f.k === 'slice' ? 4 : 2.8, .8); for (let i = 0; i < 3; i++) this.splat(V(p.x + R(-.3, .3), 0, p.z + R(-.3, .3)), R(.35, .75));
       if (f.b && f.r && f.k !== 'squelch') for (const b of f.b) { const c = centre(f.a, b); if (c) this.spurts.push({ a: f.a, b, r: f.r, c, t: 0, acc: 0 }); } if (this.spurts.length > 12) this.spurts.splice(0, this.spurts.length - 12);
     }
-    if (f.k === 'die' && f.p) s.play('die', p); if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'heal') s.play('heal', p); if (f.k === 'grab') s.play('grab', p, .5);
+    if (f.k === 'die' && f.p) s.play('die', p); if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'heal') s.play('heal', p); if (f.k === 'thump') s.play('thump', p, .8); if (f.k === 'grab') s.play('grab', p, .5);
   }
 }
 
@@ -65,6 +65,7 @@ export class Sound {
   play(k, p, g = 1) {
     if (!this.c || this.c.state !== 'running') return; const o = this.bus(p, g), h = (...a) => this.hiss(o, ...a), t = (...a) => this.tone(o, ...a), wet = (n, a = 0) => { for (let i = 0; i < n; i++) h(a + R(0, .22), R(.03, .09), 'bandpass', R(300, 1500), R(180, 700), 5, R(.3, .9)); };
     if (k === 'punch') { t(0, .14, 'sine', 150, 48, 1); h(0, .07, 'lowpass', 1800, 300, 1, .8); if (Math.random() < .5) t(.03, .2, 'sawtooth', R(190, 260), R(110, 140), .10); }
+    if (k === 'thump') { t(0, .11, 'sine', 125, 62, .8); h(0, .04, 'lowpass', 700, 200, 1, .5); } if (k === 'snap') { h(0, .03, 'highpass', 2600, 1200, 1, .9); t(0, .09, 'triangle', R(420, 760), R(90, 150), .35); wet(2, .01); } if (k === 'stretch') { h(0, .3, 'bandpass', R(260, 420), R(700, 1100), 9, .8); t(0, .28, 'sawtooth', R(60, 80), R(110, 150), .05); wet(3); }
     if (k === 'crack') { for (let i = 0; i < 4; i++) h(i * .018 + R(0, .01), .035, 'bandpass', R(1500, 3400), 900, 3, 1.3); t(0, .08, 'square', 220, 60, .25); t(.06, .3, 'sawtooth', R(300, 380), R(170, 210), .12); }
     if (k === 'rip') { h(0, .34, 'bandpass', 900, 2600, 1.4, .9); for (let i = 0; i < 7; i++) h(i * .035, .04, 'highpass', 1800, 900, 1, .5); wet(9, .1); t(.02, .1, 'square', 180, 50, .2); }
     if (k === 'squelch') { wet(8); t(0, .16, 'sine', 210, 70, .5); } if (k === 'slice') { h(0, .16, 'bandpass', 5200, 1600, 2, 1); t(0, .3, 'sine', 2900, 2100, .06); wet(6, .05); }
