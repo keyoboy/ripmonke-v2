@@ -1,9 +1,9 @@
-name = "ripmonke"
-main = "worker.js"
+name = "ripmonke-v2"
+main = "server/worker.js"
 compatibility_date = "2026-10-01"
 
 [assets]
-directory = "./public"
+directory = "./server/public"
 run_worker_first = ["/api/*", "/mod/*"]
 binding = "ASSETS"
 
