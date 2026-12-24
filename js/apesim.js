@@ -130,11 +130,25 @@ export class ApeSim {
     if (r.dislocated) { this.makeJoint(a, r.dislocated); a.stun = Math.max(a.stun, 1.1); a.fear = 6; }
     if (r.removed) for (const B of r.removed) this.dropBody(a, B.id);
     if (a.owner !== undefined) this.shed(a);
-    if (wasAlive && !m.alive && a.owner === undefined) this.onfx({ k: 'die', p: a.rb.get(0) ? arr(a.rb.get(0).translation()) : null });
+    if (m.alive && a.owner === undefined) { // only what is still attached can hurt
+      const on = m.connected(0), felt = r.torn ? on.has(r.torn.a) || on.has(r.torn.b) : r.dislocated ? on.has(r.dislocated.b) : (r.sliced || r.added) && on.has(op.b);
+      if (felt) this.ouch(a, r.dislocated ? 'yelp' : 'scream', r.dislocated ? 10 : 20);
+    }
+    if (wasAlive && !m.alive && a.owner === undefined) this.onfx({ k: 'die', a: m.id, p: a.rb.get(0) ? arr(a.rb.get(0).translation()) : null });
     this.onop(m.id, op, r);
     return r;
   }
 
+  /** Something hurts: make a noise now and keep crying for a while. */
+  ouch(a, voice, pain) {
+    a.pain = Math.max(a.pain || 0, pain); if (a.next < 60) a.next = Math.min(a.next, .4);
+    const loud = { sob: 0, wail: 0, whimper: 1, yelp: 2, scream: 3 }[voice]; if (this.time < (a.hush || 0) && loud <= a.loud) return;
+    a.loud = loud; a.hush = this.time + { sob: 1.1, wail: 1.5, whimper: .7, yelp: .45, scream: 1.5 }[voice]; const h = a.rb.get(1); if (h) this.onfx({ k: 'voice', v: voice, a: a.model.id, p: arr(h.translation()) });
+  }
+  cry(a, dt) {
+    if (!a.model.alive || !(a.pain > 0)) return; a.pain -= dt; if (this.time < (a.hush || 0)) { a.sob = .25 + Math.random() * .3; return; }
+    a.sob -= dt; if (a.sob < 0) this.ouch(a, Math.random() < .68 ? 'sob' : 'wail', 0);
+  }
   toRest(a, id, p) { const rb = a.rb.get(id), B = a.model.body(id); return v3(B.center).add(p.clone().sub(v(rb.translation())).applyQuaternion(q(rb.rotation()).invert())); }
   toWorld(a, id, rest) { const rb = a.rb.get(id), B = a.model.body(id); return v3(rest).sub(v3(B.center)).applyQuaternion(q(rb.rotation())).add(v(rb.translation())); }
 
@@ -144,12 +158,14 @@ export class ApeSim {
     for (const j of a.model.joints) {
       if (j.state !== 1) continue; const to = j.pull || 0, was = j.give || 0; j.pull = 0; if (!to && !was) continue;
       j.give = to > was ? Math.min(to, was + dt / STRETCH) : Math.max(to, was - dt * 4);
+      if (to > was && j.give > .15 && a.owner === undefined && a.model.alive && a.model.connected(0).has(j.b)) this.ouch(a, 'whimper', 8);
       const J = a.joints[j.i]; if (J && Math.abs(J.len - .05 - GIVE * j.give) > .006) this.makeJoint(a, j);
     }
   }
   step(dt) {
     this.time += dt;
     for (const a of this.all()) this.sag(a, dt);
+    for (const a of this.apes.values()) this.cry(a, dt);
     for (const a of this.apes.values()) this.muscles(a, dt);
     this.phys.step(dt);
     let gibs = 0; for (const a of this.apes.values()) gibs += a.gibs.length;
@@ -175,7 +191,7 @@ export class ApeSim {
       const dist = this.phys.ground(bp, 1.4);
       let near = null, nd = 5; for (const p of this.players()) { const d = p.distanceTo(bp); if (d < nd) { nd = d; near = p; } }
       const scared = near && a.fear > 0; a.next -= dt;
-      if (a.next < 0) this.decide(a, near && nd < 2.6, whole);
+      if (a.next < 0) { if (scared) a.next = .3; else this.decide(a, near && nd < 2.6, whole); }
       if (scared) { a.yaw = Math.atan2(bp.x - near.x, bp.z - near.z); a.walk = 1.6; a.ran = true; } else if (a.ran) { a.ran = false; a.walk = 0; }
       else if (near && nd < 1.7) { a.yaw = Math.atan2(near.x - bp.x, near.z - bp.z); a.walk = 0; }
       if (Math.hypot(bp.x, bp.z) > 24) a.yaw = Math.atan2(-bp.x, -bp.z);
@@ -217,6 +233,7 @@ export class ApeSim {
   /** What a calm ape does next. */
   decide(a, company, whole) {
     const r = Math.random(), act = n => { a.walk = 0; a.anim.play(n, whole[0] ? (whole[1] ? undefined : 0) : 1); a.next = ACTS[n] + .4 + Math.random() * 2; };
+    if (a.pain > 1) { act('cry'); a.next = ACTS.cry + .1; return; }
     if (!(whole[0] && whole[1]) && r < .45) return act('clutch');
     if (company) return act(r < .34 ? 'wave' : r < .6 ? 'beat' : r < .8 ? 'scratch' : 'look');
     if (r < .6) { a.walk = .45 + Math.random() * .35; a.yaw += (Math.random() - .5) * 2.4; a.next = 2 + Math.random() * 4; return; }

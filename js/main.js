@@ -3,6 +3,7 @@ import * as T from '../vendor/three.module.js';
 import { loadApe } from './assets.js';
 import { makeWorld } from './physics.js';
 import { Flesh } from './flesh.js';
+import { setMood } from './mood.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
 import { Ape } from './ape.js';
@@ -28,6 +29,7 @@ const [asset, phys] = await Promise.all([loadApe(), makeWorld(), initApeView()])
 const forest = buildForest(scene, phys); phys.step(STEP);
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 const sound = new Sound(), fx = new Fx(scene, height, sound), flesh = new Flesh(scene, asset);
+fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P = asset.meshes.face_skin.geo.pos; let z = -9; for (let i = 0; i < P.length; i += 3) if (Math.hypot(P[i] - x, P[i + 1] - y) < .05) z = Math.max(z, P[i + 2]); return [x, y - .012, (z > 0 ? z : asset.meshes[n].center[2] + .03) + .004]; }); // where tears start
 
 // ---------------------------------------------------------------- apes: simulated here (solo/host) or mirrored (friend)
 const sim = new ApeSim(phys, asset), hands = new Hands(sim), views = new Map(), mirror = new Map();
@@ -236,6 +238,7 @@ function frame(now, xr, spare) {
     for (const [b, P] of v.parts) { const t = on.has(b), B = v.model.body(b); if (t) { const o = av.place(B.part, B.center); P.g.position.copy(o.p); P.g.quaternion.copy(o.q); P.g.scale.setScalar(o.s); } else P.g.scale.setScalar(1); P.g.visible = !(own && t && B.part === 'Head'); }
   }
   for (const v of views.values()) for (const P of v.parts.values()) P.spine?.update(dt, P.g, height);
+  for (const [id, v] of views) if (id < SELF) setMood(v, fx.weep.get(id)?.mood);
   forest.shade(shade); fx.update(dt, bodyAt); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
 
   // talk
@@ -262,5 +265,5 @@ $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
 const vr = $('vr'), can = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false);
 vr.textContent = can ? 'Enter VR' : 'No headset found'; vr.disabled = !can; $('desk').disabled = false; $('load').hidden = true;
 vr.onclick = async () => { try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); begin(); renderer.xr.setFoveation(1); await renderer.xr.setSession(s); loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { input.playing = false; menu.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); } catch (e) { $('note').textContent = "VR didn't start: " + e.message; } };
-if (params.has('debug')) window.rm = { T, flesh, sim, hands, loco, net, state, forest, me, menu, board, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
+if (params.has('debug')) window.rm = { T, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 document.body.dataset.ready = '1';

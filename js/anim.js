@@ -14,7 +14,7 @@ const ARM = ['L', 'R'].map(s => {
   return { side: s === 'L' ? 1 : -1, sh, l1: d.length(), l2: f.length(), r1: basis(d.normalize(), pole).invert(), r2: basis(f.normalize(), pole).invert() };
 });
 const PALM = .05; // wrist height of a hand resting on the ground
-export const ACTS = { wave: 2.3, beat: 2.2, scratch: 2.6, look: 3, sniff: 2.4, clutch: 3 };
+export const ACTS = { wave: 2.3, beat: 2.2, scratch: 2.6, look: 3, sniff: 2.4, clutch: 3, cry: 4.5 };
 
 /** Turns a wrist target into orientations for upper arm, forearm and hand. */
 export function reach(i, sh, wrist, bq, flat, low = 0) {
@@ -37,9 +37,9 @@ export class Animator {
     const act = this.act, k = act ? smooth(clamp(Math.min(this.at / .45, (ACTS[act] - this.at) / .35), 0, 1)) : 0, both = e.usable[0] && e.usable[1];
 
     // torso: breathing, weight shifting onto the planted hand, and a bounding gallop
-    const beat = act === 'beat' ? k : 0, sniff = act === 'sniff' ? k : 0, sway = Math.sin(this.phase) * (1 - run);
-    const pitch = moving ? .08 + sp * .05 + run * Math.sin(this.phase + .9) * .20 : Math.sin(t * 1.7) * .012 - beat * .20 + sniff * .30, roll = (moving ? sway * .085 : Math.sin(t * .6) * .02) + (both ? 0 : e.usable[0] ? -.35 : .35);
-    const twist = moving ? sway * .10 : 0, tall = (both ? 1 : .8) + Math.sin(t * 1.7) * .012 + (moving ? (1 - run) * Math.cos(this.phase * 2) * .035 + run * Math.sin(this.phase) * .16 : 0) - beat * .57 - sniff * .10;
+    const beat = act === 'beat' ? k : 0, sniff = act === 'sniff' ? k : 0, cry = act === 'cry' ? k : 0, shake = cry * (Math.sin(this.at * 21) * .5 + .5) * Math.max(0, Math.sin(this.at * 3.6)), sway = Math.sin(this.phase) * (1 - run);
+    const pitch = moving ? .08 + sp * .05 + run * Math.sin(this.phase + .9) * .20 : Math.sin(t * 1.7) * .012 - beat * .20 + sniff * .30 + cry * .16 + shake * .05, roll = (moving ? sway * .085 : Math.sin(t * .6) * .02) + (both ? 0 : e.usable[0] ? -.35 : .35);
+    const twist = moving ? sway * .10 : 0, tall = (both ? 1 : .8) + Math.sin(t * 1.7) * .012 + (moving ? (1 - run) * Math.cos(this.phase * 2) * .035 + run * Math.sin(this.phase) * .16 : 0) - beat * .61 - sniff * .10 - cry * (both ? .61 : .41) + shake * .02;
     const body = new Q4().setFromEuler(new Euler(pitch, this.yaw + twist, roll, 'YXZ'));
 
     // hands: planted until it is their turn to step
@@ -65,14 +65,16 @@ export class Animator {
       else if (act === 'wave' && mine) goal = sh.clone().add(V(A.side * (.16 + .13 * Math.sin(g * 9)), .44, .16).applyQuaternion(yq));
       else if (act === 'scratch' && mine) goal = inBody(V(A.side * .15, .80 * S + .10 + .022 * Math.sin(g * 24), .03));
       else if (act === 'clutch' && e.stump) goal = inBody(e.stump).add(V(0, 0, .05).applyQuaternion(e.bq));
+      else if (act === 'cry') goal = inBody(V(A.side * .075, .80 * S - .045 + shake * .012, .20));
       if (goal) this.gest[i].copy(goal); const to = goal ? 1 : 0; this.blend[i] += (to - this.blend[i]) * Math.min(1, dt * 8); const b = smooth(clamp(this.blend[i], 0, 1));
       const wrist = b > .01 ? H.p.clone().lerp(this.gest[i], b) : H.p, tilt = H.up ? -.5 * Math.sin((((this.phase / TAU) % 1) + 1) * Math.PI) : 0;
-      return { q: reach(i, sh, wrist, e.bq, b < .5 ? fwd.clone().addScaledVector(UP, tilt * .4).normalize() : null, act === 'beat' || act === 'clutch' ? b : 0), up: H.up || b > .5, wrist };
+      return { q: reach(i, sh, wrist, e.bq, b < .5 ? fwd.clone().addScaledVector(UP, tilt * .4).normalize() : null, act === 'beat' || act === 'clutch' || act === 'cry' ? b : 0), up: H.up || b > .5, wrist };
     });
 
     // head: keeps level, watches whoever is close, glances back while running away
     let hy = Math.sin(t * .37) * .5 + Math.sin(t * .91) * .22, hp = Math.sin(t * .53) * .10, hr = 0;
     if (moving) { hy *= .3; hp = 0; } if (e.near) { const d = e.near.clone().sub(e.bp).add(V(0, -.28, 0)), a = wrap(Math.atan2(d.x, d.z) - this.yaw); if (Math.abs(a) < 1.9 || e.scared) { hy = clamp(a, -1.15, 1.15) * (e.scared ? (Math.sin(t * 2.3) > .5 ? 1 : 0) : 1); hp = clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -.6, .6) * (e.scared ? 0 : 1); } }
+    if (act === 'cry') { hy = Math.sin(this.at * 1.3) * .12; hp = .30 * k + shake * .10; }
     if (act === 'look') { hy = Math.sin(this.at * 2.4) * 1.0 * k; hp = -.12 * k; } if (act === 'sniff') { hp = .5 * k + Math.sin(this.at * 16) * .05 * k; hy *= .2; } if (act === 'scratch') { hr = (this.arm ? .3 : -.3) * k; hy *= .3; } if (act === 'beat') { hp = -.3 * k; hy *= .4; }
     this.look.slerp(new Q4().setFromEuler(new Euler(hp, hy, hr, 'YXZ')), Math.min(1, dt * 7));
     return { body, tall, arms, head: yq.clone().multiply(this.look), sp, fwd, hop: run, landed: moving && Math.floor(was / TAU) !== Math.floor(this.phase / TAU) };

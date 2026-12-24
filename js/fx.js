@@ -18,6 +18,8 @@ export class Fx {
     m.onBeforeCompile = s => { s.vertexShader = 'attribute float cell;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = uv*.5 + vec2(mod(cell,2.),floor(cell/2.))*.5;'); };
     this.splats = new T.InstancedMesh(g, m, this.K); this.splats.frustumCulled = false; this.splats.count = 0; scene.add(this.splats); this.sn = 0;
     this.links = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), new T.MeshPhongMaterial({ color: 0xc4625c, shininess: 90, specular: 0xffb0a0 }), 96); this.links.frustumCulled = false; this.links.count = 0; scene.add(this.links);
+    this.tears = Array.from({ length: 90 }, () => ({ on: false, p: V(), v: V(), t: 0 })); this.tn = 0; this.weep = new Map(); this.eyes = [];
+    this.wet = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshPhongMaterial({ color: 0x9fdcff, emissive: 0x1f5a80, shininess: 140, specular: 0xffffff, transparent: true, opacity: .85 }), 90); this.wet.frustumCulled = false; for (let i = 0; i < 90; i++) this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); scene.add(this.wet);
     this.spurts = []; this.ropes = []; for (let i = 0; i < this.N; i++) this.drops.setMatrixAt(i, M.makeScale(0, 0, 0));
   }
   drop(p, v, s) { const o = this.p[this.i = (this.i + 1) % this.N]; o.on = true; o.p.copy(p); o.v.copy(v); o.s = s; o.t = 0; }
@@ -26,9 +28,20 @@ export class Fx {
     const e = .12, y = this.height(p.x, p.z), n = V(this.height(p.x - e, p.z) - this.height(p.x + e, p.z), 2 * e, this.height(p.x, p.z - e) - this.height(p.x, p.z + e)).normalize();
     Q.setFromUnitVectors(UP, n).multiply(new T.Quaternion().setFromAxisAngle(UP, R(0, 6.28))); this.splats.setMatrixAt(this.sn % this.K, M.compose(V(p.x, y + .012 + (this.sn % 9) * .0007, p.z), Q, S.set(s, 1, s))); this.sn++; this.splats.count = Math.min(this.K, this.sn); this.splats.instanceMatrix.needsUpdate = true;
   }
-  clear() { this.spurts.length = this.ropes.length = 0; this.sn = 0; this.splats.count = 0; }
+  /** Tears well up at the eyes, roll down the cheeks and drip off. */
+  cryStep(dt, bodyAt) {
+    for (const [a, w] of this.weep) { w.t -= dt; w.acc += dt * 11; if (w.t < 0 || !bodyAt(a, 1, [0, 0, 0])) { this.weep.delete(a); continue; } while (w.acc > 1) { w.acc--; const o = this.tears[this.tn = (this.tn + 1) % 90], e = this.eyes[Math.random() < .5 ? 0 : 1]; if (!e) break; Object.assign(o, { on: true, t: 0, a, r: [e[0] + R(-.008, .008), e[1], e[2]], s: R(.0045, .0075), roll: R(.22, .4) }); } }
+    this.tears.forEach((o, i) => {
+      if (!o.on) return; o.t += dt; const was = o.p.clone(), roll = o.t < o.roll && bodyAt(o.a, 1, [o.r[0] * (1 + o.t * .5), o.r[1] - o.t * .24, o.r[2] + o.t * .02]);
+      if (roll) { o.p.copy(roll); if (o.t > dt) o.v.copy(roll).sub(was).divideScalar(dt).clampLength(0, 3); } else { o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); }
+      if (o.t > 2.5 || o.p.y < this.height(o.p.x, o.p.z)) { o.on = false; this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); return; }
+      this.wet.setMatrixAt(i, M.compose(o.p, Q.identity(), S.set(o.s, o.s * (roll ? 1.9 : 1.4), o.s)));
+    }); this.wet.instanceMatrix.needsUpdate = true;
+  }
+  clear() { this.weep.clear(); this.spurts.length = this.ropes.length = 0; this.sn = 0; this.splats.count = 0; }
   /** bodyAt(ape, body, rest) -> world point or null */
   update(dt, bodyAt) {
+    this.cryStep(dt, bodyAt);
     for (const s of this.spurts) { s.t += dt; const beat = Math.max(0, Math.sin(s.t * 9)) * Math.exp(-s.t * .35); s.acc += dt * 95 * beat; const p = bodyAt(s.a, s.b, s.r); if (!p) { s.t = 99; continue; } const o = bodyAt(s.a, s.b, s.c); const d = p.clone().sub(o).normalize(); while (s.acc > 1) { s.acc--; this.drop(p, d.clone().multiplyScalar(R(.8, 2.4) * (.4 + beat)).add(V(R(-.3, .3), R(-.1, .5), R(-.3, .3))), R(.003, .008)); } }
     this.spurts = this.spurts.filter(s => s.t < 7);
     this.p.forEach((o, i) => {
@@ -49,7 +62,8 @@ export class Fx {
       s.play(f.k, p); this.burst(p, d, f.k === 'squelch' ? 14 : 46, f.k === 'slice' ? 4 : 2.8, .8); for (let i = 0; i < 3; i++) this.splat(V(p.x + R(-.3, .3), 0, p.z + R(-.3, .3)), R(.35, .75));
       if (f.b && f.r && f.k !== 'squelch') for (const b of f.b) { const c = centre(f.a, b); if (c) this.spurts.push({ a: f.a, b, r: f.r, c, t: 0, acc: 0 }); } if (this.spurts.length > 12) this.spurts.splice(0, this.spurts.length - 12);
     }
-    if (f.k === 'die' && f.p) s.play('die', p); if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'heal') s.play('heal', p); if (f.k === 'thump') s.play('thump', p, .8); if (f.k === 'grab') s.play('grab', p, .5);
+    if (f.k === 'voice') { s.voice(f.a, f.v, p); this.weep.set(f.a, { t: 3, mood: f.v === 'scream' || f.v === 'yelp' ? 'scream' : 'cry', acc: this.weep.get(f.a)?.acc || 0 }); }
+    if (f.k === 'die') { s.quiet(f.a); this.weep.delete(f.a); if (f.p) s.play('die', p); } if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'heal') s.play('heal', p); if (f.k === 'thump') s.play('thump', p, .8); if (f.k === 'grab') s.play('grab', p, .5);
   }
 }
 
@@ -62,6 +76,26 @@ export class Sound {
   bus(p, g) { const c = this.c, o = c.createGain(); o.gain.value = g; if (p) { const q = c.createPanner(); q.panningModel = 'equalpower'; q.refDistance = 1.2; q.rolloffFactor = 1.1; q.positionX ? (q.positionX.value = p.x, q.positionY.value = p.y, q.positionZ.value = p.z) : q.setPosition(p.x, p.y, p.z); o.connect(q); q.connect(this.out); } else o.connect(this.out); return o; }
   hiss(o, at, len, type, f0, f1, q, g) { const c = this.c, t = c.currentTime + at, s = c.createBufferSource(), f = c.createBiquadFilter(), e = c.createGain(); s.buffer = this.noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + .006); e.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(f); f.connect(e); e.connect(o); s.start(t, Math.random() * 1.2, len + .05); }
   tone(o, at, len, type, f0, f1, g) { const c = this.c, t = c.currentTime + at, s = c.createOscillator(), e = c.createGain(); s.type = type; s.frequency.setValueAtTime(f0, t); s.frequency.exponentialRampToValueAtTime(f1, t + len); e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + .008); e.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(e); e.connect(o); s.start(t); s.stop(t + len + .05); }
+  /** Cuts an ape off mid-scream. */
+  quiet(id) { const v = this.voices?.get(id); if (!v || !this.c) return; this.voices.delete(id); v.gain.cancelScheduledValues(this.c.currentTime); v.gain.setTargetAtTime(0, this.c.currentTime, .015); }
+  /** An ape's voice: a rough buzz through three throat resonances. Each ape has its own pitch and only one voice at a time. */
+  voice(id, kind, p) {
+    if (!this.c || this.c.state !== 'running') return; this.quiet(id); const c = this.c, o = this.bus(p, { scream: 1.5, yelp: 1.15, whimper: .6, wail: .8, sob: .75 }[kind]); (this.voices ||= new Map()).set(id, o);
+    const me = .82 + ((id * 7919) % 97) / 97 * .5, t0 = c.currentTime + .005, S2 = { // [start, length, pitch curve, vibrato Hz, vibrato depth, roughness, loudness, open mouth]
+      yelp: [[0, .42, [430, 820, 700, 380], 0, 0, .5, .9, 1]], scream: [[0, 1.45, [480, 980, 1040, 960, 1000, 900, 640, 420], 7.5, .05, 1, 1, 1]],
+      whimper: [[0, .68, [400, 470, 560, 610], 9, .06, .15, .6, .25]], wail: [[0, 1.3, [430, 620, 600, 520, 430, 330], 5.5, .045, .25, .8, .8]],
+      sob: [[0, .15, [500, 560, 430], 0, 0, .25, .8, .6], [.21, .13, [470, 520, 400], 0, 0, .25, .7, .55], [.39, .24, [440, 500, 420, 330], 8, .04, .2, .65, .5]],
+    }[kind];
+    for (const [at, len, curve, vib, depth, rough, loud, open] of S2) {
+      const t = t0 + at, n = 64, f = new Float32Array(n), drift = R(.94, 1.06); for (let i = 0; i < n; i++) { const u = i / (n - 1) * (curve.length - 1), k = Math.min(curve.length - 2, Math.floor(u)), x = u - k; f[i] = (curve[k] * (1 - x) + curve[k + 1] * x) * me * drift * (1 + Math.sin(i / n * len * vib * 6.283) * depth + R(-1, 1) * .035 * rough); }
+      const env = c.createGain(), mix = c.createGain(); env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(loud, t + Math.min(.05, len * .2)); env.gain.setValueAtTime(loud, t + len * .7); env.gain.linearRampToValueAtTime(0, t + len); mix.gain.value = .32;
+      for (const [type, mul, g] of [['sawtooth', 1, 1], ['square', .5, .5 * rough], ['sawtooth', 1.013, .5]]) { const s = c.createOscillator(), a = c.createGain(); s.type = type; a.gain.value = g; s.frequency.setValueCurveAtTime(f.map(x => x * mul), t, len); s.connect(a); a.connect(mix); s.start(t); s.stop(t + len + .02); }
+      const b = c.createBufferSource(), bg = c.createGain(); b.buffer = this.noise; bg.gain.value = .25 + .5 * rough; b.connect(bg); bg.connect(mix); b.start(t, Math.random() * .4, len);
+      for (const [hz, q, g] of [[380 + 560 * open, 5, 2.2], [1150 + 380 * open, 7, 1.5], [2900, 8, .3 + .8 * rough]]) { const r = c.createBiquadFilter(), rg = c.createGain(); r.type = 'bandpass'; r.frequency.value = hz * (.9 + me * .12); r.Q.value = q; rg.gain.value = g; mix.connect(r); r.connect(rg); rg.connect(env); }
+      env.connect(o);
+    }
+    if (kind === 'sob') this.hiss(o, .78, .26, 'bandpass', 900, 2600, 3, .35); // sniff
+  }
   play(k, p, g = 1) {
     if (!this.c || this.c.state !== 'running') return; const o = this.bus(p, g), h = (...a) => this.hiss(o, ...a), t = (...a) => this.tone(o, ...a), wet = (n, a = 0) => { for (let i = 0; i < n; i++) h(a + R(0, .22), R(.03, .09), 'bandpass', R(300, 1500), R(180, 700), 5, R(.3, .9)); };
     if (k === 'punch') { t(0, .14, 'sine', 150, 48, 1); h(0, .07, 'lowpass', 1800, 300, 1, .8); if (Math.random() < .5) t(.03, .2, 'sawtooth', R(190, 260), R(110, 140), .10); }
