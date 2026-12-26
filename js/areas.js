@@ -1,9 +1,11 @@
 // Where everything is. The places sit above and below each other so positions stay small; only the one you are in is drawn.
 import * as T from '../vendor/three.module.js';
 import { C, plank, words, wet, ink } from './theme.js';
-export const AREA = { hub: -40, acid: -110, blackout: 60, hex: 100, monster: -170 }, MODES = ['acid', 'blackout', 'hex', 'monster'];
+export const AREA = { hub: -40, acid: -110, blackout: 60, hex: 100, monster: -170, lounge: 160 }, MODES = ['acid', 'blackout', 'hex', 'monster'];
 export const TITLE = { acid: 'FLOOR IS ACID MODE', blackout: 'BLACKOUT', hex: 'HEXAGON FALL', monster: 'BE THE MONSTER', hub: 'GAME MODES', forest: 'GAME MODES', back: 'BACK TO THE FOREST' };
-export const areaAt = y => (y < -130 ? 'monster' : y < -56 ? 'acid' : y < -20 ? 'hub' : y < 50 ? 'forest' : y < 80 ? 'blackout' : 'hex');
+export const areaAt = y => (y < -130 ? 'monster' : y < -56 ? 'acid' : y < -20 ? 'hub' : y < 50 ? 'forest' : y < 80 ? 'blackout' : y < 140 ? 'hex' : 'lounge');
+/** The same places by name, for the menu and the den. Positions further out than 200 are refused by readPose. */
+export const NAMES = { ...TITLE, forest: 'FOREST', hub: 'GAME MODES ROOM', lounge: 'MODERATOR DEN' };
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 
 /** Collects boxes, quads and tubes into one mesh with colours per corner. */

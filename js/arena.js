@@ -8,10 +8,11 @@ import { Round, WAIT } from './rounds.js';
 import { Body, loadHound } from './hound.js';
 import { Hunt, PICK, HEAD, LONG, TRY } from './hunt.js';
 import { buildBackrooms, maze } from './backrooms.js';
+import { buildLounge } from './lounge.js';
 import { Suit, loadMonster } from './monster.js';
 import { PAY } from './wallet.js';
 import { C, words } from './theme.js';
-const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER SMASHED YOUR HEAD!', left: 'YOU LEFT THE ROUND' };
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { lounge: (s, p, g) => buildLounge(s, p, () => g.net.everyone().map(o => ({ name: o.name, y: (o.id === g.net.me ? g.me : g.players.get(o.id)?.cur)?.head.p.y ?? 0 }))), acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER SMASHED YOUR HEAD!', left: 'YOU LEFT THE ROUND' };
 
 export class Arena {
   /** g: { scene, lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id) } */
@@ -55,7 +56,7 @@ export class Arena {
   leave() { if (!this.playing) return; this.drop(); this.to('hub'); }
   /** Moderators can look around anywhere without a round. */
   visit(a) {
-    if (a !== 'forest' && a !== 'hub' && !MODES.includes(a)) return; this.drop(); this.hound?.show(false); this.touring = false; this.to(a, this.spot(a)); if (!MODES.includes(a)) return; this.touring = true; const on = this.info[a].ph === 'play';
+    if (!(a in AREA) && a !== 'forest') return; this.drop(); this.hound?.show(false); this.touring = false; this.to(a, this.spot(a)); if (!MODES.includes(a)) return; this.touring = true; const on = this.info[a].ph === 'play';
     if (a === 'hex' && !on) this.places.hex.reset(); if (a === 'blackout') { this.places.blackout.reset(); const vr = this.g.input.vr; Dots.px.value = vr ? 1.7 : 1.1; this.charge = 1; this.hound?.show(on); this.fresh = true; this.g.say(vr ? 'HOLD RIGHT TRIGGER TO SCAN' : 'HOLD LEFT CLICK TO SCAN', 4); }
   }
   /** Where a visitor lands: in the backrooms that is the maze, not the shut waiting room. */
@@ -124,7 +125,7 @@ export class Arena {
   tick(dt) {
     const g = this.g, { me, say, sound } = g; clock.value += dt; this.cool -= dt; this.deaf -= dt; if (this.next?.length && this.area === 'blackout' && (this.next[0] -= dt) < 0) { say(this.next[1], 3); this.next.splice(0, 2); } for (const m of MODES) { const I = this.info[m]; if (I.ph === 'wait' || I.ph === 'play') I.time += dt; }
     if (this.home !== null && (this.home -= dt) <= 0) { this.home = null; this.hound?.show(false); if (this.area === 'monster') this.warp(0); else if (this.playing) { this.to('hub'); if (this.got) { say(`+${this.got} COINS`, 3); this.got = 0; } } }
-    const p = me.head.p; if (g.input.playing && this.cool < 0) { if (this.area === 'forest' && this.gate.through(p)) this.to('hub'); else if (this.area === 'hub') { const P = this.places.hub.portals; for (const [k, o] of Object.entries(P)) if (o.through(p)) { this.cool = 1; if (k === 'back') this.to('forest'); else { const I = this.info[k]; if (k === 'monster' || I.ph === 'idle' || (I.ph === 'wait' && I.time < WAIT - 1.6)) this.ask('go', { m: k }); else { sound.play('deny'); say('WAIT FOR THIS ROUND TO END', 2.5); this.cool = 2; } } break; } } }
+    const p = me.head.p; if (g.input.playing && this.cool < 0) { if (this.area === 'forest' && this.gate.through(p)) this.to('hub'); else if (this.area === 'lounge') { if (this.places.lounge.back.through(p)) this.to('forest'); else if (areaAt(p.y) !== 'lounge') this.to('lounge'); } else if (this.area === 'hub') { const P = this.places.hub.portals; for (const [k, o] of Object.entries(P)) if (o.through(p)) { this.cool = 1; if (k === 'back') this.to('forest'); else { const I = this.info[k]; if (k === 'monster' || I.ph === 'idle' || (I.ph === 'wait' && I.time < WAIT - 1.6)) this.ask('go', { m: k }); else { sound.play('deny'); say('WAIT FOR THIS ROUND TO END', 2.5); this.cool = 2; } } break; } } }
     const alive = I => I.ids.filter(x => x[1]).length; if (this.area === 'hub') for (const m of MODES) { const I = this.info[m], L = this.places.hub.portals[m].label; L.write(m === 'monster' ? (I.ph === 'play' ? `ROUND ON, ${I.ids.length} INSIDE` : I.ids.length ? `${I.ids.length} INSIDE` : 'WALK IN TO PLAY') : I.ph === 'wait' ? `STARTS IN ${Math.max(0, Math.ceil(WAIT - I.time))}` : I.ph === 'play' ? `${alive(I)} LEFT` : I.last || 'WALK IN TO PLAY'); }
     const P = this.places[this.area]; if (P?.tick) P.tick(dt, this.info[this.area]); let text = ''; this.pay(dt); if (this.area === 'hub') text = `${g.wallet.purse} COINS`;
     if (this.area === 'monster' && !this.touring) text = this.hunted(dt, this.info.monster, p);

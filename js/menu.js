@@ -4,9 +4,9 @@ import { lurker } from './theme.js';
 import { CODE_LEN } from './net.js';
 import { DYES } from './shop.js';
 import { COLORS } from './ape.js';
-import { TITLE } from './areas.js';
+import { NAMES } from './areas.js';
 import { GIFT, goodGift } from './wallet.js';
-const PLACES = [['forest', 'FOREST'], ['hub', 'GAME MODES ROOM'], ...['acid', 'blackout', 'hex', 'monster'].map(k => [k, TITLE[k]])];
+const PLACES = ['forest', 'hub', 'acid', 'blackout', 'hex', 'monster', 'lounge'].map(k => [k, NAMES[k]]);
 
 /** admin: { area(), touring(), visit(place), spawn(colour or -1), clear(), still(), setStill(on), purse(), coins(player id, {n} or {inf}) -> what happened } */
 export function coolskiMenu(state, net, round, admin) {
@@ -41,7 +41,7 @@ export function coolskiMenu(state, net, round, admin) {
     if (page === 'home') { p.title('COOLSKI MENU'); [['kick', 'KICK'], ['ban', 'BAN'], ['teleport', 'TELEPORT'], ['apes', 'APES'], ['coins', 'COINS'], ['other', 'OTHER'], ['monster', 'BECOME MONSTER']].forEach(([k, l], i) => p.button(k, l, 50 + (i % 2) * 336, 160 + (i >> 1) * 150, i === 6 ? 660 : 324, 124, go(k), { size: i === 6 ? 46 : 38 })); p.text(net.role === 'host' ? `HOST  •  CODE ${net.code}` : net.role === 'client' ? `IN ROOM ${net.code}` : 'PLAYING SOLO', 380, 806, 30, C.dim, 'center'); const on = round.playing(); if (on) p.button('leave', admin.touring() ? 'LEAVE MAP' : 'LEAVE ROUND', 50, 850, 380, 80, round.leave, { size: 34, fill: C.kill }); p.button('close', 'CLOSE', on ? 450 : 250, 850, 260, 80, () => { p.mesh.visible = false; }, { size: 34, col: C.blood }); }
     if (page === 'kick') { p.title('KICK'); act('kick'); back(); }
     if (page === 'ban') { p.title('BAN'); act('ban'); back(); }
-    if (page === 'teleport') { p.title('TELEPORT'); PLACES.forEach(([k, l], i) => { const here = admin.area() === k; p.button('to' + k, here ? l + '  ✓' : l, 50, 150 + i * 104, 660, 90, () => admin.visit(k), { size: 34, col: here ? C.good : C.text }); }); p.text('JUST THE MAP: NO ROUND STARTS', 380, 806, 25, C.dim, 'center'); back(); }
+    if (page === 'teleport') { p.title('TELEPORT'); PLACES.forEach(([k, l], i) => { const here = admin.area() === k; p.button('to' + k, here ? l + '  ✓' : l, 50, 146 + i * 94, 660, 82, () => admin.visit(k), { size: 34, col: here ? C.good : k === 'lounge' ? C.gold : C.text }); }); p.text('JUST THE MAP: NO ROUND STARTS', 380, 826, 25, C.dim, 'center'); back(); }
     if (page === 'apes') { p.title('APES'); apes(); back(); }
     if (page === 'coins') { p.title('COINS'); coins(); back(); }
     if (page === 'other') { p.title('OTHER'); p.toggle('plat', 'PLATFORMS', 160, state.platforms, flip('platforms')); p.toggle('speed', 'SPEED BOOST', 274, state.speed, flip('speed')); p.toggle('arms', 'LONG ARMS', 388, state.longArms, flip('longArms')); p.toggle('punch', 'SUPER PUNCH', 502, state.superPunch, flip('superPunch')); p.toggle('smash', 'HEAD SMASH FIST', 616, state.headSmash, flip('headSmash')); p.text('ONE PUNCH BURSTS AN APE HEAD, OR A PLAYER IN ACID AND HEXAGONS', 380, 744, 22, C.dim, 'center', 680); p.text('PLATFORMS: SQUEEZE GRIP IN MID-AIR', 380, 784, 25, C.dim, 'center'); back(); }

@@ -232,13 +232,14 @@ export class Ape {
     return { changed: [B], added: [New], from: B, moved, sliced: { n: keepPos ? m : n, B, New } };
   }
 
-  /** The head bursts: jaw, eyes, brain and four pieces of skull fly off, and only the neck is left. */
+  /** The head bursts: jaw, eyes, brain and four pieces of skull fly off, the face is gone, and only the neck is left. */
   op_smash({ b, id }) {
     const B = this.body(b); if (!B || B.part !== 'Head' || B.gib || B.flags.smashed || this.bodies.has(id)) return null;
-    const up = [0, 1, 0], top = .418, high = g => { let s = 0; for (let i = 1; i < g.pos.length; i += 3) s += g.pos[i]; return s / (g.pos.length / 3) > top; }, rest = [], shell = [], added = [];
+    const up = [0, 1, 0], top = .386, /* just under the chin */ high = g => { let s = 0; for (let i = 1; i < g.pos.length; i += 3) s += g.pos[i]; return s / (g.pos.length / 3) > top; }, rest = [], shell = [], added = [];
     const put = (meshes, mass, item) => { if (!meshes.length) return; const N = { id: id + added.length, from: null, part: B.part, meshes, center: bounds(meshes).center, open: true, pristine: false, flags: { loose: true, smashed: true }, wounds: B.wounds.slice(), mass, gib: true, item }; this.bodies.set(N.id, N); added.push(N); };
     const loose = [];
     for (const m of B.meshes) {
+      if (m.name === 'face_skin' || m.name === 'face_inner') continue;
       if (m.kind === 'item' && m.name !== 'skullcap') { loose.push(m); continue; } if (m.name === 'spine' || m.name === 'neck' || (m.kind === 'gore' || m.kind === 'rag') && !high(m.geo)) { rest.push(m); continue; } if (m.kind === 'gore' || m.kind === 'rag') continue;
       if (m.name === 'skull' || m.name === 'skullcap') { shell.push(m); continue; } const c = clipGeometry(m.geo, up, top); if (c) { if (c.neg) rest.push(m); if (c.pos) shell.push({ name: m.name, kind: m.kind, fur: m.fur, geo: c.pos }); } else (high(m.geo) ? shell : rest).push(m);
     }

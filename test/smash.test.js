@@ -6,7 +6,8 @@ test('a smashed head flies apart, only the neck stays, and everyone gets the sam
   const run = () => { const a = new Ape(asset, 3), r = a.apply({ t: 'smash', b: 1, id: a.next }); return [a, r]; }, [a, r] = run(), [b] = run();
   assert.ok(r && !a.alive); assert.ok(a.connected(0).has(1)); for (const n of ['skull', 'brain', 'eyeL', 'jaw']) assert.ok(!names(a.body(1)).includes(n), n); assert.ok(names(a.body(1)).includes('neck') && names(a.body(1)).includes('stump'));
   assert.equal(r.added.length, 8); for (const N of r.added) assert.ok(N.gib && N.center.every(Number.isFinite)); for (const N of r.added.slice(4)) assert.ok(N.meshes.some(m => m.fur) && N.meshes.some(m => m.name.startsWith('skull')), 'skin and bone');
-  const top = Math.max(...a.body(1).meshes.filter(m => m.kind === 'skin').map(m => { let y = -9; for (let i = 1; i < m.geo.pos.length; i += 3) y = Math.max(y, m.geo.pos[i]); return y; })); assert.ok(top < .425, String(top));
+  const top = Math.max(...a.body(1).meshes.filter(m => m.kind === 'skin').map(m => { let y = -9; for (let i = 1; i < m.geo.pos.length; i += 3) y = Math.max(y, m.geo.pos[i]); return y; })); assert.ok(top < .39, String(top));
+  for (const B of a.bodies.values()) assert.ok(!names(B).some(n => n.startsWith('face_')), 'no face left');
   assert.deepEqual([...a.bodies.values()].map(B => [B.id, names(B)]), [...b.bodies.values()].map(B => [B.id, names(B)])); assert.equal(a.apply({ t: 'smash', b: 1, id: a.next }), null, 'once'); assert.equal(new Ape(asset, 1).apply({ t: 'smash', b: 0, id: 8 }), null, 'heads only');
 });
 test('smashing works after other injuries, and the neck can still be torn and sewn', () => {
