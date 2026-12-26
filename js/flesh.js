@@ -3,6 +3,8 @@
 import * as T from '../vendor/three.module.js';
 import { clipGeometry } from './slice.js';
 import { COLORS } from './ape.js';
+import { goreMaterial } from './gore.js';
+import { MADE } from './meat.js';
 
 const SKIN = 14, CORDS = 6, N = SKIN + CORDS, HALF = 6, ROWS = HALF * 2, MAX = 10, LIFE = 14;
 const R = (a = 0, b = 1) => a + Math.random() * (b - a), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -36,9 +38,9 @@ const a0 = V(), b0 = V(), ca = V(), cb = V(), tan = V(), out = V(), sid = V(), p
 
 class Tear {
   constructor(mat) {
-    const verts = N * ROWS * 4, idx = []; this.pos = new Float32Array(verts * 3); this.nor = new Float32Array(verts * 3); this.col = new Float32Array(verts * 3);
-    for (let s = 0; s < N; s++) for (let r = 0; r < ROWS - 1; r++) for (let k = 0; k < 4; k++) { const o = (s * ROWS + r) * 4, a = o + k, b = o + (k + 1) % 4; idx.push(a, b, a + 4, b, b + 4, a + 4); }
-    const g = this.geo = new T.BufferGeometry(); for (const [n, a] of [['position', this.pos], ['normal', this.nor], ['color', this.col]]) g.setAttribute(n, new T.BufferAttribute(a, 3).setUsage(T.DynamicDrawUsage)); g.setIndex(idx);
+    const verts = N * ROWS * 4, idx = []; this.pos = new Float32Array(verts * 3); this.nor = new Float32Array(verts * 3); this.col = new Float32Array(verts * 3); this.home = new Float32Array(verts * 3); this.hole = new Float32Array(verts); const uv = new Float32Array(verts * 2); for (let i = 0; i < verts; i++) { uv[i * 2] = .02; uv[i * 2 + 1] = MADE.strand; }
+    for (let s = 0; s < N; s++) for (let r = 0; r < ROWS - 1; r++) for (let k = 0; k < 4; k++) { const o = (s * ROWS + r) * 4, a = o + k, b = o + (k + 1) % 4; idx.push(a, a + 4, b, b, a + 4, b + 4); }
+    const g = this.geo = new T.BufferGeometry(); for (const [n, a] of [['position', this.pos], ['normal', this.nor], ['color', this.col]]) g.setAttribute(n, new T.BufferAttribute(a, 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('rest', new T.BufferAttribute(this.home, 3)); g.setAttribute('hole', new T.BufferAttribute(this.hole, 1).setUsage(T.DynamicDrawUsage)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(idx);
     this.mesh = new T.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.visible = false; this.on = false;
   }
   start(key, rim, color = 0) {
@@ -48,14 +50,16 @@ class Tear {
       skin: i < SKIN, cut: R(.36, .64), snapped: false, wob: R(0, 6.28), w: i < SKIN ? rim.A.r * Math.PI / SKIN * 1.12 : R(.005, .010),
       max: rim.len[i] + (i < SKIN ? R(.07, .30) : R(.18, .44)), ends: null,
     }));
-    this.s.forEach((s, i) => { // colours never change: bruised skin outside, wet meat inside, pale sinew in some cords
+    this.s.forEach((s, i) => { // colours never change: torn fur outside, wet meat inside, pale sinew in some cords
       const k = R(.7, 1.15), pale = !s.skin && i % 3 === 0; for (let r = 0; r < ROWS; r++) { const m = Math.sin(r / (ROWS - 1) * Math.PI); for (let q = 0; q < 4; q++) {
-        const c = s.skin && q === 1 ? fur.map((x, n) => x * (1 - m) + [.48, .012, .03][n] * m) : pale ? [.74, .46, .36] : s.skin ? [.46, .03, .035] : [.36, .012, .018]; this.col.set(c.map(x => x * k), ((i * ROWS + r) * 4 + q) * 3); } }
-    }); this.geo.attributes.color.needsUpdate = true;
+        const c = s.skin && q === 1 ? fur.map((x, n) => x * (1 - m * .8) + [.42, .012, .02][n] * m * .8) : pale ? [.78, .52, .38] : s.skin ? [.42, .024, .026] : [.30, .009, .013], v = ((i * ROWS + r) * 4 + q) * 3; this.col.set(c.map(x => x * k), v);
+        this.home.set([i * .037 + (q === 0 ? .5 : q === 2 ? -.5 : 0) * s.w * 2, r / (ROWS - 1) * rim.len[i], key.length * .11 + (s.skin ? 0 : .3)], v); } } // where the noise sticks to the strip, so that it stretches with it
+    }); this.geo.attributes.color.needsUpdate = this.geo.attributes.rest.needsUpdate = true;
   }
   stop() { this.on = this.mesh.visible = false; }
   get left() { return this.s.reduce((n, s) => n + !s.snapped, 0); }
-  row(s, r, at, t, o, w, th) {
+  row(s, r, at, t, o, w, th, hole = 0) {
+    this.hole.fill(hole, (s * ROWS + r) * 4, (s * ROWS + r) * 4 + 4);
     sid.crossVectors(t, o); if (sid.lengthSq() < 1e-10) sid.set(1, 0, 0); sid.normalize(); nrm.crossVectors(sid, t).normalize(); const base = (s * ROWS + r) * 12, P = this.pos, M = this.nor;
     for (let k = 0; k < 4; k++) { const d = k % 2 ? nrm : sid, m = (k < 2 ? 1 : -1), h = m * (k % 2 ? th : w), j = base + k * 3; P[j] = at.x + d.x * h; P[j + 1] = at.y + d.y * h; P[j + 2] = at.z + d.z * h; M[j] = d.x * m; M[j + 1] = d.y * m; M[j + 2] = d.z * m; }
   }
@@ -83,9 +87,9 @@ class Tear {
         for (let r = 0; r < ROWS; r++) {
           const h = r < HALF, t = h ? r / (HALF - 1) * s.cut : s.cut + (r - HALF) / (HALF - 1) * (1 - s.cut), arc = Math.sin(t * Math.PI);
           p.lerpVectors(a0, b0, t); ax.lerpVectors(ca, cb, t); out.subVectors(p, ax); if (out.lengthSq() < 1e-8) out.set(0, 1, 0);
-          p.addScaledVector(out, -pinch * arc); p.addScaledVector(out.normalize(), slack * arc + (s.skin ? .003 : 0)); p.x += Math.sin(t * 9 + s.wob) * .004 * arc * thin; p.y += Math.cos(t * 8 + s.wob) * .004 * arc * thin;
+          p.addScaledVector(out, -pinch * arc); p.addScaledVector(out.normalize(), slack * arc + (s.skin ? .003 - (this.torn ? .011 : .026) * (1 - arc) ** 6 : 0)); const root = (1 - arc) ** 8; p.addScaledVector(tan, (t < .5 ? -.013 : .013) * root); // the ends go in under the fur p.x += Math.sin(t * 9 + s.wob) * .004 * arc * thin; p.y += Math.cos(t * 8 + s.wob) * .004 * arc * thin;
           const neck = 1 - .9 * near * Math.exp(-(((t - s.cut) / .16) ** 2)); // goes thread-thin at the weak spot just before it breaks
-          this.row(i, r, p, tan, out, s.w * (1 - thin * (.35 + .5 * arc)) * neck, (s.skin ? .004 : s.w) * (1 - .45 * thin) * neck);
+          this.row(i, r, p, tan, out, s.w * (1 - thin * (.35 + .5 * arc)) * neck * (1 - .4 * root), (s.skin ? .004 : s.w) * (1 - .45 * thin) * neck, s.skin ? thin * .66 * Math.exp(-(((t - s.cut) / .26) ** 2)) : 0);
         }
         return;
       }
@@ -101,18 +105,18 @@ class Tear {
           const q = r / (HALF - 1), t = z ? 1 - q : q; // both halves are laid out from side A to side B
           p.copy(root).multiplyScalar((1 - t) ** 2).addScaledVector(ctl, 2 * t * (1 - t)).addScaledVector(e.p, t * t); tan.copy(ctl).sub(root).multiplyScalar(1 - t).addScaledVector(sid.subVectors(e.p, ctl), t); if (tan.lengthSq() < 1e-10) tan.copy(out); tan.normalize();
           ax.subVectors(root, z ? cb : ca); if (ax.lengthSq() < 1e-8) ax.set(1, 0, 0); const taper = t >= .999 ? 0 : 1 - t * .75;
-          this.row(i, z * HALF + r, p, tan, ax.normalize(), w * taper, (s.skin ? .0035 : w * .8) * taper);
+          this.row(i, z * HALF + r, p, tan, ax.normalize(), w * taper, (s.skin ? .0035 : w * .8) * taper, s.skin ? t * .42 : 0);
         }
       });
     });
-    this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true; this.mesh.visible = true;
+    this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = this.geo.attributes.hole.needsUpdate = true; this.mesh.visible = true;
   }
 }
 
 export class Flesh {
   constructor(scene, asset) {
     this.asset = asset; this.scene = scene; this.rim = new Map(); this.list = [];
-    this.mat = new T.MeshPhongMaterial({ vertexColors: true, shininess: 95, specular: 0x8a5555, side: T.DoubleSide });
+    this.mat = goreMaterial({ rest: true, seeds: true });
   }
   find(key) { return this.list.find(t => t.on && t.key === key); }
   open(id, j, color) {

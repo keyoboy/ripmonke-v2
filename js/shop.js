@@ -2,6 +2,7 @@
 import * as T from '../vendor/three.module.js';
 import { Solid, flat, sign } from './areas.js';
 import { Panel, C } from './panel.js';
+import { hacked } from './theme.js';
 import { ITEMS, PAY } from './wallet.js';
 import { model, dress } from './cosmetics.js';
 import { Avatar } from './apeview.js';
@@ -18,12 +19,12 @@ export function buildShop(lobby, phys, height, asset, wallet, changed, sound) {
   for (const x of [-D, D]) for (const z of [-W, W]) put([x, H / 2, z], [.075, H / 2 + .02, .075], c(0x54361f)); for (const z of [-door, door]) put([-D - .02, .78, z], [.06, .78, .045], c(0x54361f));
   const a = .5, len = (W + .35) / Math.cos(a) / 2; for (const k of [-1, 1]) { const q = new T.Quaternion().setFromAxisAngle(V(1, 0, 0), k * a), at = V(0, H + Math.tan(a) * (W + .05) / 2 + .05, k * (W + .35) / 2); for (let i = 0; i < 5; i++) put(at.clone().add(V(0, (i - 2) * len * .4 * -Math.sin(a) * 1, (i - 2) * k * len * .4 * Math.cos(a))).toArray(), [D + .3, .03, len / 5 + .02], c(0x9c2f26, .85 + (i % 2) * .22), q); phys.addBox(at.add(O), [D + .3, .05, len], q); }
   for (const x of [-D, D]) for (let i = 0; i < 5; i++) { const w = W * (1 - i / 5) - .05; put([x, H + (i + .5) * W * Math.tan(a) / 5 * .96, 0], [.035, W * Math.tan(a) / 10, w], c(0x8a5a34, .85 + (i % 2) * .1)); }
-  const lab = sign('COSMETICS', 'SPEND YOUR COINS', '#ffd21c', 1.9); lab.position.copy(O).add(V(-D - .1, 1.92, 0)); lab.rotation.y = -Math.PI / 2; lobby.add(lab);
+  const lab = sign('COSMETICS', 'SPEND YOUR COINS', C.gold, 1.9); lab.position.copy(O).add(V(-D - .1, 1.92, 0)); lab.rotation.y = -Math.PI / 2; lobby.add(lab);
   // shelves on both sides, with everything there is to buy
   const shown = []; ITEMS.forEach((it, i) => {
     const z = i < 3 ? -1 : 1, x = -.72 + (i % 3) * .62, p = V(x, .62, z * (W - .28)); put([p.x, .3, p.z], [.17, .3, .17], c(0x6b4526)); put([p.x, .61, p.z], [.21, .02, .21], c(0xe8d9a8)); solid([p.x, .315, p.z], [.21, .315, .21]);
     const g = new T.Group(), m = model(i, asset), b = new T.Box3().setFromObject(m), mid = b.getCenter(V()); m.position.set(-mid.x, -b.min.y, -mid.z); g.add(m); g.position.copy(O).add(V(p.x, .65, p.z)); const k = it.id === 'cape' ? .72 : 1; g.scale.setScalar(k); lobby.add(g); shown.push(g);
-    const tag = sign(it.name, `${it.price} COINS`, '#ffd21c', .5); tag.position.copy(O).add(V(p.x, 1.24, z * (W - .06))); tag.rotation.y = z < 0 ? 0 : Math.PI; lobby.add(tag);
+    const tag = sign(it.name, `${it.price} COINS`, C.gold, .5); tag.position.copy(O).add(V(p.x, 1.24, z * (W - .06))); tag.rotation.y = z < 0 ? 0 : Math.PI; lobby.add(tag);
   });
   const mesh = s.mesh(flat()); mesh.castShadow = mesh.receiveShadow = true; lobby.add(mesh);
   // a dummy that wears what you wear, because you cannot see your own head
@@ -31,13 +32,13 @@ export function buildShop(lobby, phys, height, asset, wallet, changed, sound) {
   phys.addCylinder(O.clone().add(stand).add(V(0, .4, 0)), .4, .2);
   const p = new Panel(900, 960, .92); p.mesh.position.copy(O).add(V(D - .09, 1.04, -.42)); p.mesh.rotation.y = -Math.PI / 2; lobby.add(p.mesh);
   p.draw = () => {
-    p.title('COSMETICS', 58); p.text(`${wallet.purse} COINS`, 450, 158, 50, '#ffd21c', 'center');
-    ITEMS.forEach((it, i) => { const y = 206 + i * 104, own = wallet.has(i), on = wallet.on(i), can = wallet.can(i); p.text(it.name, 50, y + 32, 34, C.text, 'left', 520); p.text(own ? 'YOURS' : `${it.price} COINS`, 50, y + 70, 24, own ? C.good : can ? '#ffd21c' : C.dim);
-      p.button(it.id, on ? 'TAKE OFF' : own ? 'PUT ON' : 'BUY', 600, y + 8, 250, 80, () => { const ok = own ? wallet.wear(i) : wallet.buy(i); if (ok) { sound.play(own ? 'click' : 'coin'); update(); changed(); } }, { size: 32, disabled: !own && !can, fill: on ? '#0b3f7a' : own ? undefined : '#5a4300' }); });
+    p.title('COSMETICS', 58); p.text(`${wallet.purse} COINS`, 450, 158, 50, C.gold, 'center');
+    ITEMS.forEach((it, i) => { const y = 206 + i * 104, own = wallet.has(i), on = wallet.on(i), can = wallet.can(i); p.text(it.name, 50, y + 32, 34, C.text, 'left', 520); p.text(own ? 'YOURS' : `${it.price} COINS`, 50, y + 70, 24, own ? C.good : can ? C.gold : C.dim);
+      p.button(it.id, on ? 'TAKE OFF' : own ? 'PUT ON' : 'BUY', 600, y + 8, 250, 80, () => { const ok = own ? wallet.wear(i) : wallet.buy(i); if (ok) { sound.play(own ? 'click' : 'coin'); update(); changed(); } }, { size: 32, disabled: !own && !can, fill: on ? C.main : own ? undefined : '#6b4a08', stroke: !own && can ? C.gold : undefined }); });
     p.text(`WIN BE THE MONSTER: +${PAY.win}`, 450, 858, 27, C.dim, 'center', 800); p.text(`LAST IN THE OTHER MODES: +${PAY.coins} EVERY ${PAY.every} SECONDS`, 450, 902, 27, C.dim, 'center', 800);
   };
   const dye = new Panel(900, 330, .92); dye.mesh.position.copy(O).add(V(D - .09, .33, -.42)); dye.mesh.rotation.y = -Math.PI / 2; lobby.add(dye.mesh);
-  dye.draw = () => { dye.text(`YOUR COLOUR: ${DYES[wallet.color] || DYES[0]}`, 450, 48, 38, C.text, 'center', 800); COLORS.forEach((c, i) => { const x = 48 + (i % 6) * 137, y = 86 + Math.floor(i / 6) * 112; dye.button('c' + i, '', x, y, 119, 98, () => { wallet.dye(i); sound.play('squelch', null, .4); update(); changed(); }, { fill: c || '#8b2be2', stroke: wallet.color === i ? '#fff' : '#0008' }); if (wallet.color === i) { dye.x.strokeStyle = '#fff'; dye.x.lineWidth = 9; dye.rr(x, y, 119, 98, 20); dye.x.stroke(); } }); };
+  dye.draw = () => { dye.text(`YOUR COLOUR: ${DYES[wallet.color] || DYES[0]}`, 450, 48, 38, C.text, 'center', 800); COLORS.forEach((c, i) => { const x = 48 + (i % 6) * 137, y = 86 + Math.floor(i / 6) * 112; dye.button('c' + i, '', x, y, 119, 98, () => { wallet.dye(i); sound.play('squelch', null, .4); update(); changed(); }, { fill: c || '#8b2be2', stroke: wallet.color === i ? C.text : '#050201' }); if (wallet.color === i) { dye.x.strokeStyle = C.text; dye.x.lineWidth = 9; hacked(dye.x, x, y, 119, 98, 3); dye.x.stroke(); } }); };
   const update = () => { dress(dummy, wallet.worn, asset); dummy.dye(wallet.color); }; update(); p.refresh(); dye.refresh();
   return { panel: p, dye, dummy, at: O, front: V(X - D - 1.1, top + 1, Z), tick(dt) { for (const g of shown) g.rotation.y += dt * .6; if (dummy.cape) dummy.cape.tick(dt); } };
 }

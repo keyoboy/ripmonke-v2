@@ -1,6 +1,7 @@
 // The camera players hold: a screen with buttons, and the list of videos on the title screen.
 import * as T from '../vendor/three.module.js';
 import { Panel, C } from './panel.js';
+import { words } from './theme.js';
 import { Lens, Recorder, Shelf, Follow, stand, save, share, canShare, clockText, FPS, LONGEST } from './film.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), mb = f => `${Math.max(1, Math.round(f.blob.size / 1e6))} MB`;
@@ -37,10 +38,10 @@ export class Camera {
   erase(f) { if (this.sure === f.at) { this.sure = 0; this.shelf.remove(f.at); } else this.sure = f.at; }
   draw(p) {
     p.title('CAMERA', 54); p.x.fillStyle = '#000'; p.x.fillRect(46, 132, 808, 458);
-    [['first', 'FIRST PERSON'], ['shoulder', 'OVER THE SHOULDER']].forEach(([v, t], i) => p.button(v, t, 50 + i * 405, 610, 395, 84, () => this.look(v), { size: 30, fill: this.view === v ? '#0b5cff' : undefined, stroke: this.view === v ? '#fff' : undefined }));
-    p.button('rec', this.saving ? 'MAKING THE VIDEO…' : this.rec ? `STOP   ${clockText(this.secs)}` : 'RECORD', 50, 712, 800, 108, () => this.record(), { size: 46, disabled: this.saving, fill: this.rec ? '#5a0f16' : '#b3121f', stroke: '#ff6a74' });
+    [['first', 'FIRST PERSON'], ['shoulder', 'OVER THE SHOULDER']].forEach(([v, t], i) => p.button(v, t, 50 + i * 405, 610, 395, 84, () => this.look(v), { size: 30, fill: this.view === v ? C.pick : undefined, stroke: this.view === v ? C.text : undefined }));
+    p.button('rec', this.saving ? 'MAKING THE VIDEO…' : this.rec ? `STOP   ${clockText(this.secs)}` : 'RECORD', 50, 712, 800, 108, () => this.record(), { size: 46, disabled: this.saving, fill: this.rec ? C.main : C.kill });
     const L = this.shelf.list, n = 3, last = Math.max(0, Math.ceil(L.length / n) - 1); this.page = Math.min(this.page, last); p.text(L.length ? `YOUR VIDEOS (${L.length})` : 'YOUR VIDEOS SHOW UP HERE', 50, 862, 28, C.dim); if (last) { p.button('prev', '<', 640, 836, 96, 54, () => this.page--, { size: 30, disabled: !this.page }); p.button('more', '>', 754, 836, 96, 54, () => this.page++, { size: 30, disabled: this.page === last }); }
-    L.slice(this.page * n, this.page * n + n).forEach((f, i) => { const y = 906 + i * 104; p.text(when(f.at).toUpperCase(), 50, y + 30, 27, C.text, 'left', 420); p.text(`${clockText(f.secs)}   ${mb(f)}${f.loose ? '   NOT KEPT' : ''}`, 50, y + 66, 23, f.loose ? C.bad : C.dim, 'left', 420); p.button('s' + f.at, 'SAVE', 490, y + 6, 170, 80, () => this.save(f), { size: 30, fill: '#0b3f7a' }); p.button('d' + f.at, this.sure === f.at ? 'SURE?' : 'DELETE', 680, y + 6, 170, 80, () => this.erase(f), { size: 28, fill: this.sure === f.at ? '#5a0f16' : undefined }); });
+    L.slice(this.page * n, this.page * n + n).forEach((f, i) => { const y = 906 + i * 104; p.text(when(f.at).toUpperCase(), 50, y + 30, 27, C.text, 'left', 420); p.text(`${clockText(f.secs)}   ${mb(f)}${f.loose ? '   NOT KEPT' : ''}`, 50, y + 66, 23, f.loose ? C.bad : C.dim, 'left', 420); p.button('s' + f.at, 'SAVE', 490, y + 6, 170, 80, () => this.save(f), { size: 30, fill: C.main }); p.button('d' + f.at, this.sure === f.at ? 'SURE?' : 'DELETE', 680, y + 6, 170, 80, () => this.erase(f), { size: 28, fill: this.sure === f.at ? C.kill : undefined }); });
   }
   /** Called right before the game is drawn. still: the Quest menu is open. */
   tick(dt, still, yaw) {
@@ -48,7 +49,7 @@ export class Camera {
     const wall = performance.now(), past = Math.min(5, (wall - (this.wall || wall)) / 1000); this.wall = wall;
     if (this.rec) { this.secs += past; if (this.secs >= LONGEST) { say('THE VIDEO IS FULL: 5 MINUTES', 5); this.stop(); } }
     const m = this.panel.mesh; if (m.visible && this.g.vr()) { m.position.copy(me.hands[0].p).add(V(0, .36, 0)); m.lookAt(me.head.p); }
-    const t = this.rec ? clockText(this.secs) : ''; if (t !== this.shown) { this.shown = t; if (this.open) this.panel.refresh(); if (t) { const x = this.lx; x.clearRect(0, 0, 256, 64); x.fillStyle = '#ff2b3a'; x.beginPath(); x.arc(36, 32, 16, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = '800 40px system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillText(t, 66, 34); this.light.material.map.needsUpdate = true; } }
+    const t = this.rec ? clockText(this.secs) : ''; if (t !== this.shown) { this.shown = t; if (this.open) this.panel.refresh(); if (t) { const x = this.lx; x.clearRect(0, 0, 256, 64); x.fillStyle = C.blood; x.beginPath(); x.arc(36, 32, 16, 0, 7); x.fill(); words(x, t, 66, 32, 42, C.text, { align: 'left', edge: '#000c', thick: 8 }); this.light.material.map.needsUpdate = true; } }
     this.light.visible = !!this.rec && !this.open; if (this.light.visible) this.light.position.copy(me.head.p).add(V(-.26, .24, -.95).applyAxisAngle(V(0, 1, 0), yaw));
     if (!this.rec && !this.open) { this.follow.p = null; return; }
     const at = this.follow.step(this.view, stand(this.view, me.head, this.g.cast), dt); this.next -= past; if (this.next > 0) return; this.next = Math.max(this.next + 1 / (this.rec ? FPS : 12), 0);

@@ -1,6 +1,6 @@
 // Where everything is. The places sit above and below each other so positions stay small; only the one you are in is drawn.
 import * as T from '../vendor/three.module.js';
-import { C } from './panel.js';
+import { C, plank, words, wet, ink } from './theme.js';
 export const AREA = { hub: -40, acid: -110, blackout: 60, hex: 100, monster: -170 }, MODES = ['acid', 'blackout', 'hex', 'monster'];
 export const TITLE = { acid: 'FLOOR IS ACID MODE', blackout: 'BLACKOUT', hex: 'HEXAGON FALL', monster: 'BE THE MONSTER', hub: 'GAME MODES', forest: 'GAME MODES', back: 'BACK TO THE FOREST' };
 export const areaAt = y => (y < -130 ? 'monster' : y < -56 ? 'acid' : y < -20 ? 'hub' : y < 50 ? 'forest' : y < 80 ? 'blackout' : 'hex');
@@ -20,9 +20,9 @@ export const flat = (o = {}) => new T.MeshLambertMaterial({ vertexColors: true, 
 const COLORS = { forest: [0x7d3bff, 0x35d6ff], back: [0x2fae55, 0xd4ff8a], acid: [0x1fae1a, 0xd8ff3a], blackout: [0x12040a, 0xff1f3d], hex: [0xff7a1f, 0xffe45c], monster: [0x3a0406, 0xffc21c], hub: [0x7d3bff, 0x35d6ff] };
 export const clock = { value: 0 };
 export function sign(text, sub, col, w = 2) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d'), t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d'), t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
   const m = new T.Mesh(new T.PlaneGeometry(w, w / 4), new T.MeshBasicMaterial({ map: t, transparent: true, fog: false, toneMapped: false })); let was = null;
-  m.write = s => { if (s === was) return; was = s; x.clearRect(0, 0, 1024, 256); x.fillStyle = '#05070cee'; x.beginPath(); x.roundRect(8, 8, 1008, 240, 40); x.fill(); x.lineWidth = 9; x.strokeStyle = col; x.stroke(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = col; x.shadowBlur = 26; x.fillStyle = '#fff'; x.font = '900 88px "Arial Black", Roboto, system-ui, sans-serif'; x.fillText(text, 512, s ? 98 : 132, 950); x.shadowBlur = 0; if (s) { x.fillStyle = C.dim; x.font = '900 46px "Arial Black", Roboto, system-ui, sans-serif'; x.fillText(s, 512, 192, 950); } t.needsUpdate = true; };
+  m.write = s => { if (s === was) return; was = s; ink(() => { x.clearRect(0, 0, 1024, 256); x.drawImage(plank(), 0, 0); wet(x, text, 512, s ? 90 : 120, s ? 98 : 114, col, { max: 880, glow: 16, back: 14 }); if (s) words(x, s, 512, 198, 50, C.text, { max: 880, edge: '#050201', thick: 8 }); t.needsUpdate = true; }); };
   m.write(sub); return m;
 }
 /** A stone ring with a swirl in it. Front is +z. `through(p)` says whether a head at p is going through. */

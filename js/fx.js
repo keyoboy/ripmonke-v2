@@ -1,33 +1,39 @@
-// Blood, splats, the rope of guts, and every sound (all made on the fly).
+// What you see and hear when something gets hurt: drops, tears, and every sound (all made on the fly).
 import * as T from '../vendor/three.module.js';
+import { Marks, Mist, Bits, Guts } from './blood.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), R = (a = 0, b = 1) => a + Math.random() * (b - a);
 const M = new T.Matrix4(), Q = new T.Quaternion(), S = V(), UP = V(0, 1, 0);
 
-function splatTex() {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
-  for (let k = 0; k < 4; k++) { const cx = 64 + (k % 2) * 128, cy = 64 + (k >> 1) * 128; x.fillStyle = '#fff'; for (let i = 0; i < 30; i++) { const a = R(0, 7), d = R() ** 1.6 * 48, r = Math.max(1.2, (52 - d) * R(.12, .42)); x.beginPath(); x.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r * R(1, 1.7), r * .7, a, 0, 7); x.fill(); } }
-  return new T.CanvasTexture(c);
-}
-
 export class Fx {
   constructor(scene, height, sound) {
-    this.height = height; this.sound = sound; this.N = 420; this.p = Array.from({ length: this.N }, () => ({ on: false, p: V(), v: V(), s: 0, t: 0 })); this.i = 0;
-    this.drops = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshPhongMaterial({ color: 0x9c0508, shininess: 120, specular: 0xff9090, emissive: 0x2a0002 }), this.N); this.drops.frustumCulled = false; scene.add(this.drops);
-    this.K = 220; const g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cell = new Float32Array(this.K); for (let i = 0; i < this.K; i++) cell[i] = i % 4; g.setAttribute('cell', new T.InstancedBufferAttribute(cell, 1));
-    const m = new T.MeshPhongMaterial({ color: 0x6e0406, map: splatTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, shininess: 90, specular: 0x884444 });
-    m.onBeforeCompile = s => { s.vertexShader = 'attribute float cell;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = uv*.5 + vec2(mod(cell,2.),floor(cell/2.))*.5;'); };
-    this.splats = new T.InstancedMesh(g, m, this.K); this.splats.frustumCulled = false; this.splats.count = 0; scene.add(this.splats); this.sn = 0;
-    this.links = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), new T.MeshPhongMaterial({ color: 0xc4625c, shininess: 90, specular: 0xffb0a0 }), 96); this.links.frustumCulled = false; this.links.count = 0; scene.add(this.links);
+    this.height = height; this.sound = sound; this.look = null; /* a ray test against the world, so that walls and trees get bloody too */ this.later = []; this.at = () => null; this.spots = Array.from({ length: 16 }, () => V(0, 0, 1e9)); this.spot = 0; this.wide = Array.from({ length: 12 }, () => V(0, 0, 1e9)); this.big = 0;
+    this.marks = new Marks(scene, height); this.mist = new Mist(scene); this.bits = new Bits(scene, height); this.guts = new Guts(scene, height);
+    this.N = 700; this.p = Array.from({ length: this.N }, () => ({ on: false, p: V(), v: V(), s: 0, t: 0 })); this.i = 0;
+    this.drops = new T.InstancedMesh(new T.SphereGeometry(1, 7, 5), new T.MeshPhongMaterial({ color: 0x98060b, shininess: 130, specular: 0xa88a88 }), this.N); this.drops.frustumCulled = false; this.drops.count = 0; scene.add(this.drops);
     this.tears = Array.from({ length: 90 }, () => ({ on: false, p: V(), v: V(), t: 0 })); this.tn = 0; this.weep = new Map(); this.frozen = new Map(); /* the face an ape died with */ this.eyes = [];
     this.wet = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshPhongMaterial({ color: 0x9fdcff, emissive: 0x1f5a80, shininess: 140, specular: 0xffffff, transparent: true, opacity: .85 }), 90); this.wet.frustumCulled = false; for (let i = 0; i < 90; i++) this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); scene.add(this.wet);
-    this.spurts = []; this.ropes = []; for (let i = 0; i < this.N; i++) this.drops.setMatrixAt(i, M.makeScale(0, 0, 0));
+    this.spurts = []; this.ropes = [];
   }
   drop(p, v, s) { const o = this.p[this.i = (this.i + 1) % this.N]; o.on = true; o.p.copy(p); o.v.copy(v); o.s = s; o.t = 0; }
-  burst(p, d, n, speed, spread = .7) { for (let i = 0; i < n; i++) this.drop(p, V(R(-1, 1), R(-.4, 1), R(-1, 1)).multiplyScalar(spread).add(d).multiplyScalar(speed * R(.3, 1)), R(.003, .0105)); }
-  splat(p, s) {
-    const e = .12, y = this.height(p.x, p.z), n = V(this.height(p.x - e, p.z) - this.height(p.x + e, p.z), 2 * e, this.height(p.x, p.z - e) - this.height(p.x, p.z + e)).normalize();
-    Q.setFromUnitVectors(UP, n).multiply(new T.Quaternion().setFromAxisAngle(UP, R(0, 6.28))); this.splats.setMatrixAt(this.sn % this.K, M.compose(V(p.x, y + .012 + (this.sn % 9) * .0007, p.z), Q, S.set(s, 1, s))); this.sn++; this.splats.count = Math.min(this.K, this.sn); this.splats.instanceMatrix.needsUpdate = true;
+  /** Mostly fine drops with a few heavy ones between them. */
+  burst(p, d, n, speed, spread = .7) { for (let i = Math.round(n * 1.7); i--;) { const big = Math.random() < .13; this.drop(p, V(R(-1, 1), R(-.4, 1), R(-1, 1)).multiplyScalar(spread).add(d).multiplyScalar(speed * R(big ? .3 : .25, big ? .8 : 1.15)), big ? R(.0045, .0085) : R(.0013, .0040)); } }
+  splat(p, s, opt) { this.marks.add(p, s, opt); }
+  wait(t, go) { if (this.later.length < 60) this.later.push({ t, go }); }
+  /** One drop reaches the ground: a streak when it came in flat, a star when it came down hard, else a round spot. */
+  land(o) {
+    if (this.wide.some(p => (p.x - o.p.x) ** 2 + (p.z - o.p.z) ** 2 < p.y)) return; // it only makes that pool ripple
+    if (this.spots.some(p => (p.x - o.p.x) ** 2 + (p.z - o.p.z) ** 2 < .0016) && Math.random() < .85) return; this.spots[this.spot = (this.spot + 1) % 16].copy(o.p);
+    const flat = Math.hypot(o.v.x, o.v.z); if (flat > 1.5) this.marks.add(o.p, .03 + o.s * R(20, 32), { along: S.set(o.v.x, 0, o.v.z).clone(), cell: Math.random() < .5 ? 3 : 4 }); else this.marks.add(o.p, .015 + o.s * R(12, 24), { cell: o.v.y < -3.4 && Math.random() < .6 ? undefined : 6, wide: R(.8, 1.1) });
   }
+  /** What flies far enough to hit a wall or a tree, and then runs down it. */
+  fling(p, d, n, reach = 2.8) {
+    if (!this.look) return; for (let i = 0; i < n; i++) {
+      const to = V(R(-1, 1), R(-.5, .7), R(-1, 1)).multiplyScalar(.75).add(d).normalize(), h = this.look(p, to, reach); if (!h || Math.abs(h.n.y) > .7) continue;
+      const q = p.clone().addScaledVector(to, h.d), w = h.n.clone(); this.wait(h.d / 6, () => this.marks.add(q, R(.16, .36), { n: w, cell: Math.random() < .6 ? 7 : 5 }));
+    }
+  }
+  /** Blood that keeps coming where something bleeds close to the ground. */
+  pool(a, b, r, s) { const q = this.at(a, b, r); if (q && q.y - this.height(q.x, q.z) < .42) { this.marks.add(q, s, { cell: 6, grow: R(8, 14), lasts: 320 }); this.wide[this.big = (this.big + 1) % 12].set(q.x, (s * .27) ** 2, q.z); } }
   /** Tears well up at the eyes, roll down the cheeks and drip off. */
   cryStep(dt, bodyAt) {
     for (const [a, w] of this.weep) { w.t -= dt; w.acc += dt * 11; if (w.t < 0 || !bodyAt(a, 1, [0, 0, 0])) { this.weep.delete(a); continue; } while (w.acc > 1) { w.acc--; const o = this.tears[this.tn = (this.tn + 1) % 90], e = this.eyes[Math.random() < .5 ? 0 : 1]; if (!e) break; Object.assign(o, { on: true, t: 0, a, r: [e[0] + R(-.008, .008), e[1], e[2]], s: R(.0045, .0075), roll: R(.22, .4) }); } }
@@ -38,32 +44,38 @@ export class Fx {
       this.wet.setMatrixAt(i, M.compose(o.p, Q.identity(), S.set(o.s, o.s * (roll ? 1.9 : 1.4), o.s)));
     }); this.wet.instanceMatrix.needsUpdate = true;
   }
-  clear() { this.weep.clear(); this.frozen.clear(); this.spurts.length = this.ropes.length = 0; this.sn = 0; this.splats.count = 0; }
+  clear() { this.weep.clear(); this.frozen.clear(); this.spurts.length = this.ropes.length = this.later.length = 0; this.marks.clear(); this.mist.clear(); this.bits.clear(); for (const p of [...this.spots, ...this.wide]) p.set(0, 0, 1e9); }
   /** bodyAt(ape, body, rest) -> world point or null */
   update(dt, bodyAt) {
-    this.cryStep(dt, bodyAt);
-    for (const s of this.spurts) { s.t += dt; const beat = Math.max(0, Math.sin(s.t * 9)) * Math.exp(-s.t * .35); s.acc += dt * 95 * beat; const p = bodyAt(s.a, s.b, s.r); if (!p) { s.t = 99; continue; } const o = bodyAt(s.a, s.b, s.c); const d = p.clone().sub(o).normalize(); while (s.acc > 1) { s.acc--; this.drop(p, d.clone().multiplyScalar(R(.8, 2.4) * (.4 + beat)).add(V(R(-.3, .3), R(-.1, .5), R(-.3, .3))), R(.003, .008)); } }
-    this.spurts = this.spurts.filter(s => s.t < 7);
-    this.p.forEach((o, i) => {
-      if (!o.on) return; o.t += dt; o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); const y = this.height(o.p.x, o.p.z);
-      if (o.p.y < y || o.t > 3) { o.on = false; this.drops.setMatrixAt(i, M.makeScale(0, 0, 0)); if (o.t <= 3 && Math.random() < .3) this.splat(o.p, R(.08, .2) + o.s * 16); return; }
-      const sp = o.v.length(); Q.setFromUnitVectors(UP, S.copy(o.v).normalize()); this.drops.setMatrixAt(i, M.compose(o.p, Q, S.set(o.s, o.s * (1 + sp * .45), o.s)));
-    }); this.drops.instanceMatrix.needsUpdate = true;
-    let k = 0; this.ropes = this.ropes.filter(r => { const a = bodyAt(r.a, r.b, r.r), b = bodyAt(r.a, r.c, r.s); if (!a || !b) return false; const L = a.distanceTo(b); if (L > 1.9) { this.burst(b, V(0, .3, 0), 10, 1.5); this.sound.play('squelch', b); return false; }
-      const sag = Math.sqrt(Math.max(0, 1.9 * 1.9 - L * L)) * .32; let prev = null; for (let i = 0; i <= 23 && k < 96; i++) { const t = i / 23, p = a.clone().lerp(b, t); p.y -= Math.sin(t * Math.PI) * sag; p.x += Math.sin(t * 19) * .018; p.z += Math.cos(t * 17) * .018; p.y = Math.max(p.y, this.height(p.x, p.z) + .015); const d = prev ? p.clone().sub(prev) : V(0, .01, 0); prev = p; Q.setFromUnitVectors(UP, d.lengthSq() ? d.clone().normalize() : UP); const w = .0135 + .003 * Math.sin(i * 2.4); this.links.setMatrixAt(k++, M.compose(p, Q, S.set(w, Math.max(w, d.length() * .8), w))); } return true; });
-    this.links.count = k; this.links.instanceMatrix.needsUpdate = true;
+    this.at = bodyAt; this.cryStep(dt, bodyAt); const due = this.later.filter(l => (l.t -= dt) <= 0); if (due.length) { this.later = this.later.filter(l => l.t > 0); for (const l of due) l.go(); }
+    for (const s of this.spurts) { s.t += dt; const beat = Math.max(0, Math.sin(s.t * 9)) * Math.exp(-s.t * .35); s.acc += dt * (150 * beat + 3.5 * Math.exp(-s.t * .11)); // it spurts with the heart, then only drips
+      const p = bodyAt(s.a, s.b, s.r); if (!p) { s.t = 99; continue; } const o = bodyAt(s.a, s.b, s.c); const d = p.clone().sub(o).normalize(); while (s.acc > 1) { s.acc--; this.drop(p, d.clone().multiplyScalar(R(.8, 2.4) * (.4 + beat)).add(V(R(-.3, .3), R(-.1, .5), R(-.3, .3))), R(.0018, .0062)); } }
+    this.spurts = this.spurts.filter(s => s.t < 26);
+    let k = 0; for (const o of this.p) {
+      if (!o.on) continue; o.t += dt; o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt);
+      if (o.p.y < this.height(o.p.x, o.p.z) || o.t > 3) { o.on = false; if (o.t <= 3 && (o.s > .0045 || Math.random() < .3)) this.land(o); continue; }
+      const sp = o.v.length(); Q.setFromUnitVectors(UP, S.copy(o.v).divideScalar(sp || 1)); this.drops.setMatrixAt(k++, M.compose(o.p, Q, S.set(o.s, o.s * Math.min(5, 1 + sp * .0028 / Math.max(.002, o.s)), o.s)));
+    } this.drops.count = k; if (k) this.drops.instanceMatrix.needsUpdate = true;
+    this.mist.update(dt); this.bits.update(dt, (p, v) => this.marks.add(p, R(.05, .13), { along: S.set(v.x, 0, v.z).clone(), cell: 3 }));
+    this.ropes = this.ropes.filter(r => {
+      const a = bodyAt(r.a, r.b, r.r); if (!a) return false; let b = r.cut ? null : bodyAt(r.a, r.c, r.s);
+      if (!r.cut && (!b || a.distanceTo(b) > (r.len ?? 1.9))) { if (b) { this.burst(b, V(0, .3, 0), 10, 1.5); this.sound.play('squelch', b); } r.cut = true; b = null; } // it tears, and the rest hangs out of the belly
+      this.guts.step(r, a, b, dt); return true;
+    }); this.guts.draw(this.ropes);
   }
   /** Plays one event coming from the simulation. bodyCentre(b) gives a rest-space centre. */
   event(f, centre) {
     const p = f.p ? V(...f.p) : V(), d = f.d ? V(...f.d) : V(0, 1, 0); if (d.lengthSq() > 1) d.normalize(); const s = this.sound;
-    if (f.k === 'punch') { s.play('punch', p, Math.min(1.4, .5 + f.s * .09)); if (f.bloody) this.burst(p, d, Math.min(26, 5 + f.s * 2), 2.6); }
+    if (f.k === 'punch') { s.play('punch', p, Math.min(1.4, .5 + f.s * .09)); if (f.bloody) { this.burst(p, d, Math.min(26, 5 + f.s * 2), 2.6); this.mist.puff(p, d, 2, .09); if (f.s > 5) this.fling(p, d, 2, 1.6); } }
     if (f.k === 'crack') { s.play('crack', p); this.burst(p, V(0, .3, 0), 4, 1); }
     if (f.k === 'rip' || f.k === 'slice' || f.k === 'squelch') {
-      s.play(f.k, p); this.burst(p, d, f.k === 'squelch' ? 14 : 46, f.k === 'slice' ? 4 : 2.8, .8); for (let i = 0; i < 3; i++) this.splat(V(p.x + R(-.3, .3), 0, p.z + R(-.3, .3)), R(.35, .75));
+      const small = f.k === 'squelch'; s.play(f.k, p); this.burst(p, d, small ? 14 : 46, f.k === 'slice' ? 4 : 2.8, .8); this.mist.puff(p, d, small ? 2 : 5, small ? .10 : .17); this.bits.throw(p, d, small ? 2 : f.k === 'rip' ? 9 : 5, 2.6); this.fling(p, d, small ? 2 : 6);
+      this.wait(.3, () => { this.marks.add(V(p.x + d.x * .25, p.y, p.z + d.z * .25), small ? R(.35, .5) : R(.75, 1.05), { cell: 5 }); if (!small) for (let i = 0; i < 2; i++) this.marks.add(V(p.x + d.x * .3 + R(-.3, .3), p.y, p.z + d.z * .3 + R(-.3, .3)), R(.26, .5)); });
+      if (f.b && f.r && !small) for (const b of f.b) this.wait(R(1.4, 2.4), () => this.pool(f.a, b, f.r, R(.45, .8)));
       if (f.b && f.r && f.k !== 'squelch') for (const b of f.b) { const c = centre(f.a, b); if (c) this.spurts.push({ a: f.a, b, r: f.r, c, t: 0, acc: 0 }); } if (this.spurts.length > 12) this.spurts.splice(0, this.spurts.length - 12);
     }
     if (f.k === 'voice') { s.voice(f.a, f.v, p); this.weep.set(f.a, { t: 3, mood: f.v === 'scream' || f.v === 'yelp' ? 'scream' : 'cry', acc: this.weep.get(f.a)?.acc || 0 }); }
-    if (f.k === 'die') { s.quiet(f.a); if (this.weep.has(f.a)) this.frozen.set(f.a, this.weep.get(f.a).mood); this.weep.delete(f.a); if (f.p) s.play('die', p); } if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'heal') s.play('heal', p); if (f.k === 'join') { s.play('squelch', p, .7); s.play('unlock', p, .35); this.burst(p, V(0, .3, 0), 5, 1); } if (f.k === 'thump') s.play('thump', p, .8); if (f.k === 'grab') s.play('grab', p, .5);
+    if (f.k === 'die') { s.quiet(f.a); if (this.weep.has(f.a)) this.frozen.set(f.a, this.weep.get(f.a).mood); this.weep.delete(f.a); this.wait(1.8, () => this.pool(f.a, 0, [0, .18, 0], R(.7, 1))); if (f.p) s.play('die', p); } if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'heal') s.play('heal', p); if (f.k === 'join') { s.play('squelch', p, .7); s.play('unlock', p, .35); this.burst(p, V(0, .3, 0), 5, 1); } if (f.k === 'thump') s.play('thump', p, .8); if (f.k === 'grab') s.play('grab', p, .5);
   }
 }
 

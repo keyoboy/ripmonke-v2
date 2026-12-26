@@ -1,0 +1,175 @@
+// How raw insides and wounded fur look. Every surface inside an ape knows what it is made of and how
+// deep under the skin it lies (see meat.js). The graphics chip paints fibres, fat, veins, marrow and
+// old blood from that and one small block of noise, so a cut face always matches what was cut.
+import * as T from '../vendor/three.module.js';
+import { COLORS } from './ape.js';
+import { MADE } from './meat.js';
+
+export const MAXW = 11;
+const uT = { value: 0 }, uN = { value: null }, NAMES = Object.entries(MADE).map(([k, v]) => `#define M_${k.toUpperCase()} ${v}`).join('\n');
+/** Blood runs, dries and drips with this clock. */
+export const goreClock = uT, bleedOn = dt => { uT.value += dt; };
+
+/** One tile of noise: red = soft clouds, green = distance to the edge of a cell, blue = which cell, alpha = fine grain. */
+export function noise() {
+  if (uN.value) return uN; const n = 48, d = new Uint8Array(n ** 3 * 4); let s = 20260712; const rnd = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
+  const smooth = t => t * t * (3 - 2 * t), grid = k => {
+    const g = Float32Array.from({ length: k ** 3 }, rnd), ax = Array.from({ length: n }, (_, i) => { const x = (i + .5) / n * k, f = Math.floor(x); return [f % k, (f + 1) % k, smooth(x - f)]; });
+    return (x, y, z) => { const [a, b, u] = ax[x], [c, e, v] = ax[y], [f, h, w] = ax[z], q = (i, j, l) => g[(l * k + j) * k + i], m = (p, r, t) => p + (r - p) * t; return m(m(m(q(a, c, f), q(b, c, f), u), m(q(a, e, f), q(b, e, f), u), v), m(m(q(a, c, h), q(b, c, h), u), m(q(a, e, h), q(b, e, h), u), v), w); };
+  };
+  const g1 = grid(4), g2 = grid(8), g3 = grid(16), g4 = grid(24), C = 7, pt = Float32Array.from({ length: C ** 3 * 4 }, rnd), byte = x => Math.max(0, Math.min(255, Math.round(x * 255)));
+  for (let z = 0, o = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, o += 4) {
+    const px = (x + .5) / n * C, py = (y + .5) / n * C, pz = (z + .5) / n * C, i = Math.floor(px), j = Math.floor(py), k = Math.floor(pz); let a = 9, b = 9, id = 0;
+    for (let c = k - 1; c <= k + 1; c++) for (let e = j - 1; e <= j + 1; e++) for (let f = i - 1; f <= i + 1; f++) { const q = ((((c + C) % C) * C + (e + C) % C) * C + (f + C) % C) * 4, dx = f + pt[q] - px, dy = e + pt[q + 1] - py, dz = c + pt[q + 2] - pz, r = dx * dx + dy * dy + dz * dz; if (r < a) { b = a; a = r; id = pt[q + 3]; } else if (r < b) b = r; }
+    d[o] = byte(((g1(x, y, z) * .5 + g2(x, y, z) * .32 + g3(x, y, z) * .18) - .5) * 2.1 + .5); d[o + 1] = byte((Math.sqrt(b) - Math.sqrt(a)) * 1.25); d[o + 2] = byte(id); d[o + 3] = byte(((g3(x, y, z) * .45 + g4(x, y, z) * .55) - .5) * 1.9 + .5);
+  }
+  const t = new T.Data3DTexture(d, n, n, n); t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.minFilter = T.LinearMipmapNearestFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true; uN.value = t; return uN;
+}
+
+// little bumps, so wet things glisten instead of looking like plastic. `high` is in metres
+export const BUMP = `
+ vec3 calm = normal; { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1), near = clamp(1.35 - max(length(sx), length(sy))/.0014, 0., 1.); // far away they would only shimmer
+   normal = normalize(abs(det)*normal - sign(det)*near*(dFdx(high)*r1 + dFdy(high)*r2)); }`;
+// what a wet surface mirrors: patches of bright sky between dark leaves or walls, and the sun
+export const SHINE = (sun, out, much = '.22') => `
+ #if NUM_HEMI_LIGHTS > 0
+ { vec3 e = normalize(vViewPosition), m = normalize(calm*.7 + normal*.3), up = inverseTransformDirection(reflect(-e, m), viewMatrix); float fr = .05 + .45*pow(1. - min(abs(dot(e, m)) + .04, 1.), 4.);
+   ${out} += hemisphereLights[0].skyColor*(smoothstep(-.25, .8, up.y)*fr*wet*${much}*smoothstep(.36, .80, textureLod(uN, up*.62 + .13, 1.).r + .10*up.y)); }
+ #endif
+ ${sun ? `#if NUM_DIR_LIGHTS > 0
+ { vec3 h = normalize(directionalLights[0].direction + normalize(vViewPosition)); ${out} += directionalLights[0].color*(pow(max(dot(normal, h), 0.), 90.)*wet*wet*.10*step(0., dot(normal, directionalLights[0].direction))); }
+ #endif` : ''}`;
+
+const INSIDE = `
+ int made = int(vS.y + .5); vec3 P = vG, c = diffuseColor.rgb; float wet = .8, high = 0., deep = vS.x, shade = 1., film = 1.;
+ vec4 A = texture(uN, P*21.), B = texture(uN, P*7.3 + .37); float blot = B.r*.62 + A.r*.26 + A.a*.12;
+ if (made == M_BONE) {
+  shade = deep; vec4 F = texture(uN, P*64.); c = c*vec3(1.,.93,.80)*(.74 + .34*A.a);
+  c = mix(c, vec3(.42,.13,.08), smoothstep(.34,.72,blot)*.60);                       // stained by blood
+  c = mix(c, vec3(.19,.004,.006), smoothstep(.58,.70,blot + (F.a-.5)*.14)*.92);      // still wet with it
+  float bits = smoothstep(.72,.80,B.b*.4 + A.r*.6 + (F.r-.5)*.2); c = mix(c, vec3(.26,.014,.014)*(.6+.7*F.r), bits); // shreds of meat
+  c *= .84 + .16*smoothstep(.05,.30,F.g); wet = .30 + bits + .9*smoothstep(.55,.7,blot); high = F.a*.00022 + bits*.0012; film = 0.;
+ } else if (made == M_MUSCLE || made == M_WALL || made == M_HEART || made == M_TONGUE) {
+  shade = deep; vec3 ax = made != M_MUSCLE ? vec3(.8,.6,0.) : abs(P.x) < .145 ? vec3(0.,1.,0.) : P.y > .075 ? vec3(sign(P.x)*.591,-.750,-.296) : vec3(sign(P.x)*-.080,-.765,.638);
+  vec4 F = texture(uN, (P - ax*dot(P, ax)*.92)*(made == M_WALL ? 30. : 46.)); vec3 meat = mix(vec3(.44,.020,.020), vec3(.14,.002,.005), F.r*.7 + F.b*.3) * (.75 + .4*F.a);
+  meat = mix(vec3(.62,.27,.23), meat, smoothstep(-.02,.11,F.g));                      // pale skins between the bundles
+  if (made == M_WALL) { meat = mix(meat*.85, vec3(.46,.15,.11), smoothstep(.55,.85,B.r)*.6); }
+  if (made == M_HEART) { meat = mix(c*vec3(.80,.40,.38), meat, .6); float v = 1. - abs(2.*texture(uN, P*17.).r - 1.); meat = mix(meat, vec3(.17,.002,.02), smoothstep(.90,.975,v)); meat = mix(meat, vec3(.76,.46,.18)*(.6+.5*A.g), smoothstep(.76,.90,B.r + (A.a-.5)*.3)*.8); }
+  if (made == M_TONGUE) meat = c*(.55 + .6*F.a)*vec3(1.,.55,.58);
+  meat = mix(meat, vec3(.72,.42,.20), smoothstep(.80,.90,A.b*.45 + A.r*.55)*.7);       // specks of fat
+  c = meat; high = F.r*.0008 + F.g*.0005; wet = 1.;
+ } else if (made == M_GUT || made == M_BRAIN || made == M_LUNG || made == M_ORGAN) {
+  shade = deep; B = texture(uN, P*12.); float v = 1. - abs(2.*B.r - 1.), v2 = 1. - abs(2.*A.r - 1.);
+  if (made == M_GUT) { c = mix(c*vec3(.94,.60,.54), vec3(.36,.05,.05), smoothstep(.35,.85,B.r)*.65); c = mix(c, vec3(.24,.006,.014), smoothstep(.915,.98,v)*.85); c = mix(c, vec3(.36,.03,.04), smoothstep(.91,.98,v2)*.5); high = A.r*.0009; wet = 1.35; }
+  else if (made == M_BRAIN) { c = mix(c*vec3(.86,.60,.56), c*vec3(.60,.20,.20), smoothstep(.4,.85,B.r)*.6); c = mix(c, vec3(.22,.006,.016), smoothstep(.925,.98,v)*.95); c = mix(c, vec3(.36,.03,.04), smoothstep(.92,.98,v2)*.55); high = A.r*.0006; wet = 1.2; }
+  else if (made == M_LUNG) { float net = 1. - smoothstep(.0,.13,A.g); c = c*vec3(1.02,.68,.68)*(.66 + .5*B.r); c = mix(c, vec3(.24,.05,.07), net*.6); c = mix(c, vec3(.24,.010,.018), smoothstep(.62,.86,B.r*.6+A.b*.4)*.7); high = smoothstep(0.,.3,A.g)*.0005; wet = .85; }
+  else { c = c*vec3(.76,.36,.36)*(.62 + .6*B.r); c = mix(c, c*.45, smoothstep(.5,.8,A.r)*.5); high = B.r*.0011 + A.r*.0004; wet = 1.35; }
+ } else if (made == M_EYE) {
+  float white = smoothstep(.55,.78, min(c.g, c.b)); vec4 F = texture(uN, P*42.); float v = 1. - abs(2.*F.r - 1.); c = mix(c, mix(c*vec3(1.,.86,.80), vec3(.50,.02,.02), smoothstep(.86,.97,v)*.8), white); shade = max(deep, .6); wet = 2.2; film = 0.;
+ } else if (made == M_TORN || made == M_LIMB || made == M_BELLY || made == M_HEAD) {
+  bool torn = made == M_TORN; vec4 F = texture(uN, P*44. + .11), G = texture(uN, P*8.6 + .71); float d = deep + (A.r-.5)*(torn ? .0060 : .0016) + (B.r-.5)*(torn ? .0085 : .0030);
+  vec3 meat = mix(vec3(.46,.020,.020), vec3(.17,.003,.006), G.b*.55 + F.b*.45) * (.74 + .42*F.a);   // every bundle has its own red
+  meat = mix(vec3(.60,.22,.18), meat, smoothstep(.0,.09,F.g)*.35 + .65);                        // hair-thin skins around the bundles
+  meat = mix(vec3(.72,.42,.32), meat, smoothstep(.015,.055,G.g + (A.a-.5)*.03));                // and thick ones around whole muscles
+  meat = mix(meat, vec3(.09,.001,.003), smoothstep(.50,.85,B.r)*(torn ? .8 : .3));
+  float thick = torn ? .0046 + .0045*(B.b-.5) : .0062 + .003*(G.b-.5); vec3 fat = mix(vec3(.78,.44,.17), vec3(.88,.62,.36), F.b)*(.62 + .42*smoothstep(0.,.28,F.g)); fat = mix(fat, vec3(.42,.020,.018), smoothstep(torn ? .30 : .55, torn ? .62 : .95, blot + (F.r-.5)*.3)*.9);
+  c = mix(vec3(.10,.012,.010), vec3(.62,.24,.19), smoothstep(.0003,.0009,d));                   // hide
+  c = mix(c, fat, smoothstep(.0016,.0023,d)); c = mix(c, vec3(.74,.44,.38), smoothstep(thick - .0006,thick,d)); c = mix(c, meat, smoothstep(thick + .0004,thick + .0012,d));
+  high = F.g*.0004 + smoothstep(0.,.16,G.g)*.0012 + A.r*.0008 + B.r*.0030; wet = 1.15; film = torn ? 1.2 : .7;
+  if (made == M_BELLY) { float hollow = smoothstep(.0205,.0245,d); c = mix(c, vec3(.70,.40,.34), smoothstep(.0185,.0195,d)*(1.-hollow)*.8); c = mix(c, mix(vec3(.16,.006,.009), vec3(.03,.001,.002), B.r), hollow); wet += hollow*.4; }
+  if (made == M_HEAD) c = mix(c, c*.45, smoothstep(.02,.06,d));
+ } else if (made == M_MARROW) {
+  vec4 F = texture(uN, P*80.); c = c*vec3(1.05,.93,.78)*(.80 + .3*F.a); vec3 core = mix(vec3(.34,.010,.012), vec3(.56,.22,.13), F.b*.6); core *= .45 + .65*smoothstep(.02,.26,F.g); c = mix(c, core, smoothstep(.0013,.0021,deep)); high = F.g*.0006; wet = .9; film = .5;
+ } else if (made == M_SLAB) {
+  vec4 F = texture(uN, P*40.); c = c*vec3(.86,.56,.52)*(.60 + .55*A.r + .2*F.a); c = mix(c*.45, c, smoothstep(.0004,.0010,deep)); float on = step(.90,F.b), pipe = smoothstep(.60,.72,F.g)*on; c = mix(c, vec3(.74,.42,.38), smoothstep(.44,.58,F.g)*on*.8); c = mix(c, vec3(.03,.001,.001), pipe); high = A.r*.0009 - pipe*.001; wet = 1.2; film = .8;
+ } else if (made == M_TUBE) {
+  float hole = step(.5, deep); c = mix(c*vec3(1.02,.62,.56)*(.75 + .4*A.a), mix(vec3(.05,.010,.004), vec3(.16,.066,.018), A.r), hole); wet = 1.3; film = .6; high = A.a*.0005;
+ } else if (made == M_STRAND) {
+  vec4 F = texture(uN, P*88.); c = c*(.50 + .8*F.a)*mix(vec3(1.), vec3(.62,.08,.07), smoothstep(.35,.7,A.r)*.75); high = F.r*.0005 + A.r*.0022 + B.a*.002; wet = .55 + .5*F.a; film = .9;
+ } else { wet = .2; film = 0.; }
+ { float b = smoothstep(.56,.80,blot)*film; c = mix(c, vec3(.17,.001,.004), min(b*.66, .9)); wet = (wet + b*.7)*shade; }
+ high *= .5; diffuseColor.rgb = c*shade*(shade*.5 + .5);`;
+
+/** For everything under the skin. rest: the mesh moves its points itself and says in `rest` where they belong. */
+export function goreMaterial({ rest = false, crowd = false, seeds = false } = {}) {
+  const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 58, specular: 0x5c4440, side: T.DoubleSide }); noise(); // seeds: skin that tears open where `hole` says so
+  m.onBeforeCompile = s => {
+    s.uniforms.uN = uN; s.uniforms.uT = uT;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform float uT; ${rest ? 'attribute vec3 rest;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n vG = ${rest ? 'rest' : crowd ? 'position + float(gl_InstanceID)*vec3(.371,.173,.733)' : 'position'}; vS = uv;`)
+      // loose strips hang down in the world however the piece is turned, and sway a little
+      .replace('#include <project_vertex>', `#include <project_vertex>${rest || crowd ? '' : `\n if (int(uv.y + .5) == M_STRAND) { mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.7 + position.x*90.)*uv.x*.16, -uv.x, cos(uT*2.3 + position.z*90.)*uv.x*.16, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }`}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform sampler3D uN;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${INSIDE}${seeds ? '\n if (texture(uN, vG*vec3(24.,11.,24.)).r < vHole) discard;' : ''}`).replace('#include <specularmap_fragment>', 'float specularStrength = wet*(.30 + 1.1*A.r);')
+      .replace('#include <normal_fragment_maps>', BUMP).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHINE(false, 'reflectedLight.indirectSpecular')}`);
+    if (seeds) { s.vertexShader = s.vertexShader.replace('varying vec3 vG;', 'varying vec3 vG; varying float vHole; attribute float hole;').replace('vS = uv;', 'vS = uv; vHole = hole;'); s.fragmentShader = s.fragmentShader.replace('varying vec3 vG;', 'varying vec3 vG; varying float vHole;'); }
+  };
+  m.customProgramCacheKey = () => `gore${+rest}${+crowd}${+seeds}`; return m;
+}
+
+/** Blood on something that is not flesh, like a blade. Set the value it returns: 0 is clean, 1 is covered. */
+export function bloodied(m) {
+  const amount = { value: 0 }; noise();
+  m.onBeforeCompile = s => {
+    s.uniforms.uN = uN; s.uniforms.stain = amount; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; uniform float stain; uniform sampler3D uN;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\n vec4 q = texture(uN, vG*vec3(12.,7.,3.4)); float cover = smoothstep(.02, .10, stain*.95 - q.r*.75 - q.a*.25 + .12*step(.001, stain)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30,.002,.006), vec3(.07,.0005,.002), q.r), cover);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= 1. - cover;');
+  }; m.customProgramCacheKey = () => 'bloodied'; return amount;
+}
+
+/** Fur that shows bruises, blood and split skin around wound points, and raw flesh when seen from inside. */
+export function furMaterial(map, wounds, color = 0) {
+  const m = new T.MeshLambertMaterial({ map, side: T.DoubleSide }); noise();
+  const w = Array.from({ length: MAXW }, () => new T.Vector4(0, -99, 0, 0)), ways = Array.from({ length: MAXW }, () => new T.Vector4(0, 1, 0, 0)), n = { value: 0 }, soak = { value: new T.Vector4(0, -99, 0, 0) }, raw = { value: new T.Vector4(0, 0, 0, 0) };
+  const dye = new T.Vector4(0, 0, 0, 0); if (COLORS[color]) { const c = new T.Color(COLORS[color]); dye.set(c.r, c.g, c.b, 1); }
+  Object.assign(m.userData, { w, ways, n, soak, raw }); // ways: which way the skin splits, and when it happened setWounds(m, wounds);
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { wounds: { value: w }, ways: { value: ways }, many: n, soak, raw, dye: { value: dye }, uN, uT });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uT; attribute vec4 color;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;') // rags of skin hang down, see meat.js
+      .replace('#include <project_vertex>', '#include <project_vertex>\n if (color.a < .999) { float sag = (1. - color.a)*.06375; mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.1 + position.x*50.)*sag*.14, -sag, cos(uT*1.8 + position.z*50.)*sag*.14, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int many; uniform vec4 soak, raw, dye; uniform float uT; uniform sampler3D uN;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+ { float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)); // only the purple fur takes the dye, not the grey face
+  diffuseColor.rgb = mix(diffuseColor.rgb, (dye.rgb + .015) * clamp(hi * hi * 2.6 + .12, .2, 1.2), dye.w * smoothstep(.3, .6, (hi - lo) / max(hi, .001))); }
+ float wet = 0., high = 0.; bool hurt = !gl_FrontFacing || many > 0 || soak.w > 0. || raw.y > 0.;
+ if (hurt) {
+  float px = max(length(dFdx(vRest)), length(dFdy(vRest)))*48.; // noise texels under a pixel, so that it can be read inside branches
+  #define N(p, f) textureLod(uN, (p)*float(f), log2(px*float(f)))
+  float slim = raw.w < 0. ? mix(.86, 1., smoothstep(.18, .30, vRest.y)) - 66.*pow(max(vRest.y - .30, 0.), 2.) : 1.; // the chest narrows towards the neck and the hips
+  if (!gl_FrontFacing || (raw.y > 0. && vRest.y > raw.w && length(vec2(vRest.x, vRest.z - raw.x)/(raw.yz*max(slim, .01))) < 1.)) { // the raw side of the hide: thin red skins and scraps of fat
+   vec4 q = N(vRest, 24); diffuseColor.rgb = mix(mix(vec3(.40,.022,.022), vec3(.13,.003,.006), q.r), vec3(.66,.32,.18)*(.6+.5*q.g), smoothstep(.62,.86,q.b*.4+q.r*.6)*.75); wet = .9; high = q.r*.0006;
+  } else {
+   bool close = soak.w > 0. && distance(vRest, soak.xyz) < soak.w*1.5; for (int i = 0; i < many; i++) { vec3 e = vRest - wounds[i].xyz; float r = abs(wounds[i].w); if (dot(e.xz, e.xz) < r*r*2.6 && e.y < r*1.6 && e.y > -r*5.) close = true; }
+   if (close) {
+    vec4 q = N(vRest, 13), run = N(vRest*vec3(1., .076, 1.) + .02, 17); float hair = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), nz = q.r*.70 + q.a*.18 + min(hair, 1.)*.12, bl = 0., br = 0., gash = 0., old = 0.; vec3 way = vec3(0.,1.,0.);
+    for (int i = 0; i < many; i++) { vec4 w = wounds[i]; float r = abs(w.w), age = uT - ways[i].w; vec3 dd = vRest - w.xyz;
+     if (w.w < 0.) { br = max(br, 1. - smoothstep(.2, 1., length(dd)/r + (nz-.5)*.9)); continue; }
+     vec3 e = dd; if (e.y < 0.) e.y *= .6; float d = length(e)/r + (nz-.5)*.95, b = 1. - smoothstep(.56, .88, d);
+     float down = -dd.y/r, far = .6 + 4.2*clamp(age*.22, 0., 1.); // it runs down, slower and slower
+     if (down > 0. && down < far) b = max(b, smoothstep(.60, .70, run.r + .13*(1. - down/far) - .55*max(0., length(dd.xz)/r - .45)));
+     if (b > bl) { bl = b; old = age; }
+     if (r > .046 && r < .0845) { vec3 along = ways[i].xyz, g = dd - along*dot(dd, along)*.72; float gap = 1. - smoothstep(.03, .36, length(g)/r + (q.r-.5)*.30 + (q.a-.5)*.10); if (gap > gash) { gash = gap; way = along; } } // hard hits split the skin
+    }
+    if (soak.w > 0.) { float b = 1. - smoothstep(.62, .95, length(vRest - soak.xyz)/soak.w + (nz-.5)*.9); if (b > bl) { bl = b; old = 4.; } }
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.42,.20,.36) + vec3(.045,0.,.035), br*.85);
+    vec3 fresh = mix(vec3(.34,.002,.008), vec3(.10,.0005,.003), nz), dry = mix(vec3(.11,.007,.006), vec3(.04,.003,.003), nz); float d2 = smoothstep(6., 90., old);
+    fresh = mix(fresh, dry, d2)*(.45 + .55*smoothstep(.1, .8, bl) + .5*(hair - .3)*(1. - bl));
+    diffuseColor.rgb = mix(diffuseColor.rgb, fresh, smoothstep(.0, .55, bl)*.96); wet = bl*bl*(1. - .65*d2)*(.30 + .9*q.r); high = bl*.0009*q.r;
+    if (gash > .02) { // from the outside in: swollen skin, a pale torn edge with blood over most of it, then fibres going down into the dark
+     vec4 f = N(vRest - way*dot(vRest, way)*.82, 54);
+     vec3 meat = mix(vec3(.42,.014,.016), vec3(.13,.002,.005), f.r)*(.7 + .5*f.a); meat = mix(vec3(.58,.24,.17), meat, smoothstep(.0,.12,f.g)); meat *= 1. - .88*smoothstep(.40, .92, gash + (f.r-.5)*.25);
+     vec3 rim = mix(vec3(.60,.27,.21), vec3(.26,.006,.010), smoothstep(.38, .60, q.r*.55 + f.b*.45)); vec3 cut = mix(rim, meat, smoothstep(.15, .24, gash));
+     diffuseColor.rgb = mix(diffuseColor.rgb*(1. - .5*smoothstep(.02,.10,gash)), cut, smoothstep(.08, .13, gash)); wet = max(wet, smoothstep(.08,.3,gash)*1.2)*(1. - .8*smoothstep(.45,.9,gash)); high -= smoothstep(.06,.55,gash)*.0060 - f.r*gash*.0010; }
+   }
+  }
+ }`).replace('#include <normal_fragment_maps>', BUMP.replace('{', 'if (hurt) {')).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n if (wet > 0.) {${SHINE(true, 'totalEmissiveRadiance')}\n }`);
+  };
+  m.customProgramCacheKey = () => 'fur4'; return m;
+}
+/** list: [x, y, z, radius], newest last. A radius below 0 is a bruise. */
+export function setWounds(m, list) {
+  const { w, ways, n } = m.userData; n.value = Math.min(MAXW, list.length);
+  for (let i = 0; i < n.value; i++) { const x = list[list.length - 1 - i]; w[i].set(x[0], x[1], x[2], x[3]); const a = Math.sin(x[0] * 91 + 1), b = Math.cos(x[1] * 77), c = Math.sin(x[2] * 83), l = Math.hypot(a, b, c) || 1; ways[i].set(a / l, b / l, c / l, x.born ??= uT.value); }
+}

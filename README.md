@@ -33,6 +33,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Head:** ripping it off pulls the spine out with it, and the spine dangles and swings.
 - **Pain:** apes whimper, yelp and scream when you hurt them, then sit down and cry for a while.
 - **Colours:** every ape you spawn gets a random fur colour that no other ape has yet. Players start purple and pick their own colour in the cosmetics hut.
+- **Gore:** punches split the skin and it keeps bleeding. Joints tear into strands, hanging skin and a bone end; blades leave a clean cut through skin, fat, muscle and marrow. Blood sprays, runs down walls, dries, and pools under whoever is dying. Hands and blades stay bloody until you heal or put the blades away.
 - **Flesh:** keep pulling a dislocated limb and the skin and sinew stretch, then snap string by string.
 - **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body.
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
@@ -71,6 +72,10 @@ Grip a torn-off piece, hold it where it came from, and it goes back on. Works fo
 Codes go through the free public PeerJS service, and players then connect to each other directly, which means players' devices can see each other's internet address. Only play with people you trust. Some strict school or work networks block this.
 
 Kick and Ban only work for the host. A ban sticks to that friend's browser for 1-5 days, so clearing browser data gets round it.
+
+## The look
+
+Every menu, sign and label is drawn by `js/theme.js`: colours, fonts, dirty slabs, dripping letters. Change a colour in `C` there and the whole game follows. The fonts are Rubik Wet Paint and Oswald, in `assets/fonts` with their licences (SIL Open Font License). The gore is in `js/meat.js` (shapes of torn and cut flesh), `js/gore.js` (how it looks) and `js/blood.js` (blood on the ground, mist, scraps and guts).
 
 ## Camera
 

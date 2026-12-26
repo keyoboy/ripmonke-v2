@@ -13,7 +13,8 @@ function pack(s) {
 }
 
 /** Returns {pos, neg, cap} where pos is the n side, neg the other and cap is a list of
- *  closed cross-section outlines [[a,b],...] in 3D; or null when the plane misses. */
+ *  closed cross-section outlines [[a,b],...] in 3D; or null when the plane misses. edges has the
+ *  same pieces loose, with their texture coordinates: [a, b, uvA, uvB]. */
 export function clipGeometry(geo, n, d) {
   const { pos, nor, uv, col, idx } = geo;
   const nv = pos.length / 3;
@@ -26,7 +27,7 @@ export function clipGeometry(geo, n, d) {
     if (v > 0) any++; else all++;
   }
   if (!any || !all) return null;
-  const P = makeSide(), N = makeSide(), segs = [];
+  const P = makeSide(), N = makeSide(), segs = [], edges = [];
 
   const vert = (s, i) => {
     let k = s.map.get(i);
@@ -35,7 +36,7 @@ export function clipGeometry(geo, n, d) {
       s.pos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
       s.nor.push(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]);
       s.uv.push(uv[i * 2], uv[i * 2 + 1]);
-      s.col.push(col[i * 4], col[i * 4 + 1], col[i * 4 + 2], 255);
+      s.col.push(col[i * 4], col[i * 4 + 1], col[i * 4 + 2], col[i * 4 + 3]);
     }
     return k;
   };
@@ -49,7 +50,7 @@ export function clipGeometry(geo, n, d) {
       s.pos.push(L(pos, 3, 0), L(pos, 3, 1), L(pos, 3, 2));
       s.nor.push(L(nor, 3, 0), L(nor, 3, 1), L(nor, 3, 2));
       s.uv.push(L(uv, 2, 0), L(uv, 2, 1));
-      s.col.push(L(col, 4, 0), L(col, 4, 1), L(col, 4, 2), 255);
+      s.col.push(L(col, 4, 0), L(col, 4, 1), L(col, 4, 2), L(col, 4, 3));
     }
     return k;
   };
@@ -68,9 +69,9 @@ export function clipGeometry(geo, n, d) {
     A.idx.push(vert(A, a), mid(A, a, b), mid(A, a, c));
     const m1 = mid(B, a, b), m2 = mid(B, a, c), vb = vert(B, b), vc = vert(B, c);
     B.idx.push(m1, vb, vc, m1, vc, m2);
-    segs.push([B.pos.slice(m1 * 3, m1 * 3 + 3), B.pos.slice(m2 * 3, m2 * 3 + 3)]);
+    const p1 = B.pos.slice(m1 * 3, m1 * 3 + 3), p2 = B.pos.slice(m2 * 3, m2 * 3 + 3); segs.push([p1, p2]); edges.push([p1, p2, B.uv.slice(m1 * 2, m1 * 2 + 2), B.uv.slice(m2 * 2, m2 * 2 + 2)]);
   }
-  return { pos: pack(P), neg: pack(N), cap: loops(segs) };
+  return { pos: pack(P), neg: pack(N), cap: loops(segs), edges };
 }
 
 /** Groups loose cut segments into connected outlines. */
@@ -92,39 +93,6 @@ export function loops(segs) {
   }
   return [...out.values()];
 }
-
-/** Fills cut outlines with triangles facing `n`. color(p) -> [r,g,b] 0..255. lift moves the cap along n. */
-export function capGeometry(outlines, n, lift, color) {
-  const pos = [], nor = [], uv = [], col = [], idx = [];
-  const put = (p, t) => {
-    pos.push(p[0] + n[0] * lift, p[1] + n[1] * lift, p[2] + n[2] * lift);
-    nor.push(n[0], n[1], n[2]); uv.push(0, 0);
-    const c = color(p, t); col.push(c[0], c[1], c[2], 255);
-    return pos.length / 3 - 1;
-  };
-  for (const segs of outlines) {
-    if (segs.length < 3) continue;
-    const c = [0, 0, 0]; let len = 0;
-    for (const [a, b] of segs) {
-      const w = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); len += w;
-      for (let k = 0; k < 3; k++) c[k] += (a[k] + b[k]) * .5 * w;
-    }
-    if (len < 1e-5) continue;
-    for (let k = 0; k < 3; k++) c[k] /= len;
-    const ci = put(c, 0);
-    for (const [a, b] of segs) {
-      const u = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], v = [b[0] - c[0], b[1] - c[1], b[2] - c[2]];
-      const w = (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2];
-      const q = t => [c[0] + t[0] * .5, c[1] + t[1] * .5, c[2] + t[2] * .5];
-      const A = w >= 0 ? a : b, B = w >= 0 ? b : a, UA = w >= 0 ? u : v, UB = w >= 0 ? v : u;
-      const ia = put(A, 1), ib = put(B, 1), ja = put(q(UA), .5), jb = put(q(UB), .5);
-      idx.push(ci, ja, jb, ja, ia, ib, ja, ib, jb);
-    }
-  }
-  if (!idx.length) return null;
-  return { pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), col: new Uint8Array(col), idx: new Uint32Array(idx) };
-}
-
 export function mergeGeometry(list) {
   list = list.filter(Boolean);
   if (list.length < 2) return list[0] || null;

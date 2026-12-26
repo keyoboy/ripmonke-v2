@@ -2,18 +2,22 @@
 // because the forest, the apes and the physics take a while to arrive.
 import * as T from '../vendor/three.module.js';
 import { launchInfo } from './account.js';
+import { C, words, wet, ink } from './theme.js';
 
 export const launch = launchInfo();
 export const scene = new T.Scene(), renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); document.getElementById('view').append(renderer.domElement);
 export const camera = new T.PerspectiveCamera(78, 1, .04, 200);
 
+/** Pitch black, the name in blood, and something that watches while the forest grows. */
 function loadingRoom() {
-  const s = new T.Scene(); s.background = new T.Color('#05070d'); const c = document.createElement('canvas'); c.width = 1024; c.height = 320; const x = c.getContext('2d');
-  x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = '900 150px system-ui, sans-serif'; x.fillText('RIPMONKE', 512, 150); x.fillStyle = '#9fb4d0'; x.font = '700 52px system-ui, sans-serif'; x.fillText('Growing the forest…', 512, 260);
-  const sign = new T.Mesh(new T.PlaneGeometry(1.6, .5), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, toneMapped: false })); sign.position.set(0, 1.55, -2); s.add(sign);
-  const ring = new T.Mesh(new T.TorusGeometry(.13, .018, 8, 40, Math.PI * 1.5), new T.MeshBasicMaterial({ color: '#19b5ff', toneMapped: false })); ring.position.set(0, 1.12, -2); s.add(ring);
-  return { s, ring };
+  const s = new T.Scene(); s.background = new T.Color('#050101'); const c = document.createElement('canvas'); c.width = 1024; c.height = 400; const x = c.getContext('2d'), map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
+  ink(() => { x.clearRect(0, 0, 1024, 400); wet(x, 'RIPMONKE', 512, 130, 170, C.blood, { glow: 34, max: 960 }); words(x, 'SOMETHING IS WAKING UP IN THE FOREST…', 512, 330, 46, C.text, { max: 960 }); map.needsUpdate = true; });
+  const flat = o => new T.MeshBasicMaterial({ transparent: true, toneMapped: false, ...o }), sign = new T.Mesh(new T.PlaneGeometry(1.6, .625), flat({ map })); sign.position.set(0, 1.55, -2); s.add(sign);
+  const g = document.createElement('canvas'); g.width = 128; g.height = 80; const y = g.getContext('2d'); y.shadowColor = '#ff2a10'; y.shadowBlur = 22; y.fillStyle = '#ff4a22'; for (let i = 0; i < 3; i++) { y.beginPath(); y.moveTo(24, 34); y.quadraticCurveTo(66, 18, 104, 48); y.quadraticCurveTo(60, 66, 24, 34); y.fill(); } y.shadowBlur = 0; y.fillStyle = '#120200'; y.beginPath(); y.ellipse(66, 41, 5, 14, 0, 0, 7); y.fill(); const glow = new T.CanvasTexture(g); glow.colorSpace = T.SRGBColorSpace;
+  const eyes = [-1, 1].map(k => { const m = new T.Mesh(new T.PlaneGeometry(.17, .106), flat({ map: glow, side: T.DoubleSide })); m.position.set(k * .13, 2.06, -2.1); m.scale.x = k < 0 ? 1 : -1; s.add(m); return m; });
+  const ring = new T.Mesh(new T.TorusGeometry(.11, .016, 8, 40, Math.PI * 1.5), new T.MeshBasicMaterial({ color: '#c9160c', toneMapped: false })); ring.position.set(0, 1.06, -2); s.add(ring);
+  return { s, tick(t) { ring.rotation.z = -t / 300; const k = t / 1000 % 4.6, shut = k < .22 ? Math.abs(k - .11) / .11 : 1; for (const e of eyes) { e.scale.y = Math.max(.04, shut); e.position.x = Math.sign(e.position.x) * .13 + Math.sin(t / 2600) * .02; } } };
 }
 /** Starts VR. The caller decides what to draw. */
 export async function openVR() { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); await renderer.xr.setSession(s); return s; }
@@ -21,6 +25,6 @@ export async function openVR() { const s = await navigator.xr.requestSession('im
 export const early = !launch.app ? Promise.resolve(null) : (async () => {
   try {
     if (!await navigator.xr?.isSessionSupported('immersive-vr')) return null; const s = await openVR(), room = loadingRoom(), cam = new T.PerspectiveCamera(78, 1, .04, 50);
-    renderer.setAnimationLoop(t => { room.ring.rotation.z = -t / 300; renderer.render(room.s, cam); }); document.body.dataset.loadingvr = '1'; return s;
+    renderer.setAnimationLoop(t => { room.tick(t); renderer.render(room.s, cam); }); document.body.dataset.loadingvr = '1'; return s;
   } catch { return null; }
 })();

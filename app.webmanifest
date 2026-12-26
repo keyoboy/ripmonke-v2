@@ -7,8 +7,8 @@
   "scope": "/ripmonke-v2/",
   "display": "standalone",
   "orientation": "landscape",
-  "background_color": "#10180c",
-  "theme_color": "#10180c",
+  "background_color": "#0a0302",
+  "theme_color": "#0a0302",
   "categories": ["games"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

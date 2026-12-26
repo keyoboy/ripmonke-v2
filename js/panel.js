@@ -1,31 +1,31 @@
 // Flat touch panels drawn on a canvas. Pressed with a finger in VR or the crosshair on desktop.
 import * as T from '../vendor/three.module.js';
+import { C, backdrop, slab, hole, hacked, smear, skull, words, wet, ink } from './theme.js';
+export { C };
 
-export const C = { bg: '#05070c', panel: '#0a1220', line: '#0b5cff', neon: '#19b8ff', text: '#e9f6ff', dim: '#7fa6c4', off: '#1a2433', bad: '#ff3b4e', good: '#1ee08f' };
-const FONT = '"Arial Black", "Roboto", system-ui, sans-serif';
-
+const WET = [C.main, C.pick, C.kill];
 export class Panel {
   constructor(w, h, metres) {
     this.w = w; this.h = h; this.canvas = document.createElement('canvas'); this.canvas.width = w; this.canvas.height = h; this.x = this.canvas.getContext('2d');
-    this.tex = new T.CanvasTexture(this.canvas); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 4; this.tex.generateMipmaps = false; this.tex.minFilter = T.LinearFilter;
+    this.tex = new T.CanvasTexture(this.canvas); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 4;
     this.sx = metres; this.sy = metres * h / w;
     this.mesh = new T.Mesh(new T.PlaneGeometry(this.sx, this.sy), new T.MeshBasicMaterial({ map: this.tex, transparent: true, fog: false, toneMapped: false }));
-    const back = new T.Mesh(new T.BoxGeometry(this.sx * .985, this.sy * .985, .014), new T.MeshBasicMaterial({ color: 0x03050a, fog: false })); back.position.z = -.0085; this.mesh.add(back);
-    this.items = []; this.hot = null; this.armed = [true, true]; this.wait = 0; this.draw = () => {};
+    const back = new T.Mesh(new T.BoxGeometry(this.sx * .975, this.sy * .975, .014), new T.MeshBasicMaterial({ color: 0x080302, fog: false })); back.position.z = -.0085; this.mesh.add(back);
+    this.items = []; this.hot = null; this.armed = [true, true]; this.wait = 0; this.draw = () => {}; let first = true; ink(() => { if (!first) this.refresh(); first = false; });
   }
-  refresh() { this.items = []; const x = this.x; x.clearRect(0, 0, this.w, this.h); this.frame(); this.draw(this); this.tex.needsUpdate = true; }
-  frame() { const x = this.x; this.rr(6, 6, this.w - 12, this.h - 12, 34); const g = x.createLinearGradient(0, 0, 0, this.h); g.addColorStop(0, '#0a1424'); g.addColorStop(1, C.bg); x.fillStyle = g; x.fill(); x.save(); x.shadowColor = C.neon; x.shadowBlur = 22; x.strokeStyle = C.neon; x.lineWidth = 5; x.stroke(); x.stroke(); x.restore(); }
-  rr(x, y, w, h, r) { this.x.beginPath(); this.x.roundRect(x, y, w, h, r); }
-  text(s, x, y, size, col = C.text, align = 'left', max) { const c = this.x; c.font = `900 ${size}px ${FONT}`; c.textAlign = align; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, x, y, max); }
-  title(s, size = 62) { const c = this.x; c.save(); c.shadowColor = C.neon; c.shadowBlur = 26; this.text(s, this.w / 2, 66, size, C.neon, 'center', this.w - 80); c.restore(); this.text(s, this.w / 2, 66, size, '#d9f4ff', 'center', this.w - 80); c.fillStyle = C.line; c.fillRect(50, 114, this.w - 100, 3); }
+  refresh() { this.items = []; const x = this.x; x.clearRect(0, 0, this.w, this.h); x.drawImage(backdrop(this.w, this.h), 0, 0); this.draw(this); this.tex.needsUpdate = true; }
+  text(s, x, y, size, col = C.text, align = 'left', max) { words(this.x, s, x, y, size * 1.08, col, { align, max }); }
+  title(s, size = 62) { const c = this.x; wet(c, s, this.w / 2, 61, size * 1.02, C.blood, { max: this.w - 110 }); smear(c, 46, this.w - 46, 118, 6); }
+  /** A dark hole to show or type something in. */
+  field(x, y, w, h, stroke) { hole(this.x, x, y, w, h, stroke); }
   button(id, label, x, y, w, h, fn, o = {}) {
-    const c = this.x, hot = this.hot === id; this.rr(x, y, w, h, Math.min(20, h / 3)); c.fillStyle = o.disabled ? '#0b0f16' : hot ? '#0f4f9c' : o.fill || C.panel; c.fill(); c.strokeStyle = o.disabled ? '#223' : o.stroke || (hot ? '#fff' : C.line); c.lineWidth = 4; c.stroke();
-    this.text(label, o.align === 'left' ? x + 24 : x + w / 2, y + h / 2 + 2, o.size || 38, o.disabled ? '#44566a' : o.col || C.text, o.align || 'center', w - 24 - (o.pad || 0));
+    const hot = this.hot === id && !o.disabled, runs = !o.disabled && (hot || WET.includes(o.fill)) && !(hot && o.fill && !WET.includes(o.fill)); slab(this.x, x, y, w, h, o.disabled ? { fill: '#100807', stroke: '#34201b' } : { fill: hot && (!o.fill || WET.includes(o.fill)) ? (o.fill === C.kill ? '#e0251a' : C.pick) : o.fill || C.panel, stroke: hot ? '#ffd9c4' : o.stroke || (WET.includes(o.fill) ? '#e0382a' : C.line), wet: runs, glow: hot });
+    if (label) this.text(label, o.align === 'left' ? x + 24 : x + w / 2, y + h / 2, o.size || 38, o.disabled ? '#75594c' : hot && !o.fill ? '#fff' : o.col || C.text, o.align || 'center', w - 24 - (o.pad || 0));
     if (!o.disabled) this.items.push({ id, x, y, w, h, fn });
   }
   toggle(id, label, y, on, fn) {
     this.button(id, label, 50, y, this.w - 100, 92, fn, { align: 'left', size: 38, pad: 190 }); const c = this.x, X = this.w - 230;
-    this.rr(X, y + 20, 156, 52, 26); c.save(); if (on) { c.shadowColor = C.neon; c.shadowBlur = 20; } c.fillStyle = on ? C.neon : C.off; c.fill(); c.restore(); c.fillStyle = on ? '#fff' : '#5c7186'; c.beginPath(); c.arc(on ? X + 130 : X + 26, y + 46, 20, 0, 7); c.fill(); this.text(on ? 'ON' : 'OFF', on ? X + 58 : X + 98, y + 48, 26, on ? '#001a2c' : C.dim, 'center');
+    c.save(); if (on) { c.shadowColor = '#ff2a12'; c.shadowBlur = 22; } hacked(c, X, y + 20, 156, 52, 3); c.fillStyle = on ? '#c21a10' : C.hole; c.fill(); c.restore(); c.lineWidth = 3; c.strokeStyle = on ? '#ff8a70' : '#5a2a22'; c.stroke(); skull(c, on ? X + 128 : X + 28, y + 46, 23, on ? '#fff3d6' : '#8d7a68', on ? '#ff2a12' : undefined); this.text(on ? 'ON' : 'OFF', on ? X + 54 : X + 100, y + 46, 27, on ? '#fff3d6' : C.dim, 'center');
   }
   at(lx, ly) { const px = (lx / this.sx + .5) * this.w, py = (.5 - ly / this.sy) * this.h; return this.items.find(i => px >= i.x && px <= i.x + i.w && py >= i.y && py <= i.y + i.h) || null; }
   press(it) { if (!it || this.wait > 0) return false; this.wait = .16; it.fn(); this.refresh(); return true; }
@@ -41,5 +41,5 @@ export class Panel {
 export function keys(p, y, onKey, o = {}) {
   const rows = o.rows || ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM']; const h = o.h || 74, g = 8, W = p.w - 90, kw = W / 10 - g;
   rows.forEach((r, j) => { const x0 = 45 + (W - r.length * (kw + g)) / 2; [...r].forEach((k, i) => p.button('k' + k, k, x0 + i * (kw + g), y + j * (h + g), kw, h, () => onKey(k), { size: 34 })); });
-  const yy = y + rows.length * (h + g), w3 = (W - g * 2) / 3; p.button('kdel', 'DELETE', 45, yy, w3, h, () => onKey('<'), { size: 28 }); if (!o.noSpace) p.button('kspc', 'SPACE', 45 + w3 + g, yy, w3, h, () => onKey(' '), { size: 28 }); p.button('kok', o.done || 'DONE', 45 + (w3 + g) * 2, yy, w3, h, () => onKey('\n'), { size: 28, fill: '#0b3f7a' });
+  const yy = y + rows.length * (h + g), w3 = (W - g * 2) / 3; p.button('kdel', 'DELETE', 45, yy, w3, h, () => onKey('<'), { size: 28 }); if (!o.noSpace) p.button('kspc', 'SPACE', 45 + w3 + g, yy, w3, h, () => onKey(' '), { size: 28 }); p.button('kok', o.done || 'DONE', 45 + (w3 + g) * 2, yy, w3, h, () => onKey('\n'), { size: 28, fill: C.main });
 }

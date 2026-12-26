@@ -7,20 +7,35 @@
 <meta name="description" content="A gory VR ape sandbox with arm-swinging movement and friend codes.">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="app.webmanifest">
-<meta name="theme-color" content="#10180c">
+<meta name="theme-color" content="#0a0302">
+<link rel="preload" href="assets/fonts/rubik-wet-paint.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/oswald.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face{font-family:RipBlood;src:url(assets/fonts/rubik-wet-paint.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:RipText;src:url(assets/fonts/oswald.woff2) format("woff2");font-weight:700;font-display:swap}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:#10180c;color:#f4f1e4;font:17px/1.5 "Trebuchet MS",system-ui,sans-serif;overflow:hidden}
+body{margin:0;background:#070202;color:#f1e6cc;font:17px/1.55 "Trebuchet MS",system-ui,sans-serif;overflow:hidden}
 #view canvas{position:fixed;inset:0;display:block}
-#title{position:fixed;inset:0;overflow:auto;display:grid;align-content:safe end;padding:clamp(18px,5vw,64px);background:linear-gradient(transparent 5%,#0b1207d9 70%)}
-h1{margin:0;font:900 clamp(52px,11vw,132px)/.86 Impact,"Arial Black",sans-serif;color:#a24bff;text-shadow:0 5px 0 #4a1290,0 10px 34px #000a}
-h1 b{color:#d9131c;text-shadow:0 5px 0 #6b0508}
-.go{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 16px}
-button{font-family:inherit;font-weight:800;font-size:20px;line-height:1;padding:18px 28px;min-height:56px;border:0;border-radius:12px;cursor:pointer;background:#a24bff;color:#fff}
-button#desk{background:#f4f1e4;color:#1b2512}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:4px solid #ffd84f;outline-offset:3px}
-p{margin:0 0 8px;max-width:68ch}kbd{font:700 14px/1 inherit;background:#f4f1e422;border-radius:5px;padding:3px 7px}
-#videos h2{margin:14px 0 8px;font-size:22px}#videos ul{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px;max-width:720px}#videos li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#0b1207cc;border-radius:12px;padding:8px}
-#videos img{width:96px;height:54px;object-fit:cover;border-radius:6px;background:#000}#videos span{flex:1 1 180px}#videos button{font-size:16px;padding:12px 16px;min-height:44px}#videos .quiet{background:#f4f1e422}
+/* until somebody plays, the forest behind the title is a bad place at night */
+body:has(#title:not([hidden])) #view canvas{filter:brightness(.52) contrast(1.25) saturate(.55) sepia(.55) hue-rotate(-32deg)}
+#title{position:fixed;inset:0;overflow:auto;display:grid;align-content:safe end;padding:clamp(18px,5vw,64px);padding-top:120px;background:radial-gradient(130% 110% at 70% 30%,transparent 25%,#070202a6 75%,#070202 100%),linear-gradient(transparent 34%,#0a0202d9 84%)}
+#title::before{content:"";position:fixed;inset:0 0 auto;height:150px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='760' height='150'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%23830f0a'/%3E%3Cstop offset='1' stop-color='%23450503'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M0 0H760V14C742 17 735 20 730 34L727 74C726 88 710 88 709 74L706 32C703 18 690 17 676 18 662 18 658 24 656 38L654 50C652 60 641 60 640 50L638 30C634 16 604 15 586 18 574 20 571 30 570 48L567 118C565 134 546 134 544 118L541 46C540 26 530 18 508 17 490 16 484 22 482 34L481 42C479 50 470 50 469 42L467 30C463 17 428 16 404 18 392 20 390 34 389 52L387 80C385 93 370 93 368 80L365 40C362 21 348 17 322 17 302 17 298 24 297 36L296 46C294 54 285 54 284 46L282 32C278 18 246 16 226 18 214 20 211 32 210 54L207 98C205 113 188 113 186 98L183 48C181 26 170 18 148 17 130 17 126 23 124 34L123 56C121 66 110 66 109 56L107 32C103 17 72 16 52 18 42 19 40 26 39 36L38 40C36 47 28 47 27 40L25 28C22 18 14 16 0 14Z'/%3E%3C/svg%3E") repeat-x}
+h1{margin:0 0 .12em -.03em;font:400 clamp(50px,11.5vw,150px)/1 RipBlood,Impact,"Arial Black",sans-serif;color:#d41a10;background:linear-gradient(#ff5a42 14%,#dd2217 38%,#8d0f09 88%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 0 #3c0402) drop-shadow(0 0 26px #d8150a59) drop-shadow(0 14px 20px #000);padding-bottom:.14em}
+.go{display:flex;flex-wrap:wrap;gap:14px;margin:14px 0 18px}
+button{position:relative;isolation:isolate;font:700 22px/1 RipText,"Arial Narrow",system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:18px 30px;min-height:58px;border:0;cursor:pointer;background:none;color:#fff3d6}
+button::before,button::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#e0382a,#a81a11);clip-path:polygon(0 7%,9% 0,22% 5%,38% 1%,55% 6%,71% 0,88% 4%,100% 0,99% 30%,100% 62%,98% 100%,84% 95%,68% 100%,49% 96%,33% 100%,15% 95%,1% 100%,2% 66%,0 38%)}
+button::after{inset:3px;background:linear-gradient(#a3160f,#5c0b07)}
+button:hover:enabled::after{background:linear-gradient(#d3241a,#8a120c)}
+#desk::before,.quiet::before,#paused::before{background:#7d1612}#desk::after,.quiet::after,#paused::after{background:linear-gradient(#2c130f,#110605)}
+#desk:hover:enabled::after,.quiet:hover:enabled::after{background:linear-gradient(#5a120d,#2a0806)}
+button:disabled{opacity:.55;cursor:default}button:focus-visible,a:focus-visible{outline:4px solid #f5bf3f;outline-offset:4px}
+p{margin:0 0 8px;max-width:68ch;text-shadow:0 1px 3px #000}a{color:#f5bf3f}kbd{font:700 14px/1 RipText,inherit;background:#3a100c;border:1px solid #8a1a14;border-radius:3px;padding:3px 7px;display:inline-block;margin:2px 0}
+#videos h2{margin:14px 0 8px;font:700 24px/1.2 RipText,sans-serif;text-transform:uppercase}#videos ul{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px;max-width:720px}#videos li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#140605e0;border:1px solid #5a120d;padding:8px}
+#videos img{width:96px;height:54px;object-fit:cover;background:#000}#videos span{flex:1 1 180px}#videos button{font-size:16px;padding:12px 18px;min-height:44px}
+.eyes{position:fixed;display:flex;gap:1.5em;font-size:var(--s,14px);pointer-events:none;animation:blink var(--t,7s) var(--d,0s) infinite}
+.eyes i{width:1.9em;height:1em;background:radial-gradient(circle at 50% 50%,#1a0300 0 16%,#ff5a26 20%,#d3200e 60%,#6d0a04);border-radius:80% 20% 70% 30%/80% 20% 80% 30%;box-shadow:0 0 1.2em #ff2a1088}.eyes i+i{transform:scaleX(-1)}
+@keyframes blink{0%,4%,44%,48%,100%{transform:scaleY(1)}2%,46%{transform:scaleY(.05)}60%,63%{transform:translateX(.5em)}78%,92%{opacity:1}80%,90%{opacity:0}}
+@media(max-width:700px){.eyes.far{display:none}.eyes{top:78px!important}}@media(prefers-reduced-motion:reduce){.eyes{animation:none}}
 #paused{position:fixed;inset:auto 0 12% 0;margin:auto;width:max-content}
 #dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fffc;box-shadow:0 0 3px #000}
 #title:not([hidden])~#dot{display:none}
@@ -29,21 +44,22 @@ p{margin:0 0 8px;max-width:68ch}kbd{font:700 14px/1 inherit;background:#f4f1e422
 <body>
 <div id="view"></div>
 <main id="title">
-  <h1>RIP<b>MONKE</b></h1>
+  <div aria-hidden="true"><div class="eyes" style="right:17vw;top:31vh;--s:15px;--t:8s"><i></i><i></i></div><div class="eyes far" style="right:39vw;top:23vh;--s:8px;--t:11s;--d:-4s"><i></i><i></i></div><div class="eyes far" style="right:6vw;top:52vh;--s:10px;--t:9.5s;--d:-6.5s"><i></i><i></i></div></div>
+  <h1>RIPMONKE</h1>
   <div class="go"><button id="vr" disabled>Checking headset…</button><button id="desk" disabled>Play with mouse</button></div>
-  <p id="load">Growing the forest…</p>
+  <p id="load">Something is waking up in the forest…</p>
   <p id="note" role="status"></p>
-  <p>Open this page in your Quest browser for VR. Cartoon apes, lots of blood.</p>
+  <p>Open this page in your Quest browser for VR. Cartoon apes, realistic gore.</p>
   <p>Mouse: <kbd>WASD</kbd> move, <kbd>F</kbd> spawn ape, <kbd>click</kbd> / <kbd>right click</kbd> punch, hold <kbd>Q</kbd> and <kbd>E</kbd> to grab with each hand, <kbd>wheel</kbd> pull, <kbd>R</kbd> twist, <kbd>H</kbd> heal yourself, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> hand signs, <kbd>C</kbd> camera, <kbd>V</kbd> its view, <kbd>B</kbd> record, <kbd>M</kbd> menu once unlocked.</p>
   <section id="videos" hidden></section>
-  <p><a href="privacy.html" style="color:#ffd84f">Privacy policy</a></p>
+  <p><a href="privacy.html">Privacy policy</a></p>
 </main>
 <button id="paused" hidden>Click to keep playing</button>
 <div id="dot"></div>
 <script>
 // Says which file is the problem when the game cannot start.
 {
-  const FILES = ['js/main.js', 'js/stage.js', 'js/assets.js', 'js/physics.js', 'js/apesim.js', 'js/interact.js', 'js/ape.js', 'js/apeview.js', 'js/slice.js', 'js/forest.js', 'js/locomotion.js', 'js/fx.js', 'js/flesh.js', 'js/fingers.js', 'js/anim.js', 'js/spine.js', 'js/mood.js', 'js/scanner.js', 'js/report.js', 'js/account.js', 'js/config.js', 'js/arena.js', 'js/areas.js', 'js/canyon.js', 'js/hex.js', 'js/facility.js', 'js/hound.js', 'js/rounds.js', 'js/hunt.js', 'js/backrooms.js', 'js/monster.js', 'js/wallet.js', 'js/cosmetics.js', 'js/shop.js', 'js/panel.js', 'js/menu.js', 'js/net.js', 'js/film.js', 'js/camera.js', 'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.js', 'vendor/peerjs.min.js', 'assets/ape.json', 'assets/ape.bin', 'assets/ape.png', 'assets/hound.json', 'assets/hound.bin', 'assets/monster.json', 'assets/monster.bin'];
+  const FILES = ['js/main.js', 'js/stage.js', 'js/assets.js', 'js/physics.js', 'js/apesim.js', 'js/interact.js', 'js/ape.js', 'js/apeview.js', 'js/slice.js', 'js/meat.js', 'js/gore.js', 'js/blood.js', 'js/forest.js', 'js/locomotion.js', 'js/fx.js', 'js/flesh.js', 'js/fingers.js', 'js/anim.js', 'js/spine.js', 'js/mood.js', 'js/scanner.js', 'js/report.js', 'js/account.js', 'js/config.js', 'js/arena.js', 'js/areas.js', 'js/canyon.js', 'js/hex.js', 'js/facility.js', 'js/hound.js', 'js/rounds.js', 'js/hunt.js', 'js/backrooms.js', 'js/monster.js', 'js/wallet.js', 'js/cosmetics.js', 'js/shop.js', 'js/theme.js', 'js/panel.js', 'js/menu.js', 'js/net.js', 'js/film.js', 'js/camera.js', 'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.js', 'vendor/peerjs.min.js', 'assets/ape.json', 'assets/ape.bin', 'assets/ape.png', 'assets/hound.json', 'assets/hound.bin', 'assets/monster.json', 'assets/monster.bin', 'assets/fonts/rubik-wet-paint.woff2', 'assets/fonts/oswald.woff2'];
   const note = document.getElementById('note'), load = document.getElementById('load'); let busy = false;
   const tell = t => { note.textContent = t; load.hidden = true; };
   const diagnose = async why => {

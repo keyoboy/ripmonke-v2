@@ -1,6 +1,7 @@
 // The ape as pure data: bodies, joints and what is inside them. Every gore change is a small
 // "op" so the host and all friends replay the same list and end up with the same ape.
-import { clipGeometry, capGeometry, mergeGeometry, volume, loops } from './slice.js';
+import { clipGeometry, mergeGeometry, volume, loops } from './slice.js';
+import { MADE, tornCap, rags, strands, skinFace, cutFace, cutLook } from './meat.js';
 
 export const S = 0.62;
 const v = (x, y, z) => [x * S, z * S, -y * S]; // blender -> three
@@ -43,28 +44,6 @@ export const canReach = (b, name) => b.open && !b.sealed && (b.flags.sliced || (
 
 function rng(seed) { let a = seed >>> 0 || 1; return () => { a ^= a << 13; a ^= a >>> 17; a ^= a << 5; return (a >>> 0) / 4294967296; }; }
 
-const flesh = r => (p, t) => {
-  const k = .75 + .5 * r();
-  if (t === 1) return [176 * k, 44 * k, 36 * k].map(c => Math.min(255, c));      // skin and fat at the rim
-  return t ? [142 * k, 14 * k, 14 * k] : [92 * k, 5 * k, 8 * k];
-};
-const tone = m => { const c = m.geo.col, i = 0; const q = [c[i], c[i + 1], c[i + 2]].map(x => x * .8); return (p, t) => t === 1 ? q.map(x => Math.min(255, x * 1.35)) : q; };
-
-/** Torn ribbons of meat around a cut outline. */
-function tatters(outlines, n, r) {
-  const pos = [], nor = [], uv = [], col = [], idx = [];
-  for (const segs of outlines) for (const [a, b] of segs) {
-    if (r() < .35) continue;
-    const len = .006 + r() * r() * .034, m = a.map((x, i) => (x + b[i]) / 2);
-    const tip = m.map((x, i) => x + n[i] * len + (r() - .5) * .016);
-    const base = pos.length / 3, k = .5 + r() * .5;
-    for (const p of [a, b, tip]) { pos.push(...p); nor.push(...n); uv.push(0, 0); col.push(170 * k, 22 * k, 20 * k, 255); }
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 1);
-  }
-  if (!idx.length) return null;
-  return { pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), col: new Uint8Array(col), idx: new Uint32Array(idx) };
-}
-
 const gore = (name, geo, tag) => ({ name, kind: 'gore', fur: false, geo, ...tag });
 /** Black thread across a seam. */
 function stitches(segs, n) {
@@ -73,7 +52,7 @@ function stitches(segs, n) {
   for (const [a, b] of segs) {
     const l = Math.hypot(...sub(b, a)); left -= l; if (left > 0 || l < 1e-6) continue; left = .021;
     const p = a.map((x, i) => (x + b[i]) / 2), t = norm(sub(b, a)); let o = sub(p, mid); o = norm(add(o, n, -dot(o, n)));
-    for (const [w, h, d] of [[t, .0022, 0], [o, .0026, 1]]) { const base = pos.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(...add(add(add(p, o, .0022), n, x * .013), w, y * h)); nor.push(...(d ? t : o)); uv.push(0, 0); col.push(20, 9, 12, 255); } idx.push(base, base + 1, base + 2, base, base + 2, base + 3); }
+    for (const [w, h, d] of [[t, .0022, 0], [o, .0026, 1]]) { const base = pos.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(...add(add(add(p, o, .0022), n, x * .013), w, y * h)); nor.push(...(d ? t : o)); uv.push(0, MADE.thread); col.push(20, 9, 12, 255); } idx.push(base, base + 1, base + 2, base, base + 2, base + 3); }
   }
   return idx.length ? { pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), col: new Uint8Array(col), idx: new Uint32Array(idx) } : null;
 }
@@ -83,6 +62,9 @@ const bounds = meshes => {
   for (const m of meshes) for (let i = 0, p = m.geo.pos; i < p.length; i++) { const k = i % 3; if (p[i] < lo[k]) lo[k] = p[i]; if (p[i] > hi[k]) hi[k] = p[i]; }
   return { lo, hi, center: lo.map((x, i) => (x + hi[i]) / 2) };
 };
+
+/** The size of a piece without the bits that dangle from it. */
+const solid = L => { const q = L.filter(m => m.kind !== 'gore' && m.kind !== 'rag'); return bounds(q.length ? q : L); };
 
 export class Ape {
   constructor(asset, id, color = 0) {
@@ -143,20 +125,20 @@ export class Ape {
     return { changed: [A, B].filter(Boolean), torn: J };
   }
 
-  /** Trims the rounded end of a part and leaves raw, ragged meat with the bone sticking out. */
+  /** Trims the rounded end of a part and leaves raw, uneven meat with rags of skin, sinew and the bone sticking out. */
   stump(B, n, anchor, off, r, j) {
     const d = dot(n, add(anchor, n, off));
-    const segs = [], keep = [], extra = [];
+    const segs = [], edges = [], keep = [], extra = [];
     for (const m of B.meshes) {
       if (!isSkin(m) && m.kind !== 'inner') { keep.push(m); continue; }
       const c = clipGeometry(m.geo, n, d);
       if (!c || !c.neg) { keep.push(m); continue; }
-      if (isSkin(m)) segs.push(...c.cap.flat());
+      if (isSkin(m)) { segs.push(...c.cap.flat()); edges.push(...c.edges); }
       keep.push({ ...m, geo: c.neg, base: m.base || m.geo, trims: [...(m.trims || []), [j, n, d]] }); // remembers its whole shape for sewing back on
     }
     if (segs.length) {
-      const out = loops(segs);
-      extra.push(gore('stump', mergeGeometry([capGeometry(out, n, -.002, flesh(r)), tatters(out, n, r)]), { j }));
+      const out = loops(segs), pit = !j && B.part === 'Body' ? 2.6 : .5; // the backbone leaves a hole
+      extra.push(gore('stump', mergeGeometry([tornCap(out, n, -.002, pit), strands(out, n, r, !j, pit)]), { j }), { name: 'stump', kind: 'rag', fur: true, geo: rags(edges, n), j });
     }
     B.meshes = keep.concat(extra.filter(m => m.geo));
     B.open = true; B.pristine = false; B.sealed = false; B.flags.torn = true;
@@ -214,7 +196,7 @@ export class Ape {
 
   op_slice({ b, n, d, id }) {
     const B = this.body(b); if (!B || this.bodies.has(id)) return null;
-    const r = rng(id * 131 + this.id), P = [], N = [], skin = [], caps = [];
+    const P = [], N = [], skin = [], caps = [];
     let hit = false;
     for (const m of B.meshes) {
       const c = clipGeometry(m.geo, n, d);
@@ -227,25 +209,21 @@ export class Ape {
     }
     if (!hit || !P.length || !N.length) return null;
     // refuse shavings too thin to be worth a body
-    const size = L => { const q = bounds(L); return Math.min(...q.hi.map((x, i) => x - q.lo[i])); };
+    const size = L => { const q = solid(L); return Math.min(...q.hi.map((x, i) => x - q.lo[i])); };
     if (size(P) < .008 || size(N) < .008) return null;
-    const m = n.map(x => -x);
-    if (skin.length) {
-      const o = loops(skin);
-      P.push(gore('cut', capGeometry(o, m, 0, flesh(r)), { cid: id })); N.push(gore('cut', capGeometry(o, n, 0, flesh(r)), { cid: id }));
-    }
-    const lift = skin.length ? .0014 : 0;
-    for (const [q, o] of caps) { P.push(gore('cut', capGeometry(o, m, lift, tone(q)), { cid: id })); N.push(gore('cut', capGeometry(o, n, lift, tone(q)), { cid: id })); }
+    const m = n.map(x => -x), cap = (fill, segs, look) => { P.push(gore('cut', fill(segs, m, look), { cid: id })); N.push(gore('cut', fill(segs, n, look), { cid: id })); };
+    if (skin.length) cap(skinFace, skin, B.part === 'Body' ? { made: MADE.belly, wall: .034 } : { made: B.part === 'Head' ? MADE.head : MADE.limb, wall: .02 });
+    for (const [q, o] of caps) { const look = cutLook(q.name); if (look) cap(cutFace, o.flat(), { ...look, lift: skin.length ? (look.made === MADE.marrow ? .0014 : .0022) : 0 }); }
     for (const L of [P, N]) for (let i = L.length; i--;) if (!L[i].geo) L.splice(i, 1);
     const mine = this.jointsOf(b), side = j => dot(n, j.anchor) > d;
     // the piece still hanging from the ape keeps its id
     const root = mine.find(j => j.b === b) || mine.find(j => j.i === 0) || mine[0];
-    const vol = L => { const q = bounds(L); return q.hi.reduce((s, x, i) => s * (x - q.lo[i]), 1); };
+    const vol = L => { const q = solid(L); return q.hi.reduce((s, x, i) => s * (x - q.lo[i]), 1); };
     const keepPos = root ? side(root) : vol(P) >= vol(N);
     const keep = keepPos ? P : N, lose = keepPos ? N : P;
     const share = vol(lose) / (vol(lose) + vol(keep) || 1);
-    const New = { id, from: b, seam: { segs: skin, n }, part: B.part, meshes: lose, center: bounds(lose).center, open: true, pristine: false, flags: { ...B.flags, sliced: true, loose: true }, wounds: B.wounds.slice(), mass: Math.max(.2, B.mass * share), item: B.item, gib: B.gib || share < .25 };
-    B.meshes = keep; B.oldCenter = B.center; B.center = bounds(keep).center; B.mass = Math.max(.2, B.mass * (1 - share)); B.open = true; B.pristine = false; B.sealed = false; B.flags.sliced = true;
+    const New = { id, from: b, seam: { segs: skin, n }, part: B.part, meshes: lose, center: solid(lose).center, open: true, pristine: false, flags: { ...B.flags, sliced: true, loose: true }, wounds: B.wounds.slice(), mass: Math.max(.2, B.mass * share), item: B.item, gib: B.gib || share < .25 };
+    B.meshes = keep; B.oldCenter = B.center; B.center = solid(keep).center; B.mass = Math.max(.2, B.mass * (1 - share)); B.open = true; B.pristine = false; B.sealed = false; B.flags.sliced = true;
     this.bodies.set(id, New); this.next = Math.max(this.next, id + 1);
     const moved = mine.filter(j => side(j) !== keepPos);
     for (const j of moved) { if (j.a === b) j.a = id; else j.b = id; }

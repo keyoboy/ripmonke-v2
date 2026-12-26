@@ -2,7 +2,10 @@ import test from 'node:test'; import assert from 'node:assert';
 import { Vector3, Quaternion } from '../vendor/three.module.js';
 import { loadTestApe } from './util.js'; import { makeWorld } from '../js/physics.js'; import { ApeSim, v, angle, q } from '../js/apesim.js'; import { Hands } from '../js/interact.js'; import { Ape } from '../js/ape.js';
 const V = (x, y, z) => new Vector3(x, y, z), asset = loadTestApe(), dt = 1 / 72, Q = () => new Quaternion();
+// The same dice every time, or a hand that waves by chance decides whether a test passes.
+let seed = 0; Math.random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 async function setup() {
+  seed = 7;
   const phys = await makeWorld(); phys.addBox(V(0, -1, 0), [60, 1, 60]);
   const sim = new ApeSim(phys, asset), ops = [], fx = []; sim.onop = (id, o) => ops.push(o); sim.onfx = f => fx.push(f);
   const a = sim.spawn(V(0, .45, 0), 0); a.next = 1e9; a.walk = 0;
