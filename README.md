@@ -25,6 +25,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 | Thumbs up | Grip with your finger on the trigger, thumb off the buttons | hold 2 |
 | Fist | Grip with your finger on the trigger, thumb on a button or the stick | hold 3 |
 | Finger gun | Grip, index finger and thumb both up | |
+| Voice chat | Press the right stick in | T |
 | Camera | Press the left stick in | C (V changes the view, B records) |
 | COOLSKI MENU | Y or X on the left hand | M |
 
@@ -35,6 +36,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Colours:** every ape you spawn gets a random fur colour that no other ape has yet. Players start purple and pick their own colour in the cosmetics hut.
 - **Gore:** punches split the skin and it keeps bleeding. Joints tear into strands, hanging skin and a bone end; blades leave a clean cut through skin, fat, muscle and marrow. Blood sprays, runs down walls, dries, and pools under whoever is dying. Hands and blades stay bloody until you heal or put the blades away.
 - **Flesh:** keep pulling a dislocated limb and the skin and sinew stretch, then snap string by string.
+- **HEAD SMASH FIST** (mod menu, OTHER): one punch bursts an ape's head into skull, brain, eyes and jaw. In Floor is acid and Hexagon fall it works on players too, and knocks them out.
 - **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body.
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
 - **Menu tabs for moderators:** TELEPORT shows any map without starting a round. APES spawns an ape in the colour you pick and switches ape AI on or off for the whole room (apes only live in the forest). COINS gives anybody in the room, or yourself, an amount or infinite coins. In somebody else's room the host checks the moderator's signed card (`net.js`, `admin`), and whoever gets coins checks it again.
@@ -58,7 +60,8 @@ Walk to the board. **Host a room** shows a code; your friend picks **Join a frie
 
 Go through **GAME MODES**, then **BE THE MONSTER**. You wait in a closed room in the backrooms.
 
-- **Computer:** joins a public lobby with up to 20 players. Anyone can be in there, and players' devices connect to each other directly, so they can see each other's internet address. You can also play with friends in a normal room.
+- **Heads:** the monster smashes the head of whoever it catches. A swung fist reaches further than a touch.
+- **Computer:** there is one here and one in the forest, next to the HOW TO PLAY board. It joins a public lobby with up to 20 players. Anyone can be in there, and players' devices connect to each other directly, so they can see each other's internet address. You can also play with friends in a normal room.
 - **Red button:** picks a random monster after 5 seconds. The others get a 12 second head start, then have to survive 4 minutes. The monster catches by touching. Alone, you get a practice round as the monster.
 
 ## Coins and cosmetics
@@ -77,6 +80,10 @@ Kick and Ban only work for the host. A ban sticks to that friend's browser for 1
 
 Every menu, sign and label is drawn by `js/theme.js`: colours, fonts, dirty slabs, dripping letters. Change a colour in `C` there and the whole game follows. The fonts are Rubik Wet Paint and Oswald, in `assets/fonts` with their licences (SIL Open Font License). The gore is in `js/meat.js` (shapes of torn and cut flesh), `js/gore.js` (how it looks) and `js/blood.js` (blood on the ground, mist, scraps and guts).
 
+## Voice chat
+
+Press the right stick in (or T) for the voice panel: **MY MIC**, **HEAR OTHERS** and a mute button for every player. The microphone is off until you switch it on, and your choice is remembered. Players within about 26 metres in the same place hear you, and voices come from the speaker's head. A name turns green while its player talks. Voices go directly between players (WebRTC, up to 9 at once) and stay out of recorded videos. Nobody hears you while the Quest menu is open or the headset is off.
+
 ## Camera
 
 Press the left stick in to hold the camera. Pick **first person** or **over the shoulder**, press **RECORD**, and put the camera away with the stick if you like: a small red light shows it is still recording. Videos are 1280×720 with the game's sound, up to 5 minutes each, and never leave the device by themselves.
@@ -92,7 +99,7 @@ Press the left stick in to hold the camera. Pick **first person** or **over the 
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs` and `monster.cjs`), `camera.cjs`, which records and saves real videos, and `mouse.cjs`.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `camera.cjs`, which records and saves real videos, and `mouse.cjs`.
 
 ## Reports and bans
 

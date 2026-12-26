@@ -2,7 +2,7 @@
 import { Round, OVER } from './rounds.js';
 import { areaAt } from './areas.js';
 export const PICK = 5, HEAD = 12, LONG = 240, TRY = 90; // seconds: countdown, head start, round, practice alone
-const REACH = .34;
+const REACH = .34, SWING = .5; // a swung fist gets further than a touch
 
 export class Hunt extends Round {
   constructor(o) { super('monster', o); this.who = -1; }
@@ -25,8 +25,8 @@ export class Hunt extends Round {
     const M = this.ids.get(this.who)?.alive && this.pose(this.who); if (this.n0 < 2) { if (!M || this.time >= TRY) this.end([], 'PRACTICE OVER'); return; }
     if (!M) return this.end(this.prey(), 'THE MONSTER LEFT');
     if (this.time > HEAD) for (const id of this.prey()) {
-      const P = this.pose(id); if (!P) continue; const h = P.head.p, near = [M.head, ...M.hands].some(o => Math.min(o.p.distanceTo(h), Math.hypot(o.p.x - h.x, o.p.y - h.y + .3, o.p.z - h.z)) < REACH);
-      if (near && !this.plan.wall(M.head.p.x, M.head.p.z, h.x, h.z)) this.out(id, 'monster');
+      const P = this.pose(id); if (!P) continue; const h = P.head.p, hit = this.fists().find(f => { const s = f.last && f.player === this.who ? f.vel.length() : 0; return s > 2.3 && s < 25 && f.p.distanceTo(h) < SWING && f.vel.dot(h.clone().sub(f.p)) > 0; }), near = hit || [M.head, ...M.hands].some(o => Math.min(o.p.distanceTo(h), Math.hypot(o.p.x - h.x, o.p.y - h.y + .3, o.p.z - h.z)) < REACH);
+      if (near && !this.plan.wall(M.head.p.x, M.head.p.z, h.x, h.z)) { this.smash(id, hit ? hit.vel.clone().normalize() : h.clone().sub(M.head.p).normalize(), this.who); this.out(id, 'monster'); }
     }
     const left = this.prey(); if (!left.length) this.end([this.who], `${this.name(this.who)} CAUGHT EVERYONE`); else if (this.time >= LONG) this.end(left, left.length > 1 ? 'THE SURVIVORS WIN' : `${this.name(left[0])} SURVIVED`);
   }

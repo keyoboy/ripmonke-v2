@@ -40,7 +40,7 @@ const REACH = {
   brain: b => !has(b, 'skullcap'),
 };
 export const VITAL = new Set(['heart', 'brain']);
-export const canReach = (b, name) => b.open && !b.sealed && (b.flags.sliced || (REACH[name] ? REACH[name](b) : true));
+export const canReach = (b, name) => b.open && !b.sealed && !b.flags.smashed && (b.flags.sliced || (REACH[name] ? REACH[name](b) : true));
 
 function rng(seed) { let a = seed >>> 0 || 1; return () => { a ^= a << 13; a ^= a >>> 17; a ^= a << 5; return (a >>> 0) / 4294967296; }; }
 
@@ -230,6 +230,26 @@ export class Ape {
     if (moved.length) New.gib = false;
     if (B.part === 'Body' || B.part === 'Head') if (!B.item && !B.flags.flap) this.alive = false;
     return { changed: [B], added: [New], from: B, moved, sliced: { n: keepPos ? m : n, B, New } };
+  }
+
+  /** The head bursts: jaw, eyes, brain and four pieces of skull fly off, and only the neck is left. */
+  op_smash({ b, id }) {
+    const B = this.body(b); if (!B || B.part !== 'Head' || B.gib || B.flags.smashed || this.bodies.has(id)) return null;
+    const up = [0, 1, 0], top = .418, high = g => { let s = 0; for (let i = 1; i < g.pos.length; i += 3) s += g.pos[i]; return s / (g.pos.length / 3) > top; }, rest = [], shell = [], added = [];
+    const put = (meshes, mass, item) => { if (!meshes.length) return; const N = { id: id + added.length, from: null, part: B.part, meshes, center: bounds(meshes).center, open: true, pristine: false, flags: { loose: true, smashed: true }, wounds: B.wounds.slice(), mass, gib: true, item }; this.bodies.set(N.id, N); added.push(N); };
+    const loose = [];
+    for (const m of B.meshes) {
+      if (m.kind === 'item' && m.name !== 'skullcap') { loose.push(m); continue; } if (m.name === 'spine' || m.name === 'neck' || (m.kind === 'gore' || m.kind === 'rag') && !high(m.geo)) { rest.push(m); continue; } if (m.kind === 'gore' || m.kind === 'rag') continue;
+      if (m.name === 'skull' || m.name === 'skullcap') { shell.push(m); continue; } const c = clipGeometry(m.geo, up, top); if (c) { if (c.neg) rest.push(m); if (c.pos) shell.push({ name: m.name, kind: m.kind, fur: m.fur, geo: c.pos }); } else (high(m.geo) ? shell : rest).push(m);
+    }
+    for (const [name, mass] of [['brain', .4], ['jaw', .3], ['eyeL', .1], ['eyeR', .1]]) put(loose.filter(m => m.name === name || (name === 'jaw' && m.name === 'tongue')), mass, name);
+    let parts = [shell]; for (const n of [norm([.9, .12, .42]), norm([-.42, .18, .9])]) { const d = dot(n, [0, .49, .02]); parts = parts.flatMap(L => { const P = [], N = []; for (const m of L) { const c = clipGeometry(m.geo, n, d), q = m.geo.pos; if (!c) { let s = 0; for (let i = 0; i < q.length; i += 3) s += q[i] * n[0] + q[i + 1] * n[1] + q[i + 2] * n[2]; (s / (q.length / 3) > d ? P : N).push(m); } else { if (c.pos) P.push({ name: m.name, kind: m.kind, fur: m.fur, geo: c.pos }); if (c.neg) N.push({ name: m.name, kind: m.kind, fur: m.fur, geo: c.neg }); } } return [P, N]; }); }
+    for (const L of parts) put(L, .4);
+    this.next = Math.max(this.next, id + added.length); this.alive = false; const out = { changed: [], added, from: B, smashed: B }, skin = rest.some(isSkin); B.flags.smashed = true; B.flags.face = false; B.open = true; B.pristine = false; B.sealed = false; B.meshes = rest;
+    if (skin) { this.stump(B, up, [0, top, 0], 0, rng(311 + this.id * 7), 'smash'); B.wounds.push([0, top, .02, .1]); out.changed.push(B); return out; }
+    // nothing to hang on to is left of it
+    for (const J of this.jointsOf(b)) { J.state = 2; const A = J.i === 0 && this.body(J.a); if (A) { this.stump(A, J.na, J.anchor, J.oa, rng(977 + this.id * 7), 0); out.changed.push(A); } }
+    this.bodies.delete(b); out.removed = [B]; return out;
   }
 
   op_gone({ b }) {

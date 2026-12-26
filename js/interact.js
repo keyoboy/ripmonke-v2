@@ -36,7 +36,7 @@ export class Hands {
       const pressed = n.grip && !h.grip; h.grip = n.grip;
       if (!n.grip) h.hold = null;
       if (pressed) this.grab(h);
-      if (h.hold) this.pull(h, dt); else { h.stress = 0; if (n.blade) this.cut(h, dt); else this.punch(h, inp.power); }
+      if (h.hold) this.pull(h, dt); else { h.stress = 0; if (n.blade) this.cut(h, dt); else this.punch(h, inp.power, inp.smash); }
     });
   }
 
@@ -164,13 +164,14 @@ export class Hands {
     return Math.abs(an);
   }
 
-  punch(h, power) {
-    const d = h.p.clone().sub(h.last), sp = h.vel.length(); if (h.cool || h.grip || sp < TUNE.punch || d.lengthSq() < 1e-8 || d.length() > .4) return; // over .4 m in one step is a tracking jump
+  punch(h, power, smash) {
+    const d = h.p.clone().sub(h.last), sp = h.vel.length(); if (smash && !h.grip && sp >= TUNE.punch && d.length() < .4 && this.headshot(h, d)) return; if (h.cool || h.grip || sp < TUNE.punch || d.lengthSq() < 1e-8 || d.length() > .4) return; // over .4 m in one step is a tracking jump
     const hit = this.sim.phys.world.castShape(h.last, ID, d, this.shape, 0, 1, true, undefined, TOUCH, undefined, undefined, this.filter(h)); if (!hit) return;
     const o = this.sim.byCollider.get(hit.collider.handle); if (!o) return;
     const [a, id] = o, rb = a.rb.get(id), dir = h.vel.clone().normalize();
     // arms brush past you all the time while climbing, so hitting yourself has to be on purpose
     if (rb.isKinematic() && (sp < 2.8 || dir.dot(v(rb.translation()).sub(h.p).normalize()) < .7)) return;
+    if (smash && !rb.isKinematic() && this.sim.smash(a, id, dir, h.player, h.i)) { h.cool = .22; return; } // your own head is safe
     const s = Math.min(sp, 9) * (power ? 3.2 : 1);
     const p = h.last.clone().addScaledVector(d, hit.time_of_impact).addScaledVector(dir, .05);
     h.cool = .22;
@@ -184,6 +185,11 @@ export class Hands {
     const j = a.model.jointsOf(id).find(x => x.b === id);
     if (j && s > 13) { const w = this.sim.toWorld(a, id, j.anchor); if (this.sim.op(a, { t: 'tear', j: j.i })) this.sim.onfx({ k: 'rip', p: arr(w), d: arr(dir), who: h.player, h: h.i, a: a.model.id, b: [j.a, j.b], r: j.anchor }); }
     else if (j && j.state === 0 && s > 7.2) { this.sim.op(a, { t: 'dis', j: j.i }); this.sim.onfx({ k: 'crack', p: arr(p), who: h.player, h: h.i }); }
+  }
+
+  /** HEAD SMASH FIST: a fist that gets to a head bursts it, even when it brushed an arm on the way. */
+  headshot(h, d) {
+    const L = d.lengthSq() || 1; for (const a of this.sim.apes.values()) { const rb = a.rb.get(1); if (!rb) continue; const c = v(rb.translation()), k = Math.max(0, Math.min(1, c.clone().sub(h.last).dot(d) / L)); if (h.last.clone().addScaledVector(d, k).distanceTo(c) < .15 && this.sim.smash(a, 1, h.vel.clone().normalize(), h.player, h.i)) { h.cool = .22; return true; } } return false;
   }
 
   cut(h, dt) {

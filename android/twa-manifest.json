@@ -13,7 +13,7 @@
   "navigationDividerColorDark": "#000000",
   "backgroundColor": "#10180C",
   "enableNotifications": false,
-  "enableMicrophone": false,
+  "enableMicrophone": true,
   "enableXRScene": false,
   "startUrl": "/ripmonke-v2/",
   "iconUrl": "https://keyoboy.github.io/ripmonke-v2/icons/icon-512.png",
@@ -22,8 +22,8 @@
     "path": "./android.keystore",
     "alias": "android"
   },
-  "appVersionName": "1.3.0",
-  "appVersionCode": 6,
+  "appVersionName": "1.4.0",
+  "appVersionCode": 7,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://keyoboy.github.io/ripmonke-v2/app.webmanifest",
@@ -46,5 +46,5 @@
   "fileHandlers": [],
   "launchHandlerClientMode": "",
   "displayOverride": [],
-  "appVersion": "1.3.0"
+  "appVersion": "1.4.0"
 }

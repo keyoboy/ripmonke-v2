@@ -25,6 +25,22 @@ const paper = () => canvas(512, (x, n) => { x.fillStyle = '#d2bd5e'; x.fillRect(
 const carpet = () => canvas(256, (x, n) => { x.fillStyle = '#9a8544'; x.fillRect(0, 0, n, n); speck(x, n, 9000, .22); });
 const ceiling = () => canvas(256, (x, n) => { x.fillStyle = '#cfc48e'; x.fillRect(0, 0, n, n); speck(x, n, 2500, .16); x.strokeStyle = '#8d8353'; x.lineWidth = 3; for (let i = 0; i < 4; i++) { x.strokeRect(i * 64, -4, 64, n + 8); x.strokeRect(-4, i * 64, n + 8, 64); } x.fillStyle = '#fffbe2'; x.fillRect(66, 66, 124, 60); });
 
+/** A desk with an old computer that finds public lobbies. at: the floor behind it; it looks along +z turned by yaw. */
+export function computer(parent, phys, net, at, yaw = 0, tip = '') {
+  const q = new T.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw), s = new Solid(), put = (x, y, z, h, k) => s.box(V(x, y, z).applyQuaternion(q).add(at), h, new T.Color(k), q);
+  put(0, .5, .42, [.85, .03, .38], 0x7a5a38); for (const x of [-.75, .75]) put(x, .24, .42, [.04, .24, .34], 0x54402a); // desk
+  put(0, .95, .26, [.52, .40, .15], 0xcfc7ae); put(0, .55, .28, [.2, .03, .14], 0xb9b196); put(0, .545, .62, [.3, .014, .1], 0xd9d2bb); for (let j = 0; j < 4; j++) for (let i = 0; i < 12; i++) put(-.25 + i * .0455, .563, .555 + j * .043, [.018, .005, .016], 0xf2eee0); put(.42, .545, .62, [.03, .014, .045], 0xd9d2bb);
+  phys.addBox(V(0, .27, .42).applyQuaternion(q).add(at), [.85, .27, .38], q); const m = s.mesh(flat()); m.castShadow = m.receiveShadow = true; parent.add(m);
+  const pc = new Panel(900, 660, .9); pc.mesh.position.copy(at).add(V(0, .96, .425).applyQuaternion(q)); pc.mesh.quaternion.copy(q); parent.add(pc.mesh);
+  pc.draw = p => {
+    p.title('MONKE-NET 95', 54); const all = net.everyone(), busy = net.role === 'busy';
+    if (net.role === 'solo' || busy) { p.button('public', busy ? 'CONNECTING…' : 'JOIN PUBLIC LOBBY', 70, 170, 760, 150, () => net.joinPublic(), { size: 50, disabled: busy, fill: C.main }); p.text('UP TO 20 PLAYERS. ANYONE CAN BE IN THERE AND TALK.', 450, 372, 30, C.text, 'center', 780); p.text("PLAYERS' DEVICES CONNECT TO EACH OTHER DIRECTLY,", 450, 424, 25, C.dim, 'center', 780); p.text('SO THEY CAN SEE YOUR INTERNET ADDRESS.', 450, 458, 25, C.dim, 'center', 780); }
+    else { p.text(net.room ? `PUBLIC LOBBY ${net.room}` : `ROOM ${net.code}`, 450, 168, 46, C.text, 'center'); p.text(`${all.length}/${net.limit} PLAYERS`, 450, 216, 28, C.dim, 'center'); all.forEach((o, i) => p.text((o.host ? '★ ' : '') + o.name, 60 + (i % 4) * 200, 268 + Math.floor(i / 4) * 42, 24, C.text, 'left', 190)); p.button('leave', 'LEAVE', 300, 480, 300, 76, () => net.leave(), { size: 34 }); }
+    p.text(net.message || tip, 450, 606, 28, net.bad ? C.bad : C.good, 'center', 800);
+  }; pc.refresh();
+  return pc;
+}
+
 /** net: for the computer. press(): the red button. */
 export function buildBackrooms(scene, phys, net, press, plan = maze()) {
   const g = new T.Group(), half = N * CELL / 2; scene.add(g); const pos = [], uv = [], col = [], idx = [];
@@ -40,16 +56,8 @@ export function buildBackrooms(scene, phys, net, press, plan = maze()) {
 
   // the waiting room: a computer, a red button and the way out
   const O = V((mid(ROOM.x0) + mid(ROOM.x1)) / 2, Y, mid(24)), zN = O.z - 4.5 + e, s = new Solid(), c = x => new T.Color(x), put = (x, y, z, h, k) => s.box(O.clone().add(V(x, y, z)), h, c(k)), back = zN - O.z;
-  put(-1.7, .5, back + .42, [.85, .03, .38], 0x7a5a38); for (const x of [-2.45, -.95]) put(x, .24, back + .42, [.04, .24, .34], 0x54402a); // desk
-  put(-1.7, .95, back + .26, [.52, .40, .15], 0xcfc7ae); put(-1.7, .55, back + .28, [.2, .03, .14], 0xb9b196); put(-1.7, .545, back + .62, [.3, .014, .1], 0xd9d2bb); for (let j = 0; j < 4; j++) for (let i = 0; i < 12; i++) put(-1.95 + i * .0455, .563, back + .555 + j * .043, [.018, .005, .016], 0xf2eee0); put(-1.28, .545, back + .62, [.03, .014, .045], 0xd9d2bb);
-  phys.addBox(O.clone().add(V(-1.7, .27, back + .42)), [.85, .27, .38]); put(1.5, .3, back + .55, [.24, .3, .24], 0x3a3a40); put(1.5, .61, back + .55, [.28, .02, .28], 0xe0b020); phys.addBox(O.clone().add(V(1.5, .315, back + .55)), [.28, .315, .28]); g.add(s.mesh(flat()));
-  const pc = new Panel(900, 660, .9); pc.mesh.position.copy(O).add(V(-1.7, .96, back + .425)); g.add(pc.mesh);
-  pc.draw = p => {
-    p.title('MONKE-NET 95', 54); const all = net.everyone(), busy = net.role === 'busy';
-    if (net.role === 'solo' || busy) { p.button('public', busy ? 'CONNECTING…' : 'JOIN PUBLIC LOBBY', 70, 170, 760, 150, () => net.joinPublic(), { size: 50, disabled: busy, fill: C.main }); p.text('UP TO 20 PLAYERS. ANYONE CAN BE IN THERE.', 450, 372, 30, C.text, 'center', 780); p.text("PLAYERS' DEVICES CONNECT TO EACH OTHER DIRECTLY,", 450, 424, 25, C.dim, 'center', 780); p.text('SO THEY CAN SEE YOUR INTERNET ADDRESS.', 450, 458, 25, C.dim, 'center', 780); }
-    else { p.text(net.room ? `PUBLIC LOBBY ${net.room}` : `ROOM ${net.code}`, 450, 168, 46, C.text, 'center'); p.text(`${all.length}/${net.limit} PLAYERS`, 450, 216, 28, C.dim, 'center'); all.forEach((o, i) => p.text((o.host ? '★ ' : '') + o.name, 60 + (i % 4) * 200, 268 + Math.floor(i / 4) * 42, 24, C.text, 'left', 190)); p.button('leave', 'LEAVE', 300, 480, 300, 76, () => net.leave(), { size: 34 }); }
-    p.text(net.message || 'PRESS THE RED BUTTON TO START A ROUND', 450, 606, 28, net.bad ? C.bad : C.good, 'center', 800);
-  }; pc.refresh();
+  put(1.5, .3, back + .55, [.24, .3, .24], 0x3a3a40); put(1.5, .61, back + .55, [.28, .02, .28], 0xe0b020); phys.addBox(O.clone().add(V(1.5, .315, back + .55)), [.28, .315, .28]); g.add(s.mesh(flat()));
+  const pc = computer(g, phys, net, O.clone().add(V(-1.7, 0, back)), 0, 'PRESS THE RED BUTTON TO START A ROUND');
   const btn = { g: new T.Group(), r: .15, down: 0, was: false }; btn.g.position.copy(O).add(V(1.5, .62, back + .55)); const rim = new T.Mesh(new T.CylinderGeometry(.19, .21, .05, 28), new T.MeshLambertMaterial({ color: 0x26262a })); rim.position.y = .02; btn.top = new T.Mesh(new T.CylinderGeometry(.15, .156, .08, 28), new T.MeshPhongMaterial({ color: 0xe02420, emissive: 0x500806, shininess: 60 })); btn.top.position.y = .065; btn.g.add(rim, btn.top); g.add(btn.g); btn.p = btn.g.position.clone().add(V(0, .1, 0)); btn.fire = press;
   const lab = sign('START ROUND', '', C.blood, 1.2); lab.position.copy(O).add(V(1.5, 1.35, back + .03)); g.add(lab); const big = sign('BE THE MONSTER', 'ONE HUNTS. THE REST HIDE.', C.gold, 2.6); big.position.copy(O).add(V(0, 2.3, back + .03)); g.add(big);
   const gate = portal(g, 'hub', O.clone().add(V(0, 0, 3.6)), O);

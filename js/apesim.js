@@ -129,6 +129,7 @@ export class ApeSim {
       if (r.flap) this.collide(a, r.from, rb0);
       a.stun = Math.max(a.stun, 1.6); a.bleed += r.flap ? 6 : 9; a.fear = 6;
     }
+    if (r.smashed) { for (const B of r.changed) if (a.rb.get(B.id)) this.collide(a, B, a.rb.get(B.id)); if (r.removed) a.joints.forEach((h, i) => { if (h && m.joints[i].state === 2) { this.phys.world.removeImpulseJoint(h.h, true); a.joints[i] = null; } }); a.stun = 9; a.bleed += 20; }
     if (r.torn) {
       const h = a.joints[r.torn.i]; if (h) { this.phys.world.removeImpulseJoint(h.h, true); a.joints[r.torn.i] = null; }
       for (const B of r.changed) if (a.rb.get(B.id)) this.collide(a, B, a.rb.get(B.id));
@@ -150,6 +151,13 @@ export class ApeSim {
     return r;
   }
 
+  /** A head bursts under a blow in direction d. Works on apes and on the bodies players wear. */
+  smash(a, id, d, who, h) {
+    const rb = a?.rb.get(id), B = a?.model.body(id); if (!rb || !B) return false; const c = v(rb.translation()), r = this.op(a, { t: 'smash', b: id, id: a.model.next }); if (!r) return false;
+    for (const N of r.added) { const o = a.rb.get(N.id); if (!o) continue; const away = v(o.translation()).sub(c).normalize(), k = () => Math.random() - .5; o.setLinvel(away.multiplyScalar(1.6 + Math.random() * 1.4).addScaledVector(d, 2.2 + Math.random() * 2).add(new V3(k(), 1.4 + Math.random(), k())), true); o.setAngvel({ x: k() * 24, y: k() * 24, z: k() * 24 }, true); }
+    if (a.owner === undefined && a.rb.get(0)) a.rb.get(0).applyImpulse(d.clone().multiplyScalar(24), true);
+    this.onfx({ k: 'smash', p: arr(c), d: arr(d), a: a.model.id, b: [a.model.body(id) ? id : 0], r: [0, .42, .01], ...(who !== undefined && { who, h }) }); return true;
+  }
   /** Something hurts: make a noise now and keep crying for a while. */
   ouch(a, voice, pain) {
     a.pain = Math.max(a.pain || 0, pain); if (a.next < 60) a.next = Math.min(a.next, .4);

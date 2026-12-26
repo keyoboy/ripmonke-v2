@@ -68,7 +68,8 @@ export class Fx {
     const p = f.p ? V(...f.p) : V(), d = f.d ? V(...f.d) : V(0, 1, 0); if (d.lengthSq() > 1) d.normalize(); const s = this.sound;
     if (f.k === 'punch') { s.play('punch', p, Math.min(1.4, .5 + f.s * .09)); if (f.bloody) { this.burst(p, d, Math.min(26, 5 + f.s * 2), 2.6); this.mist.puff(p, d, 2, .09); if (f.s > 5) this.fling(p, d, 2, 1.6); } }
     if (f.k === 'crack') { s.play('crack', p); this.burst(p, V(0, .3, 0), 4, 1); }
-    if (f.k === 'rip' || f.k === 'slice' || f.k === 'squelch') {
+    if (f.k === 'smash') { this.burst(p, V(0, 1, 0), 60, 3.4, .9); this.burst(p, d, 40, 4.6); this.mist.puff(p, V(0, .6, 0), 6, .24); this.bits.throw(p, V(0, .8, 0), 14, 3.4); }
+    if (f.k === 'rip' || f.k === 'slice' || f.k === 'squelch' || f.k === 'smash') {
       const small = f.k === 'squelch'; s.play(f.k, p); this.burst(p, d, small ? 14 : 46, f.k === 'slice' ? 4 : 2.8, .8); this.mist.puff(p, d, small ? 2 : 5, small ? .10 : .17); this.bits.throw(p, d, small ? 2 : f.k === 'rip' ? 9 : 5, 2.6); this.fling(p, d, small ? 2 : 6);
       this.wait(.3, () => { this.marks.add(V(p.x + d.x * .25, p.y, p.z + d.z * .25), small ? R(.35, .5) : R(.75, 1.05), { cell: 5 }); if (!small) for (let i = 0; i < 2; i++) this.marks.add(V(p.x + d.x * .3 + R(-.3, .3), p.y, p.z + d.z * .3 + R(-.3, .3)), R(.26, .5)); });
       if (f.b && f.r && !small) for (const b of f.b) this.wait(R(1.4, 2.4), () => this.pool(f.a, b, f.r, R(.45, .8)));
@@ -112,6 +113,7 @@ export class Sound {
     if (!this.c || this.c.state !== 'running') return; const o = this.bus(p, g), h = (...a) => this.hiss(o, ...a), t = (...a) => this.tone(o, ...a), wet = (n, a = 0) => { for (let i = 0; i < n; i++) h(a + R(0, .22), R(.03, .09), 'bandpass', R(300, 1500), R(180, 700), 5, R(.3, .9)); };
     if (k === 'punch') { t(0, .14, 'sine', 150, 48, 1); h(0, .07, 'lowpass', 1800, 300, 1, .8); if (Math.random() < .5) t(.03, .2, 'sawtooth', R(190, 260), R(110, 140), .10); }
     if (k === 'thump') { t(0, .11, 'sine', 125, 62, .8); h(0, .04, 'lowpass', 700, 200, 1, .5); } if (k === 'snap') { h(0, .03, 'highpass', 2600, 1200, 1, .9); t(0, .09, 'triangle', R(420, 760), R(90, 150), .35); wet(2, .01); } if (k === 'stretch') { h(0, .3, 'bandpass', R(260, 420), R(700, 1100), 9, .8); t(0, .28, 'sawtooth', R(60, 80), R(110, 150), .05); wet(3); }
+    if (k === 'smash') { t(0, .22, 'sine', 170, 36, 1.2); h(0, .09, 'lowpass', 2400, 240, 1, 1.1); for (let i = 0; i < 7; i++) h(.01 + i * .014 + R(0, .01), .045, 'bandpass', R(1200, 3600), 700, 3, 1.5); wet(12, .04); h(.05, .3, 'bandpass', 800, 260, 1.4, .8); }
     if (k === 'crack') { for (let i = 0; i < 4; i++) h(i * .018 + R(0, .01), .035, 'bandpass', R(1500, 3400), 900, 3, 1.3); t(0, .08, 'square', 220, 60, .25); t(.06, .3, 'sawtooth', R(300, 380), R(170, 210), .12); }
     if (k === 'rip') { h(0, .34, 'bandpass', 900, 2600, 1.4, .9); for (let i = 0; i < 7; i++) h(i * .035, .04, 'highpass', 1800, 900, 1, .5); wet(9, .1); t(.02, .1, 'square', 180, 50, .2); }
     if (k === 'squelch') { wet(8); t(0, .16, 'sine', 210, 70, .5); } if (k === 'slice') { h(0, .16, 'bandpass', 5200, 1600, 2, 1); t(0, .3, 'sine', 2900, 2100, .06); wet(6, .05); }
