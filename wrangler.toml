@@ -9,7 +9,7 @@ binding = "ASSETS"
 
 [vars]
 # Meta names that open the moderator door, separated by commas.
-MODERATORS = "actinuim"
+MODERATORS = "actinuim,gorillxvrtheog"
 # How many different players have to report somebody before the one-day ban starts.
 REPORTS_TO_BAN = "1"
 
