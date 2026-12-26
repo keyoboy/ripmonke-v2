@@ -8,6 +8,7 @@ h2{font-size:18px;margin:28px 0 10px}h2 b{background:var(--red);color:#1c0206;bo
 ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 li{background:var(--card);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}li strong{font-size:18px}li p{margin:2px 0 10px;color:var(--dim)}
 li.none{color:var(--dim)}.tag{font-size:13px;font-weight:700;color:var(--red);margin-left:8px}
+#live{margin:0;color:var(--dim)}#live b{font-size:40px;line-height:1.1;color:var(--ok);margin-right:6px}
 .tag.ok{color:var(--ok)}
 .row,.acts{display:flex;flex-wrap:wrap;gap:8px}
 button{font:600 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--go);color:#17062b;cursor:pointer}

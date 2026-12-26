@@ -1,5 +1,6 @@
 // Who you are, according to the Ripmonke server. The server signs a card for every player; everybody else can check it.
 const raw = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const BEAT = 12e4; // a game that is being played says so this often
 const TRIES = [2, 5, 15, 30, 60]; // seconds between attempts to reach the server
 /** The Store app starts the game with #app=1 and either &meta=<user id>.<one-time code>&key=<access token> or &why=<what went wrong>. Taken out of the address at once. */
 export function launchInfo(loc = location, hist = history, pwa = typeof window !== 'undefined' && window.getDigitalGoodsService !== undefined) {
@@ -36,6 +37,11 @@ export class Account {
   /** The last hour's players, newest first. */
   people() { return [...this.recent.values()].filter(o => Date.now() - o.at < 36e5).reverse(); }
   report(o, reason) { return this.call('report', { token: this.token, card: o.card, name: o.name, reason }); }
+  /** Call it often while playing. Says 'still here' every two minutes, and keeps `playing`: how many people play right now, or null when nobody knows. */
+  async here() {
+    const now = Date.now(); if (!this.on || this.state !== 'ok' || now - (this.beat || 0) < BEAT) return; this.beat = now; let n = null;
+    try { n = (await this.call('here', { token: this.token })).n; } catch (e) { if (e.status === 401) this.start(); } n = Number.isInteger(n) && n > 0 ? n : null; if (n !== this.playing) { this.playing = n; this.changed(); }
+  }
   /** Tells the server that you opened the mod menu; the moderator website lists who did. Without an account yet, it is told as soon as there is one. */
   async opened() { if (!this.on) return; const again = this.owed; this.owed = false; if (this.state !== 'ok') { this.owed = true; return; } try { await this.call('menu', { token: this.token }); } catch (e) { if (e.status === 401 && !again) { this.owed = true; this.start(); } } }
   /** Asks about yourself and the people in your room. Returns the ones who are banned. */

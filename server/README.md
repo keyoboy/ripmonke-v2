@@ -18,6 +18,10 @@ Knows who is who, keeps reports and one-day bans, and shows the **Ripmonke Moder
 
 Moderators open the server's address, log in with `MOD_PASSWORD` and press **Turn on notices**. The browser then shows a notice for every report, even when the page is closed. On an iPhone the page has to be added to the home screen first.
 
+## Active players
+
+A game that is being played reports in every two minutes. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
+
 ## Who used the mod menu
 
 The website lists everybody who opened the menu in the game: name, moderator or not, how often, and when. The server decides who is a moderator. Entries go away 90 days after the last time.

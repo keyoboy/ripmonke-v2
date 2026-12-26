@@ -17,7 +17,7 @@ function opened(m) {
 }
 async function load() {
   try {
-    const s = await call('state'), fresh = s.reports.filter(r => !r.done); key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = false; $('n').textContent = fresh.length; document.title = (fresh.length ? `(${fresh.length}) ` : '') + plain;
+    const s = await call('state'), fresh = s.reports.filter(r => !r.done); key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = false; $('n').textContent = fresh.length; $('live').firstElementChild.textContent = s.playing ?? 0; $('live').lastElementChild.textContent = s.playing === 1 ? 'player right now' : 'players right now'; document.title = (fresh.length ? `(${fresh.length}) ` : '') + plain;
     if (sure) return; const top = s.reports[0]?.id || 0; if (last !== null && top > last) say(`New report: ${s.reports[0].name}, ${s.reports[0].reason.toLowerCase()}`); last = top;
     fill($('new'), fresh, 'No new reports.', report); fill($('old'), s.reports.filter(r => r.done), 'Nothing here yet.', report); fill($('menu'), s.menu || [], 'Nobody has opened it yet.', opened); fill($('bans'), s.bans, 'Nobody is banned.', b => { const li = el('li'); li.append(el('strong', '', b.name || 'Unknown player'), el('p', '', `Until ${when(b.until)}. Reason: ${b.reason.toLowerCase()}`)); const a = el('div', 'acts'); a.append(act('Lift ban', 'lift', { pid: b.pid })); li.append(a); return li; });
   } catch (e) { if (e.status === 401) { $('desk').hidden = $('tools').hidden = true; $('login').hidden = e.message === 'setup'; if (e.message === 'setup') say('Almost ready. Add a MOD_PASSWORD secret in Cloudflare, then reload this page.'); } else say('No connection. Trying again soon.'); }

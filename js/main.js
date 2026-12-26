@@ -24,7 +24,7 @@ import { Arena } from './arena.js';
 import { Wallet, goodGift } from './wallet.js';
 import { buildShop } from './shop.js';
 import { dress, showOutfit } from './cosmetics.js';
-import { areaAt } from './areas.js';
+import { areaAt, sign } from './areas.js';
 import { Camera, videoList } from './camera.js';
 import { Voice, voicePanel } from './voice.js';
 import { computer } from './backrooms.js';
@@ -159,6 +159,8 @@ function mirrorOp(id, op) {
 // ---------------------------------------------------------------- panels
 board = lobbyBoard(net, prefs); board.mesh.position.copy(forest.board.p).add(V(0, .12, 0)); board.mesh.lookAt(forest.spawnPoint.clone().setY(board.mesh.position.y + .12)); lobby.add(board.mesh);
 const post = new T.MeshLambertMaterial({ color: 0x5b3d26 }); for (const x of [-.42, .42]) { const m = new T.Mesh(new T.CylinderGeometry(.035, .045, 1.5, 8), post); m.position.set(x, -.38, -.05); m.receiveShadow = true; board.mesh.add(m); }
+const crowd = sign('PLAYING NOW', '', C.blood, .9); crowd.position.set(0, .52, 0); crowd.visible = false; board.mesh.add(crowd); const showCrowd = () => { const n = acct.playing; crowd.visible = !!n; if (n) crowd.write(n === 1 ? '1 PLAYER' : `${n.toLocaleString('en-US')} PLAYERS`); };
+setInterval(() => { if (input.playing) acct.here().then(showCrowd); }, 2000);
 const help = new Panel(700, 800, .62); help.draw = p => { p.title('HOW TO PLAY', 50); [['MOVE', 'PUSH OFF THINGS WITH YOUR HANDS'], ['TURN', 'RIGHT STICK'], ['PUNCH', 'SWING AT AN APE'], ['GRAB', 'SQUEEZE GRIP'], ['HEAL', 'PRESS A OR B. YOUR OWN BODY COMES APART TOO'], ['CAMERA', 'PRESS THE LEFT STICK IN TO RECORD VIDEOS'], ['TALK', 'PRESS THE RIGHT STICK IN FOR VOICE CHAT'], ['PLAY ONLINE', 'USE THE COMPUTER NEXT TO THIS BOARD'], ['DISLOCATE', 'TWIST A LIMB, OR HOLD THE BODY AND PULL'], ['RIP OFF', 'KEEP PULLING'], ['PUT BACK', 'HOLD THE PIECE WHERE IT CAME FROM'], ['OPEN CHEST', 'GRAB THE GREY BELLY AND PULL'], ['ORGANS', 'RIBS FIRST, THEN HEART AND LUNGS'], ['GAME MODES', 'GO THROUGH THE BLUE PORTAL']].forEach(([a, b], i) => { p.text(a, 50, 142 + i * 47, 26, a === 'GAME MODES' ? C.gold : C.blood, 'left', 200); p.text(b, 262, 142 + i * 47, 21, C.text, 'left', 392); }); }; help.refresh();
 help.mesh.position.copy(board.mesh.position).add(V(-.95, 0, .42)); help.mesh.lookAt(forest.spawnPoint.clone().setY(help.mesh.position.y + .1)); lobby.add(help.mesh);
 { // the keypad sits on the trunk on the handle side of the door, on a block of wood that reaches into the bark
