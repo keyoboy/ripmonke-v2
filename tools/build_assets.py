@@ -443,6 +443,7 @@ for name, part, kind, o, colour in OUT:
     meta.append(e)
 open(os.path.join(ROOT, 'assets/ape.bin'), 'wb').write(blob)
 json.dump(dict(scale=SCALE, meshes=meta), open(os.path.join(ROOT, 'assets/ape.json'), 'w'), indent=0)
+sys.path.insert(0, os.path.join(ROOT, 'tools')); import fit_bones; fit_bones.fit(os.path.join(ROOT, 'assets'))  # nothing may poke out through the skin
 img = next(i for i in bpy.data.images if i.packed_file)
 open(os.path.join(ROOT, 'assets/ape.png'), 'wb').write(img.packed_file.data)
 for e in meta: print(e['part'], e['kind'], e['name'], e['tris'])
