@@ -9,7 +9,7 @@
 <style>
 :root{--bg:#0b1207;--card:#15200e;--text:#eef4e6;--soft:#b9c7ab;--gold:#ffd84f}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:400 18px/1.6 system-ui,sans-serif}
-header img{display:block;width:100%;max-height:72vh;object-fit:cover}
+header img{display:block;width:100%;height:auto;max-height:72vh;object-fit:cover}
 main{max-width:1040px;margin:0 auto;padding:36px 20px 64px}
 h1{font-size:clamp(30px,5vw,48px);line-height:1.12;margin:0 0 12px;text-wrap:balance}h2{font-size:28px;line-height:1.2;margin:56px 0 16px}h3{margin:0 0 4px;font-size:20px}
 p{margin:0 0 14px;max-width:66ch}a{color:var(--gold)}
@@ -22,7 +22,7 @@ figure{margin:0;background:var(--card);border-radius:12px;overflow:hidden}figure
 </style>
 </head>
 <body>
-<header><img src="site/cover.jpg" width="1600" height="900" alt="Ripmonke: a red, a purple and a green ape in a forest"></header>
+<header><picture><source media="(max-width:640px)" srcset="site/cover-square.jpg" width="1000" height="1000"><img src="site/cover.jpg" width="1600" height="900" alt="Ripmonke: three apes run through a dark forest while a one-eyed horned monster looms behind them"></picture></header>
 <main>
 <h1>Swing through the forest. Mess with the apes.</h1>
 <p>Ripmonke is a VR sandbox for Meta Quest. There is no joystick walking: you push off the ground, the trees and the rocks with your own hands. Spawn apes in every colour, take them apart, put them back together, then see who survives the game modes.</p>
@@ -32,12 +32,13 @@ figure{margin:0;background:var(--card);border-radius:12px;overflow:hidden}figure
 <h2>What's inside</h2>
 <div class="grid">
 <figure><img loading="lazy" src="site/forest.jpg" alt="Apes in the forest next to the game modes portal"><figcaption><h3>The forest</h3>Climb, spawn apes and meet friends. They wave, scratch, sulk and run away.</figcaption></figure>
-<figure><img loading="lazy" src="site/acid.jpg" alt="Green acid rising in a desert canyon"><figcaption><h3>Floor Is Acid</h3>Climb the canyon before the acid gets you. The last one standing wins.</figcaption></figure>
-<figure><img loading="lazy" src="site/blackout.jpg" alt="Lidar dots showing a room in the dark"><figcaption><h3>Blackout</h3>A pitch-black facility and a lidar scanner. Something else is in there.</figcaption></figure>
-<figure><img loading="lazy" src="site/hexagons.jpg" alt="Four coloured floors of hexagon tiles in the sky"><figcaption><h3>Hexagon Fall</h3>Four floors of tiles that drop once you touch them.</figcaption></figure>
-<figure><img loading="lazy" src="site/cosmetics.jpg" alt="An ape wearing a crown in the cosmetics hut"><figcaption><h3>Cosmetics</h3>Earn coins by playing and spend them on hats, shades and a golden cape.</figcaption></figure>
+<figure><img loading="lazy" src="site/acid.jpg" alt="Apes run up a cliff path above green acid in a desert canyon"><figcaption><h3>Floor Is Acid</h3>Climb the canyon before the acid gets you. The last one standing wins.</figcaption></figure>
+<figure><img loading="lazy" src="site/blackout.jpg" alt="Scanner dots show a hallway in the dark, and a red creature standing in it"><figcaption><h3>Blackout</h3>A pitch-black facility and a lidar scanner. Something else is in there.</figcaption></figure>
+<figure><img loading="lazy" src="site/hexagons.jpg" alt="Apes run over hexagon tiles in the sky while tiles drop away under them"><figcaption><h3>Hexagon Fall</h3>Four floors of tiles that drop once you touch them.</figcaption></figure>
+<figure><img loading="lazy" src="site/monster.jpg" alt="A one-eyed red monster chases apes through yellow backrooms hallways"><figcaption><h3>Be the Monster</h3>One player becomes the monster and hunts everybody else through the backrooms.</figcaption></figure>
+<figure><img loading="lazy" src="site/cosmetics.jpg" alt="An ape with a crown, sunglasses and a gold cape next to the cosmetics menu"><figcaption><h3>Cosmetics</h3>Earn coins by playing and spend them on hats, shades and a golden cape.</figcaption></figure>
 </div>
-<p style="margin-top:20px">There's also <strong>Be the Monster</strong>, where one player hunts everybody else through the backrooms. Play with friends using a 5-letter code, or join a public lobby with up to 20 players.</p>
+<p style="margin-top:20px">Play with friends using a 5-letter code, or join a public lobby with up to 20 players.</p>
 
 <h2 id="help">Help</h2>
 <ul>
