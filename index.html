@@ -19,6 +19,8 @@ h1 b{color:#d9131c;text-shadow:0 5px 0 #6b0508}
 button{font-family:inherit;font-weight:800;font-size:20px;line-height:1;padding:18px 28px;min-height:56px;border:0;border-radius:12px;cursor:pointer;background:#a24bff;color:#fff}
 button#desk{background:#f4f1e4;color:#1b2512}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:4px solid #ffd84f;outline-offset:3px}
 p{margin:0 0 8px;max-width:68ch}kbd{font:700 14px/1 inherit;background:#f4f1e422;border-radius:5px;padding:3px 7px}
+#videos h2{margin:14px 0 8px;font-size:22px}#videos ul{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px;max-width:720px}#videos li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#0b1207cc;border-radius:12px;padding:8px}
+#videos img{width:96px;height:54px;object-fit:cover;border-radius:6px;background:#000}#videos span{flex:1 1 180px}#videos button{font-size:16px;padding:12px 16px;min-height:44px}#videos .quiet{background:#f4f1e422}
 #paused{position:fixed;inset:auto 0 12% 0;margin:auto;width:max-content}
 #dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fffc;box-shadow:0 0 3px #000}
 #title:not([hidden])~#dot{display:none}
@@ -32,7 +34,8 @@ p{margin:0 0 8px;max-width:68ch}kbd{font:700 14px/1 inherit;background:#f4f1e422
   <p id="load">Growing the forest…</p>
   <p id="note" role="status"></p>
   <p>Open this page in your Quest browser for VR. Cartoon apes, lots of blood.</p>
-  <p>Mouse: <kbd>WASD</kbd> move, <kbd>F</kbd> spawn ape, <kbd>click</kbd> / <kbd>right click</kbd> punch, hold <kbd>Q</kbd> and <kbd>E</kbd> to grab with each hand, <kbd>wheel</kbd> pull, <kbd>R</kbd> twist, <kbd>H</kbd> heal yourself, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> hand signs, <kbd>M</kbd> menu once unlocked.</p>
+  <p>Mouse: <kbd>WASD</kbd> move, <kbd>F</kbd> spawn ape, <kbd>click</kbd> / <kbd>right click</kbd> punch, hold <kbd>Q</kbd> and <kbd>E</kbd> to grab with each hand, <kbd>wheel</kbd> pull, <kbd>R</kbd> twist, <kbd>H</kbd> heal yourself, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> hand signs, <kbd>C</kbd> camera, <kbd>V</kbd> its view, <kbd>B</kbd> record, <kbd>M</kbd> menu once unlocked.</p>
+  <section id="videos" hidden></section>
   <p><a href="privacy.html" style="color:#ffd84f">Privacy policy</a></p>
 </main>
 <button id="paused" hidden>Click to keep playing</button>
@@ -40,7 +43,7 @@ p{margin:0 0 8px;max-width:68ch}kbd{font:700 14px/1 inherit;background:#f4f1e422
 <script>
 // Says which file is the problem when the game cannot start.
 {
-  const FILES = ['js/main.js', 'js/stage.js', 'js/assets.js', 'js/physics.js', 'js/apesim.js', 'js/interact.js', 'js/ape.js', 'js/apeview.js', 'js/slice.js', 'js/forest.js', 'js/locomotion.js', 'js/fx.js', 'js/flesh.js', 'js/fingers.js', 'js/anim.js', 'js/spine.js', 'js/mood.js', 'js/scanner.js', 'js/report.js', 'js/account.js', 'js/config.js', 'js/arena.js', 'js/areas.js', 'js/canyon.js', 'js/hex.js', 'js/facility.js', 'js/hound.js', 'js/rounds.js', 'js/hunt.js', 'js/backrooms.js', 'js/monster.js', 'js/wallet.js', 'js/cosmetics.js', 'js/shop.js', 'js/panel.js', 'js/menu.js', 'js/net.js', 'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.js', 'vendor/peerjs.min.js', 'assets/ape.json', 'assets/ape.bin', 'assets/ape.png', 'assets/hound.json', 'assets/hound.bin', 'assets/monster.json', 'assets/monster.bin'];
+  const FILES = ['js/main.js', 'js/stage.js', 'js/assets.js', 'js/physics.js', 'js/apesim.js', 'js/interact.js', 'js/ape.js', 'js/apeview.js', 'js/slice.js', 'js/forest.js', 'js/locomotion.js', 'js/fx.js', 'js/flesh.js', 'js/fingers.js', 'js/anim.js', 'js/spine.js', 'js/mood.js', 'js/scanner.js', 'js/report.js', 'js/account.js', 'js/config.js', 'js/arena.js', 'js/areas.js', 'js/canyon.js', 'js/hex.js', 'js/facility.js', 'js/hound.js', 'js/rounds.js', 'js/hunt.js', 'js/backrooms.js', 'js/monster.js', 'js/wallet.js', 'js/cosmetics.js', 'js/shop.js', 'js/panel.js', 'js/menu.js', 'js/net.js', 'js/film.js', 'js/camera.js', 'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.js', 'vendor/peerjs.min.js', 'assets/ape.json', 'assets/ape.bin', 'assets/ape.png', 'assets/hound.json', 'assets/hound.bin', 'assets/monster.json', 'assets/monster.bin'];
   const note = document.getElementById('note'), load = document.getElementById('load'); let busy = false;
   const tell = t => { note.textContent = t; load.hidden = true; };
   const diagnose = async why => {

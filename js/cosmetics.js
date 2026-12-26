@@ -25,6 +25,6 @@ export function model(i, asset) { const g = new T.Group(), id = ITEMS[i].id; if 
 /** Puts the items in `mask` on an avatar. */
 export function dress(av, mask, asset) {
   if (av.worn === mask) return; av.worn = mask; for (const o of av.outfit || []) o.parent?.remove(o); av.outfit = []; av.cape = null;
-  ITEMS.forEach((it, i) => { if (!(mask >> i & 1)) return; const back = it.slot === 'back'; if (!back && av.local) return; /* you would only see it from the inside */ const o = model(i, asset), part = av.parts[back ? 'Body' : 'Head']; o.position.copy(part.userData.pivot).negate(); part.add(o); av.outfit.push(o); if (back) av.cape = o.userData.cape; });
+  ITEMS.forEach((it, i) => { if (!(mask >> i & 1)) return; const back = it.slot === 'back', o = model(i, asset); o.userData.mine = !back && av.local; /* only for the camera: you would see it from the inside */ const part = av.parts[back ? 'Body' : 'Head']; o.position.copy(part.userData.pivot).negate(); part.add(o); av.outfit.push(o); if (back) av.cape = o.userData.cape; });
 }
-export function showOutfit(av, on, dt) { for (const o of av.outfit || []) o.visible = on; if (on && av.cape && av.root.visible) av.cape.tick(dt); }
+export function showOutfit(av, on, dt) { for (const o of av.outfit || []) o.visible = on && !o.userData.mine; if (on && av.cape && av.root.visible) av.cape.tick(dt); }

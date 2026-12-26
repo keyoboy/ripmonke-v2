@@ -25,6 +25,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 | Thumbs up | Grip with your finger on the trigger, thumb off the buttons | hold 2 |
 | Fist | Grip with your finger on the trigger, thumb on a button or the stick | hold 3 |
 | Finger gun | Grip, index finger and thumb both up | |
+| Camera | Press the left stick in | C (V changes the view, B records) |
 | COOLSKI MENU | Y or X on the left hand | M |
 
 - **Dislocate** by twisting a limb, or hold the body with one hand and pull with the other. **Keep pulling** to rip it off.
@@ -70,6 +71,12 @@ Codes go through the free public PeerJS service, and players then connect to eac
 
 Kick and Ban only work for the host. A ban sticks to that friend's browser for 1-5 days, so clearing browser data gets round it.
 
+## Camera
+
+Press the left stick in to hold the camera. Pick **first person** or **over the shoulder**, press **RECORD**, and put the camera away with the stick if you like: a small red light shows it is still recording. Videos are 1280×720 with the game's sound, up to 5 minutes each, and never leave the device by themselves.
+
+**SAVE** puts a video in the Downloads folder. Every video is also listed on the title screen, with Save, Share (where the browser can) and Delete. They are MP4 where the browser can make one, otherwise WebM. The code is in `js/film.js` and `js/camera.js`.
+
 ## Changing things
 
 - `js/interact.js` `TUNE`: how hard it is to punch, dislocate and rip
@@ -79,7 +86,7 @@ Kick and Ban only work for the host. A ban sticks to that friend's browser for 1
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs` and `monster.cjs`), and `mouse.cjs`.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs` and `monster.cjs`), `camera.cjs`, which records and saves real videos, and `mouse.cjs`.
 
 ## Reports and bans
 
