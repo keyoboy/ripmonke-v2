@@ -1,4 +1,5 @@
 // Ripmonke: ties the forest, apes, hands, menus and friends together.
+import { findHeadset, headsetHelp } from './headset.js';
 import * as T from '../vendor/three.module.js';
 import { loadApe } from './assets.js';
 import { makeWorld } from './physics.js';
@@ -368,10 +369,12 @@ function hush() { const c = sound.c; if (!c) return; if (document.hidden || inpu
 document.addEventListener('visibilitychange', hush);
 const begin = () => { input.playing = true; $('title').hidden = true; sound.start(); };
 $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
-const vr = $('vr'), can = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false);
-vr.textContent = can ? 'Enter VR' : 'No headset found'; vr.disabled = !can; $('desk').disabled = false; $('load').hidden = true;
+const vr = $('vr');
+const seekVR = async () => { const h = await findHeadset(navigator.xr); vr.textContent = h.ok ? 'Enter VR' : 'Try VR again'; vr.disabled = false; $('note').textContent = h.ok ? '' : headsetHelp(navigator.userAgent, h.why); return h.ok; };
+const can = await seekVR(); navigator.xr?.addEventListener?.('devicechange', seekVR); // Quest Link may start after this page did
+$('desk').disabled = false; $('load').hidden = true;
 const enter = async (from = openVR) => { try { const s = await from(); if (!s) return false; begin(); $('note').textContent = ''; if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { film.stop(); film.hide(); input.playing = false; menu.mesh.visible = talk.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); return true; } catch (e) { $('note').textContent = "VR didn't start: " + e.message; return false; } };
-vr.onclick = () => enter();
+vr.onclick = async () => { if (await seekVR()) enter(); };
 if (params.has('debug')) window.rm = { voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';
