@@ -217,9 +217,11 @@ export function buildForest(scene, phys, lobby = scene) {
 
   const button = (p, r, col, icon) => { const g = new T.Group(); g.position.copy(p); const rim = new T.Mesh(new T.CylinderGeometry(r * 1.25, r * 1.4, .05, 24), new T.MeshLambertMaterial({ color: 0x33302c })), top = new T.Mesh(new T.CylinderGeometry(r, r * 1.04, .07, 24), new T.MeshPhongMaterial({ color: col, emissive: new T.Color(col).multiplyScalar(.25), shininess: 60 })); rim.position.y = .02; top.position.y = .065; g.add(rim, top); lobby.add(g); return { g, top, r, p: p.clone().add(V(0, .1, 0)), down: 0 }; };
   const spawnBtn = button(V(2.02, spawnTop, -2.52), .12, 0xe02420), clearBtn = button(V(2.3, spawnTop, -2.86), .055, 0x2f8fff);
+  // TEMPORARY: a small button on the river bed that opens the moderator door. Search for riverBtn to remove it.
+  const riverZ = 3.3, riverX = streamX(riverZ), riverBtn = button(V(riverX, height(riverX, riverZ), riverZ), .055, 0xff2a1a);
 
   return {
-    time, sun, shadeMesh: shade, spawnBtn, clearBtn, hinge, placeDoor, doorAt: D, doorFace: f, spawnPoint: V(0, height(0, 1.5) + 1, 1.5), height,
+    time, sun, shadeMesh: shade, spawnBtn, clearBtn, riverBtn, hinge, placeDoor, doorAt: D, doorFace: f, spawnPoint: V(0, height(0, 1.5) + 1, 1.5), height,
     board: { p: V(.1, height(.1, -3.5) + .82, -3.5), look: V(.2, .8, .2) },
     shade(list) { const M = new T.Matrix4(), q = new T.Quaternion(); shade.count = Math.min(24, list.length); for (let i = 0; i < shade.count; i++) { const [p, y, r] = list[i], k = r * (1 + Math.max(0, p.y - y) * .4); shade.setMatrixAt(i, M.compose(V(p.x, y + .02, p.z), q, V(k, 1, k))); } shade.instanceMatrix.needsUpdate = true; },
   };

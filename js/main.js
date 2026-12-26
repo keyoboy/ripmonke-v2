@@ -142,9 +142,10 @@ const net = new Net({
 sim.addSelf(0); net.worn = wallet.look; look(0, wallet.look);
 // who you are, according to the server
 const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.hostname), acct = new Account({ url: local8 ? params.get('server') || '' : SERVER, store, device, name: prefs.name, login: launch.login, why: launch.why, changed: () => {
-  prefs.locked = !!acct.name; net.name = acct.name || prefs.name; net.card = acct.card; net.pid = acct.pid; if (acct.state === 'banned' && net.role !== 'solo') { net.leave(); net.say(acct.stop, true); say('YOU WERE REPORTED AND BANNED', 6); } else if (acct.state === 'banned') net.say(acct.stop, true); if (acct.state === 'ok' && !acct.mod) shutMenu(); board?.refresh(); reports?.refresh();
+  prefs.locked = !!acct.name; net.name = acct.name || prefs.name; net.card = acct.card; net.pid = acct.pid; if (acct.state === 'banned' && net.role !== 'solo') { net.leave(); net.say(acct.stop, true); say('YOU WERE REPORTED AND BANNED', 6); } else if (acct.state === 'banned') net.say(acct.stop, true); if (acct.state === 'ok' && !acct.mod && !river) shutMenu(); board?.refresh(); reports?.refresh();
 } });
 if (acct.on) { net.gate = async c => { const o = await acct.read(c); return o && !(await acct.check([o.p])).includes(o.p) ? o : null; }; net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
+let river = false; // TEMPORARY: the riverBtn was pressed, so the menu stays open for this visit
 const shutMenu = () => { state.unlocked = false; if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'speed', 'longArms', 'superPunch', 'blades']) state[k] = false; };
 const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.refresh(); };
 const pidOf = c => { try { return JSON.parse(atob(c.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).p; } catch { return ''; } };
@@ -239,8 +240,9 @@ document.addEventListener('pointerlockchange', () => { input.calm = performance.
 const knob = () => forest.hinge.userData.knob.getWorldPosition(V());
 const lookAtPoint = (p, r) => { const d = p.clone().sub(me.head.p), l = d.length(); return l < 2.4 && V(0, 0, -1).applyQuaternion(me.head.q).multiplyScalar(l).add(me.head.p).distanceTo(p) < r; };
 const nearDoor = () => { const u = forest.hinge.userData; return lookAtPoint(forest.hinge.localToWorld(V(u.width / 2, u.height / 2, 0)), .5); };
-const nearButton = () => (arena.area !== 'forest' ? (b => b && (() => { b.down = 1; b.fire(); }))(arena.buttons().find(b => lookAtPoint(b.p, .3))) : lookAtPoint(forest.spawnBtn.p, .17) ? () => { forest.spawnBtn.down = 1; wantSpawn(); } : lookAtPoint(forest.clearBtn.p, .1) ? () => { forest.clearBtn.down = 1; wantClear(); } : null);
+const nearButton = () => (arena.area !== 'forest' ? (b => b && (() => { b.down = 1; b.fire(); }))(arena.buttons().find(b => lookAtPoint(b.p, .3))) : lookAtPoint(forest.spawnBtn.p, .17) ? () => { forest.spawnBtn.down = 1; wantSpawn(); } : lookAtPoint(forest.clearBtn.p, .1) ? () => { forest.clearBtn.down = 1; wantClear(); } : lookAtPoint(forest.riverBtn.p, .1) ? () => { forest.riverBtn.down = 1; riverPress(); } : null);
 const locked = () => { sound.play('deny', forest.hinge.position); say('MODERATORS ONLY. USE THE HAND SCANNER', 3); };
+function riverPress() { if (acct.state === 'banned') { locked(); return; } if (door.goal > .5) return; river = true; door.goal = 1.9; door.wait = .9; sound.play('unlock', forest.hinge.position); } // TEMPORARY
 function useDoor(dt) {
   const H = forest.hinge, u = H.userData; let open = u.open;
   // only the hand scanner opens it. Grip the open door to shut it, which locks it again.
@@ -257,7 +259,7 @@ function useDoor(dt) {
   if (Math.abs(open - u.open) > .0008) { u.open = open; forest.placeDoor(); if (Math.abs(open - door.shown) > .12) { door.shown = open; sound.play('creak', H.position); } }
   if (open > .8 && !state.unlocked) { state.unlocked = true; sound.play('unlock'); say(input.vr ? 'COOLSKI MENU UNLOCKED! PRESS Y' : 'COOLSKI MENU UNLOCKED! PRESS M', 8); buzz(0, 1, 300); }
 }
-function pressButtons(dt) { for (const [b, f] of arena.area === 'forest' ? [[forest.spawnBtn, wantSpawn], [forest.clearBtn, wantClear]] : arena.buttons().map(b => [b, b.fire])) { b.down = Math.max(0, b.down - dt * 3); const on = input.vr && me.hands.some((h, i) => { const d = h.p.clone().sub(b.p), hit = Math.hypot(d.x, d.z) < b.r + .05 && d.y > -.08 && d.y < .075; if (hit && !b.was) buzz(i, .8, 60); return hit; }); if (on && !b.was) { b.down = 1; sound.play('click', b.p); f(); } b.was = on; b.top.position.y = .065 - .04 * Math.min(1, b.down * 2); } }
+function pressButtons(dt) { for (const [b, f] of arena.area === 'forest' ? [[forest.spawnBtn, wantSpawn], [forest.clearBtn, wantClear], [forest.riverBtn, riverPress]] : arena.buttons().map(b => [b, b.fire])) { b.down = Math.max(0, b.down - dt * 3); const on = input.vr && me.hands.some((h, i) => { const d = h.p.clone().sub(b.p), hit = Math.hypot(d.x, d.z) < b.r + .05 && d.y > -.08 && d.y < .075; if (hit && !b.was) buzz(i, .8, 60); return hit; }); if (on && !b.was) { b.down = 1; sound.play('click', b.p); f(); } b.was = on; b.top.position.y = .065 - .04 * Math.min(1, b.down * 2); } }
 const plats = [null, null];
 function platforms() { for (const i of [0, 1]) { const want = state.platforms && !loco.off[i] && input.squeeze[i] && !input.holding[i] && door.held !== i; if (want && !plats[i] && !plats.wait?.[i]) { const p = me.hands[i].p.clone().add(V(0, -.075, 0)); plats[i] = phys.addBox(p, [.17, .015, .17]); const m = myAvatar.plat[i]; m.position.copy(p); m.visible = true; sound.play('click', p, .5); } if (!want && plats[i]) { phys.remove(plats[i]); plats[i] = null; myAvatar.plat[i].visible = false; } } }
 
