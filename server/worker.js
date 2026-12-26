@@ -32,13 +32,14 @@ export class Book extends DurableObject {
   async open() {
     this.q('CREATE TABLE IF NOT EXISTS players (pid TEXT PRIMARY KEY, name TEXT, meta INTEGER, seen INTEGER)'); this.q('CREATE TABLE IF NOT EXISTS bans (pid TEXT PRIMARY KEY, until INTEGER, reason TEXT, by TEXT)');
     this.q('CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, name TEXT, by TEXT, byName TEXT, reason TEXT, done INTEGER DEFAULT 0)'); this.q('CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, at INTEGER)');
+    this.q('CREATE TABLE IF NOT EXISTS menu (pid TEXT PRIMARY KEY, name TEXT, mod INTEGER, times INTEGER, first INTEGER, last INTEGER)');
     const K = this.ctx.storage; let k = await K.get('keys');
     if (!k) { const pair = async () => { const p = await crypto.subtle.generateKey(EC, true, ['sign', 'verify']); return { priv: await crypto.subtle.exportKey('jwk', p.privateKey), pub: b64(await crypto.subtle.exportKey('raw', p.publicKey)) }; }; k = { card: await pair(), push: await pair(), salt: b64(crypto.getRandomValues(new Uint8Array(32))) }; await K.put('keys', k); }
     this.keys = k; const priv = j => crypto.subtle.importKey('jwk', j, EC, false, ['sign']); this.cardKey = await priv(k.card.priv); this.pushKey = await priv(k.push.priv); this.cardPub = await crypto.subtle.importKey('raw', unb64(k.card.pub), EC, false, ['verify']); this.salt = await crypto.subtle.importKey('raw', unb64(k.salt), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     if (!await K.getAlarm()) await K.setAlarm(Date.now() + DAY);
   }
   /** Once a day: forget what is no longer needed. */
-  async alarm() { const old = Date.now() - KEEP; this.q('DELETE FROM reports WHERE at < ?', old); this.q('DELETE FROM players WHERE seen < ?', old); this.q('DELETE FROM bans WHERE until < ?', Date.now()); await this.ctx.storage.setAlarm(Date.now() + DAY); }
+  async alarm() { const old = Date.now() - KEEP; this.q('DELETE FROM reports WHERE at < ?', old); this.q('DELETE FROM players WHERE seen < ?', old); this.q('DELETE FROM menu WHERE last < ?', old); this.q('DELETE FROM bans WHERE until < ?', Date.now()); await this.ctx.storage.setAlarm(Date.now() + DAY); }
   async hash(s) { return b64(await crypto.subtle.sign('HMAC', this.salt, enc.encode(s))); }
   /** Signed text anyone with the public key can check. kind keeps a card from being used as a token. */
   async sign(kind, o) { const p = b64(enc.encode(JSON.stringify({ k: kind, ...o }))); return p + '.' + b64(await crypto.subtle.sign(SIG, this.cardKey, enc.encode(p))); }
@@ -67,7 +68,7 @@ export class Book extends DurableObject {
     } catch { return null; }
   }
   async handle(path, b, ip, cookie, origin) {
-    const f = { 'GET /api/config': () => ({ key: this.keys.card.pub, app: this.app().id, reasons: REASONS }), 'GET /api/health': () => this.health(), 'POST /api/session': () => this.session(b, ip), 'POST /api/check': () => this.check(b), 'POST /api/report': () => this.report(b, origin), 'POST /mod/login': () => this.login(b, ip) }[path];
+    const f = { 'GET /api/config': () => ({ key: this.keys.card.pub, app: this.app().id, reasons: REASONS }), 'GET /api/health': () => this.health(), 'POST /api/session': () => this.session(b, ip), 'POST /api/check': () => this.check(b), 'POST /api/report': () => this.report(b, origin), 'POST /api/menu': () => this.opened(b), 'POST /mod/login': () => this.login(b, ip) }[path];
     if (f) { const r = await f(); return r.body ? r : { body: r }; }
     if (path === 'GET /mod/state' && !this.env.MOD_PASSWORD) return { status: 401, body: { error: 'setup' } };
     const who = path.includes(' /mod/') && await this.read('mod', cookie); if (!who || who.w !== await this.hash('pw' + this.env.MOD_PASSWORD)) return { status: path.includes(' /mod/') ? 401 : 404, body: { error: 'log in' } };
@@ -85,6 +86,12 @@ export class Book extends DurableObject {
   }
   /** Am I banned, and is anybody in my room? */
   async check(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'log in' } }; const l = (Array.isArray(b.pids) ? b.pids : []).filter(p => typeof p === 'string' && p.length < 40).slice(0, 20); return { ban: this.ban(me.p), gone: l.filter(p => this.ban(p)) }; }
+  /** Somebody opened the mod menu. Whether they are a moderator is decided here, not by the game. */
+  async opened(b) {
+    const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; if (this.many('m' + me.p, 60, 36e5)) return { ok: true };
+    const p = this.q('SELECT name, meta FROM players WHERE pid = ?', me.p)[0]; if (!p) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; const now = Date.now(), mod = p.meta && p.name && this.mods().includes(p.name.toLowerCase()) ? 1 : 0;
+    this.q('INSERT INTO menu VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(pid) DO UPDATE SET name = excluded.name, mod = excluded.mod, times = times + 1, last = excluded.last', me.p, p.name || 'MONKE', mod, now, now); return { ok: true };
+  }
   async report(b, origin) {
     const me = await this.read('token', b.token), t = await this.read('card', b.card, DAY); if (!me) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; if (!t) return { status: 400, body: { error: 'THAT PLAYER IS UNKNOWN' } }; if (t.p === me.p) return { status: 400, body: { error: "YOU CAN'T REPORT YOURSELF" } };
     const reason = REASONS.includes(b.reason) ? b.reason : 'OTHER', now = Date.now(); if (this.ban(me.p)) return { status: 403, body: { error: 'YOU ARE BANNED' } };
@@ -99,11 +106,11 @@ export class Book extends DurableObject {
   async login(b, ip) { const pw = this.env.MOD_PASSWORD; if (!pw) return { status: 401, body: { error: 'setup' } }; if (this.many('l' + ip, 8, 9e5)) return { status: 429, body: { error: 'Too many tries. Wait 15 minutes.' } }; const w = await this.hash('pw' + pw); if (typeof b.password !== 'string' || await this.hash('pw' + b.password) !== w) return { status: 401, body: { error: 'Wrong password' } }; return { body: { ok: true }, cookie: await this.sign('mod', { w, e: Date.now() + 30 * DAY }) }; }
   moderate(path, b) {
     const pid = typeof b.pid === 'string' ? b.pid.slice(0, 40) : '';
-    if (path === 'GET /mod/state') { const now = Date.now(); return { body: { push: this.keys.push.pub, reports: this.q('SELECT r.*, b.until FROM reports r LEFT JOIN bans b ON b.pid = r.target AND b.until > ? ORDER BY r.id DESC LIMIT 200', now), bans: this.q('SELECT b.*, p.name FROM bans b LEFT JOIN players p ON p.pid = b.pid WHERE b.until > ? ORDER BY b.until DESC LIMIT 200', now) } }; }
+    if (path === 'GET /mod/state') { const now = Date.now(); return { body: { push: this.keys.push.pub, reports: this.q('SELECT r.*, b.until FROM reports r LEFT JOIN bans b ON b.pid = r.target AND b.until > ? ORDER BY r.id DESC LIMIT 200', now), menu: this.q('SELECT m.*, b.until FROM menu m LEFT JOIN bans b ON b.pid = m.pid AND b.until > ? ORDER BY m.last DESC LIMIT 200', now), bans: this.q('SELECT b.*, p.name FROM bans b LEFT JOIN players p ON p.pid = b.pid WHERE b.until > ? ORDER BY b.until DESC LIMIT 200', now) } }; }
     if (path === 'POST /mod/done') { this.q('UPDATE reports SET done = 1 WHERE id = ?', b.id | 0); return { body: { ok: true } }; }
     if (path === 'POST /mod/lift' && pid) { this.q('DELETE FROM bans WHERE pid = ?', pid); this.q('UPDATE reports SET done = 1 WHERE target = ?', pid); return { body: { ok: true } }; }
     if (path === 'POST /mod/ban' && pid) { this.setBan(pid, Math.max(1, Math.min(30, b.days | 0)), 'MODERATOR', 'moderator'); return { body: { ok: true } }; }
-    if (path === 'POST /mod/forget' && pid) { this.q('DELETE FROM players WHERE pid = ?', pid); this.q('DELETE FROM reports WHERE target = ? OR by = ?', pid, pid); this.q('DELETE FROM bans WHERE pid = ?', pid); return { body: { ok: true } }; }
+    if (path === 'POST /mod/forget' && pid) { this.q('DELETE FROM players WHERE pid = ?', pid); this.q('DELETE FROM reports WHERE target = ? OR by = ?', pid, pid); this.q('DELETE FROM bans WHERE pid = ?', pid); this.q('DELETE FROM menu WHERE pid = ?', pid); return { body: { ok: true } }; }
     if (path === 'POST /mod/push') { if (typeof b.endpoint !== 'string' || !PUSH.test(b.endpoint) || b.endpoint.length > 1500) return { status: 400, body: { error: 'This browser is not supported' } }; this.q('INSERT OR REPLACE INTO push VALUES (?, ?)', b.endpoint, Date.now()); return { body: { ok: true } }; }
     if (path === 'POST /mod/logout') return { body: { ok: true }, cookie: '' };
     return { status: 404, body: { error: 'unknown' } };

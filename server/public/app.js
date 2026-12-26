@@ -10,11 +10,16 @@ function report(r) {
   if (r.until) a.append(act('Lift ban', 'lift', { pid: r.target })); a.append(act('Ban for 7 days', 'ban', { pid: r.target, days: 7 }, 'bad', 'Press again to ban for 7 days')); if (!r.done) a.append(act('Mark as handled', 'done', { id: r.id }));
   a.append(act("Delete this player's data", 'forget', { pid: r.target }, 'bad', 'Press again to delete')); li.append(a); return li;
 }
+function opened(m) {
+  const li = el('li'); li.append(el('strong', '', m.name), el('span', m.mod ? 'tag ok' : 'tag', m.mod ? 'Moderator' : 'Not a moderator')); if (m.until) li.append(el('span', 'tag', 'Banned until ' + when(m.until)));
+  li.append(el('p', '', m.times === 1 ? `Opened it once, ${when(m.last)}` : `Opened it ${m.times} times. Last: ${when(m.last)}. First: ${when(m.first)}`)); const a = el('div', 'acts');
+  if (m.until) a.append(act('Lift ban', 'lift', { pid: m.pid })); else if (!m.mod) a.append(act('Ban for 7 days', 'ban', { pid: m.pid, days: 7 }, 'bad', 'Press again to ban for 7 days')); a.append(act("Delete this player's data", 'forget', { pid: m.pid }, 'bad', 'Press again to delete')); li.append(a); return li;
+}
 async function load() {
   try {
     const s = await call('state'), fresh = s.reports.filter(r => !r.done); key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = false; $('n').textContent = fresh.length; document.title = (fresh.length ? `(${fresh.length}) ` : '') + plain;
     if (sure) return; const top = s.reports[0]?.id || 0; if (last !== null && top > last) say(`New report: ${s.reports[0].name}, ${s.reports[0].reason.toLowerCase()}`); last = top;
-    fill($('new'), fresh, 'No new reports.', report); fill($('old'), s.reports.filter(r => r.done), 'Nothing here yet.', report); fill($('bans'), s.bans, 'Nobody is banned.', b => { const li = el('li'); li.append(el('strong', '', b.name || 'Unknown player'), el('p', '', `Until ${when(b.until)}. Reason: ${b.reason.toLowerCase()}`)); const a = el('div', 'acts'); a.append(act('Lift ban', 'lift', { pid: b.pid })); li.append(a); return li; });
+    fill($('new'), fresh, 'No new reports.', report); fill($('old'), s.reports.filter(r => r.done), 'Nothing here yet.', report); fill($('menu'), s.menu || [], 'Nobody has opened it yet.', opened); fill($('bans'), s.bans, 'Nobody is banned.', b => { const li = el('li'); li.append(el('strong', '', b.name || 'Unknown player'), el('p', '', `Until ${when(b.until)}. Reason: ${b.reason.toLowerCase()}`)); const a = el('div', 'acts'); a.append(act('Lift ban', 'lift', { pid: b.pid })); li.append(a); return li; });
   } catch (e) { if (e.status === 401) { $('desk').hidden = $('tools').hidden = true; $('login').hidden = e.message === 'setup'; if (e.message === 'setup') say('Almost ready. Add a MOD_PASSWORD secret in Cloudflare, then reload this page.'); } else say('No connection. Trying again soon.'); }
 }
 $('login').onsubmit = async e => { e.preventDefault(); try { await call('login', { password: $('pw').value }); $('pw').value = ''; say(''); load(); } catch (x) { say(x.message); } };

@@ -176,7 +176,7 @@ menu = coolskiMenu(state, net, { playing: () => !!arena?.playing, leave: () => {
 }); menu.mesh.visible = false; scene.add(menu.mesh); board.refresh(); menu.refresh();
 let hint = null; const say = (t, s = 6) => { if (hint) scene.remove(hint); hint = nameTag(t, true); hint.material.depthTest = false; hint.material.fog = false; hint.renderOrder = 20; hint.scale.multiplyScalar(1.5); hint.userData.t = s; scene.add(hint); };
 function toggleMenu() {
-  if (!state.unlocked) { if (arena.playing) { arena.quit(); return; } say('MODERATORS ONLY: USE THE HAND SCANNER ON THE TREE', 3); return; } film.hide(); talk.mesh.visible = false; menu.home(); menu.refresh(); menu.mesh.visible = !menu.mesh.visible; sound.play('click', null, .8);
+  if (!state.unlocked) { if (arena.playing) { arena.quit(); return; } say('MODERATORS ONLY: USE THE HAND SCANNER ON THE TREE', 3); return; } film.hide(); talk.mesh.visible = false; menu.home(); menu.refresh(); menu.mesh.visible = !menu.mesh.visible; if (menu.mesh.visible) acct.opened(); sound.play('click', null, .8);
   if (menu.mesh.visible && !input.vr) { const f = V(0, 0, -1).applyQuaternion(me.head.q); menu.mesh.position.copy(me.head.p).addScaledVector(f, .55); menu.mesh.quaternion.copy(me.head.q); }
 }
 

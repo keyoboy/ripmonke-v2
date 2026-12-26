@@ -24,7 +24,7 @@ export class Account {
   }
   take(o) {
     this.pid = o.pid; this.token = o.token; try { this.store?.setItem('rm2-token', o.token); } catch { /* private mode */ }
-    if (o.ban) this.banned(o.ban); else { Object.assign(this, { state: 'ok', name: o.name || '', mod: !!o.mod, card: o.card, until: 0, reason: '' }); this.timer = setTimeout(() => this.start(), 36e5); this.changed(); } // cards last two hours
+    if (o.ban) this.banned(o.ban); else { Object.assign(this, { state: 'ok', name: o.name || '', mod: !!o.mod, card: o.card, until: 0, reason: '' }); this.timer = setTimeout(() => this.start(), 36e5); this.changed(); if (this.owed) this.opened(); } // cards last two hours
   }
   banned(b) { Object.assign(this, { state: 'banned', until: b.until, reason: b.reason || '', mod: false, card: '' }); clearTimeout(this.timer); this.timer = setTimeout(() => this.start(), Math.min(6e5, Math.max(5000, b.until - Date.now() + 2000))); this.changed(); }
   /** Why you can't play online right now, or ''. */
@@ -36,6 +36,8 @@ export class Account {
   /** The last hour's players, newest first. */
   people() { return [...this.recent.values()].filter(o => Date.now() - o.at < 36e5).reverse(); }
   report(o, reason) { return this.call('report', { token: this.token, card: o.card, name: o.name, reason }); }
+  /** Tells the server that you opened the mod menu; the moderator website lists who did. Without an account yet, it is told as soon as there is one. */
+  async opened() { if (!this.on) return; const again = this.owed; this.owed = false; if (this.state !== 'ok') { this.owed = true; return; } try { await this.call('menu', { token: this.token }); } catch (e) { if (e.status === 401 && !again) { this.owed = true; this.start(); } } }
   /** Asks about yourself and the people in your room. Returns the ones who are banned. */
   async check(pids) { if (this.state !== 'ok') return []; try { const o = await this.call('check', { token: this.token, pids }); if (o.ban) this.banned(o.ban); return o.gone || []; } catch (e) { if (e.status === 401) this.start(); return []; } }
 }

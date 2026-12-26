@@ -18,6 +18,10 @@ Knows who is who, keeps reports and one-day bans, and shows the **Ripmonke Moder
 
 Moderators open the server's address, log in with `MOD_PASSWORD` and press **Turn on notices**. The browser then shows a notice for every report, even when the page is closed. On an iPhone the page has to be added to the home screen first.
 
+## Who used the mod menu
+
+The website lists everybody who opened the menu in the game: name, moderator or not, how often, and when. The server decides who is a moderator. Entries go away 90 days after the last time.
+
 ## Settings, in `wrangler.toml` (top folder)
 
 - `MODERATORS`: Meta names that open the moderator door, separated by commas.
