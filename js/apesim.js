@@ -15,7 +15,8 @@ export const MAX_APES = 8, MAX_GIBS = 70;
 
 export class ApeSim {
   constructor(phys, asset) {
-    this.phys = phys; this.asset = asset; this.apes = new Map(); this.selves = new Map(); this.nextId = 1; this.time = 0;
+    this.phys = phys; this.asset = asset; this.apes = new Map(); this.selves = new Map(); this.nextId = 1; this.time = 0; this.still = false; // still: apes stand there and do nothing by themselves
+   
     this.byCollider = new Map(); this.onop = () => {}; this.onfx = () => {}; this.players = () => [];
   }
 
@@ -199,12 +200,12 @@ export class ApeSim {
     a.standing = false; let pose = null;
     if (might && arms) {
       const dist = this.phys.ground(bp, 1.4);
-      let near = null, nd = 5; for (const p of this.players()) { const d = p.distanceTo(bp); if (d < nd) { nd = d; near = p; } }
-      const scared = near && a.fear > 0; a.next -= dt;
-      if (a.next < 0) { if (scared) a.next = .3; else this.decide(a, near && nd < 2.6, whole); }
+      let near = null, nd = 5; if (this.still) { a.walk = 0; a.ran = false; } else for (const p of this.players()) { const d = p.distanceTo(bp); if (d < nd) { nd = d; near = p; } }
+      const scared = near && a.fear > 0; if (!this.still) a.next -= dt;
+      if (a.next < 0 && !this.still) { if (scared) a.next = .3; else this.decide(a, near && nd < 2.6, whole); }
       if (scared) { a.yaw = Math.atan2(bp.x - near.x, bp.z - near.z); a.walk = 1.6; a.ran = true; } else if (a.ran) { a.ran = false; a.walk = 0; }
       else if (near && nd < 1.7) { a.yaw = Math.atan2(near.x - bp.x, near.z - bp.z); a.walk = 0; }
-      if (Math.hypot(bp.x, bp.z) > 24) a.yaw = Math.atan2(-bp.x, -bp.z);
+      if (!this.still && Math.hypot(bp.x, bp.z) > 24) a.yaw = Math.atan2(-bp.x, -bp.z);
       // look where you are going: turn away from trees and rocks
       a.scan = (a.scan || 0) - dt; if (a.walk && a.scan < 0) { a.scan = .2; const f = new V3(Math.sin(a.anim.yaw), .12, Math.cos(a.anim.yaw)), hit = this.phys.cast(bp, f.multiplyScalar(.55 + a.walk * .4), .14); a.dodge = hit && hit.n.y < .6 ? a.dodge || (hit.n.x * Math.cos(a.anim.yaw) - hit.n.z * Math.sin(a.anim.yaw) > 0 ? 1.5 : -1.5) : 0; if (a.dodge && !scared) { a.yaw += a.dodge * .4; } }
       const grip = [2, 4, 6, 3, 5, 7].find(i => a.held.get(i) > this.time - .1 && linked.has(i));
@@ -220,7 +221,7 @@ export class ApeSim {
         body.applyImpulse({ x: c((pose.fwd.x * sp - lv.x) * 7) * M * dt * .6, y: Math.min(f, 32) * M * dt, z: c((pose.fwd.z * sp - lv.z) * 7) * M * dt * .6 }, true);
       }
       this.steer(body, bq, pose.body, might * .22, 9);
-    } else if (might && Math.random() < dt * 2.5) { // armless, but not done yet
+    } else if (might && !this.still && Math.random() < dt * 2.5) { // armless, but not done yet
       body.applyTorqueImpulse({ x: (Math.random() - .5) * 1.6, y: (Math.random() - .5), z: (Math.random() - .5) * 1.6 }, true);
     }
     const grabbed = [...a.held.values()].some(t => t > this.time - .1);

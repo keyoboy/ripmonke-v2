@@ -36,6 +36,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Flesh:** keep pulling a dislocated limb and the skin and sinew stretch, then snap string by string.
 - **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body.
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
+- **Menu tabs for moderators:** TELEPORT shows any map without starting a round. APES spawns an ape in the colour you pick and switches ape AI on or off for the whole room (apes only live in the forest). COINS gives anybody in the room, or yourself, an amount or infinite coins. In somebody else's room the host checks the moderator's signed card (`net.js`, `admin`), and whoever gets coins checks it again.
 - **The menu** is behind the door in the big tree. Hold your hand on the scanner beside it (or click it). The door only opens for Meta names listed under `MODERATORS` in `wrangler.toml`, and shutting it locks it again. The name comes from Meta through the Store app, so typing it doesn't help.
 
 ## Game modes

@@ -12,7 +12,7 @@ import { launch, scene, renderer, camera, openVR, early } from './stage.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
-import { Ape, cleanColor } from './ape.js';
+import { Ape, COLORS, cleanColor } from './ape.js';
 import { initApeView, ApeView, Avatar, nameTag } from './apeview.js';
 import { buildForest, height } from './forest.js';
 import { Locomotion } from './locomotion.js';
@@ -20,7 +20,7 @@ import { Fx, Sound } from './fx.js';
 import { Panel, C } from './panel.js';
 import { coolskiMenu, lobbyBoard } from './menu.js';
 import { Arena } from './arena.js';
-import { Wallet } from './wallet.js';
+import { Wallet, goodGift } from './wallet.js';
 import { buildShop } from './shop.js';
 import { dress, showOutfit } from './cosmetics.js';
 import { areaAt } from './areas.js';
@@ -70,12 +70,22 @@ function stretchFlesh(dt) {
   if (creak < 0) { const t = flesh.list.find(t => t.on && t.left && t.speed > .12 && t.reach < 1); if (t) { creak = .28; const p = fleshAt(t.id, t.a, t.rim.A.c); if (p) sound.play('stretch', p, .7); } }
 }
 
-function spawnFor(head) {
+function spawnFor(head, color) {
   if (areaAt(head.p.y) !== 'forest') return;
   const f = V(0, 0, -1).applyQuaternion(head.q); f.y = 0; if (f.lengthSq() < .01) f.set(0, 0, -1); f.normalize();
   const p = head.p.clone().addScaledVector(f, 1.7).add(V((Math.random() - .5) * .8, 0, (Math.random() - .5) * .8)); if (head.p.distanceTo(forest.spawnBtn.p) < 1.8) p.set(.2 + (Math.random() - .5) * 1.4, 0, -.7 + (Math.random() - .5) * 1.2); // the button drops apes in the clearing
-  p.y = height(p.x, p.z) + .55; if (Math.hypot(p.x, p.z) > 24) p.set(0, .6, 0); sim.spawn(p, Math.atan2(head.p.x - p.x, head.p.z - p.z)); sim.onfx({ k: 'spawn', p: p.toArray() });
+  p.y = height(p.x, p.z) + .55; if (Math.hypot(p.x, p.z) > 24) p.set(0, .6, 0); sim.spawn(p, Math.atan2(head.p.x - p.x, head.p.z - p.z), undefined, color); sim.onfx({ k: 'spawn', p: p.toArray() });
 }
+const setStill = on => { sim.still = on; net.cast({ t: 'ai', still: on }); };
+/** Only whoever runs the room gets here, with orders from a moderator: the net only passes those on. */
+function admin(id, m) {
+  if (m.do === 'spawn') { const P = id === net.me ? me : players.get(id)?.ready && players.get(id).cur; if (P) spawnFor(P.head, Number.isInteger(m.c) && m.c >= 0 && m.c < COLORS.length ? m.c : undefined); }
+  else if (m.do === 'still') setStill(m.on === true);
+  else if (m.do === 'clear') clearAll();
+  else if (m.do === 'coins') { const g = typeof m.inf === 'boolean' ? { inf: m.inf } : goodGift(m.n) ? { n: m.n } : null; if (!g) return; if (m.to === net.me) gift(g); else net.tell(m.to, { t: 'coins', by: id, ...g }); }
+}
+const order = m => { net.role === 'client' ? net.send({ t: 'admin', ...m }) : admin(net.me, m); };
+function gift(g, mine = false) { const text = wallet.gift(g); if (!text) return text; shop.panel.refresh(); sound.play('coin'); if (!mine) say(`A MODERATOR GAVE YOU: ${text}`.replace('GAVE YOU: NO MORE', 'TOOK AWAY YOUR'), 4); return text; }
 const wantSpawn = () => { net.role === 'client' ? net.send({ t: 'spawn' }) : spawnFor(me.head); }, clearAll = () => { sim.clear(); fx.clear(); flesh.clear(); net.cast({ t: 'fx', f: { k: 'clear' } }); }, wantClear = () => { net.role === 'client' ? net.send({ t: 'clear' }) : clearAll(); };
 
 // ---------------------------------------------------------------- players
@@ -111,11 +121,14 @@ const net = new Net({
   changed: () => { if (ready) meet(); board?.refresh(); menu?.refresh(); arena?.places.monster?.pc.refresh(); }, joined: (id, name) => addPlayer(id, name), left: dropPlayer, pose: setPose, wear: look,
   heal: healFor, game: (id, m) => arena.asked(id, m),
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
-  state: () => ({ games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
-  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); furs.clear(); look(net.me, wallet.look); },
-  ended: () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.addSelf(0); furs.clear(); look(0, wallet.look); arena.reset(); },
+  admin, state: () => ({ still: sim.still, games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
+  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); furs.clear(); look(net.me, wallet.look); },
+  ended: () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0); furs.clear(); look(0, wallet.look); arena.reset(); },
   msg: m => {
     if (m.t === 'op') mirrorOp(m.a, m.o);
+    else if (m.t === 'ai') { sim.still = m.still === true; if (menu.shown()) menu.refresh(); }
+    else if (m.t === 'no') say('THE ROOM COULD NOT CONFIRM YOU ARE A MODERATOR', 4);
+    else if (m.t === 'coins') acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) gift(m); }); // only from someone the server calls a moderator
     else if (['g', 'out', 'won', 'tiles', 'hit', 'hound', 'roar'].includes(m.t)) arena.on(m);
     else if (m.t === 'fx') { if (m.f.k === 'clear') { fx.clear(); flesh.clear(); } else show(m.f); }
     else if (m.t === 'b') for (const o of readBodies(m.d)) { const P = views.get(o.a)?.parts.get(o.b); if (P) { P.tp.set(...o.p); P.tq.set(...o.q).normalize(); if (P.fresh) { P.g.position.copy(P.tp); P.g.quaternion.copy(P.tq); P.fresh = false; } } }
@@ -148,7 +161,11 @@ help.mesh.position.copy(board.mesh.position).add(V(-.95, 0, .42)); help.mesh.loo
   const wood = new T.Mesh(new T.BoxGeometry(.42, .59, .34), new T.MeshLambertMaterial({ color: 0x5b3d26 })); wood.position.z = -.19; wood.receiveShadow = true; pad.mesh.add(wood); lobby.add(pad.mesh);
 }
 reports = reportBoard(acct, sound); reports.mesh.position.copy(board.mesh.position).add(V(.98, 0, .42)); reports.mesh.lookAt(forest.spawnPoint.clone().setY(reports.mesh.position.y + .1)); lobby.add(reports.mesh); for (const x of [-.3, .3]) { const m = new T.Mesh(new T.CylinderGeometry(.035, .045, 1.4, 8), post); m.position.set(x, -.45, -.05); reports.mesh.add(m); }
-menu = coolskiMenu(state, net, { playing: () => !!arena?.playing, leave: () => { menu.mesh.visible = false; arena.leave(); } }); menu.mesh.visible = false; scene.add(menu.mesh); board.refresh(); menu.refresh();
+menu = coolskiMenu(state, net, { playing: () => !!arena?.playing, leave: () => { menu.mesh.visible = false; arena.leave(); } }, {
+  area: () => arena?.area ?? 'forest', touring: () => !!arena?.touring, visit: a => { menu.mesh.visible = false; arena.visit(a); }, purse: () => wallet.purse, still: () => sim.still,
+  spawn: c => order({ do: 'spawn', c }), clear: () => order({ do: 'clear' }), setStill: on => { sim.still = on; order({ do: 'still', on }); },
+  coins: (to, g) => { if (to === net.me) return gift(g, true); order({ do: 'coins', to, ...g }); const who = net.others().find(o => o.id === to)?.name || 'MONKE'; return 'inf' in g ? `${g.inf ? 'INFINITE COINS FOR' : 'NO MORE INFINITE COINS FOR'} ${who}` : `${g.n.toLocaleString('en-US')} COINS FOR ${who}`; },
+}); menu.mesh.visible = false; scene.add(menu.mesh); board.refresh(); menu.refresh();
 let hint = null; const say = (t, s = 6) => { if (hint) scene.remove(hint); hint = nameTag(t); hint.material.depthTest = false; hint.material.fog = false; hint.renderOrder = 20; hint.scale.multiplyScalar(1.5); hint.userData.t = s; scene.add(hint); };
 function toggleMenu() {
   if (!state.unlocked) { if (arena.playing) { arena.quit(); return; } say('MODERATORS ONLY: USE THE HAND SCANNER ON THE TREE', 3); return; } film.hide(); menu.home(); menu.refresh(); menu.mesh.visible = !menu.mesh.visible; sound.play('click', null, .8);

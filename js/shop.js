@@ -31,8 +31,8 @@ export function buildShop(lobby, phys, height, asset, wallet, changed, sound) {
   phys.addCylinder(O.clone().add(stand).add(V(0, .4, 0)), .4, .2);
   const p = new Panel(900, 960, .92); p.mesh.position.copy(O).add(V(D - .09, 1.04, -.42)); p.mesh.rotation.y = -Math.PI / 2; lobby.add(p.mesh);
   p.draw = () => {
-    p.title('COSMETICS', 58); p.text(`${wallet.coins} COINS`, 450, 158, 50, '#ffd21c', 'center');
-    ITEMS.forEach((it, i) => { const y = 206 + i * 104, own = wallet.has(i), on = wallet.on(i), can = wallet.coins >= it.price; p.text(it.name, 50, y + 32, 34, C.text, 'left', 520); p.text(own ? 'YOURS' : `${it.price} COINS`, 50, y + 70, 24, own ? C.good : can ? '#ffd21c' : C.dim);
+    p.title('COSMETICS', 58); p.text(`${wallet.purse} COINS`, 450, 158, 50, '#ffd21c', 'center');
+    ITEMS.forEach((it, i) => { const y = 206 + i * 104, own = wallet.has(i), on = wallet.on(i), can = wallet.can(i); p.text(it.name, 50, y + 32, 34, C.text, 'left', 520); p.text(own ? 'YOURS' : `${it.price} COINS`, 50, y + 70, 24, own ? C.good : can ? '#ffd21c' : C.dim);
       p.button(it.id, on ? 'TAKE OFF' : own ? 'PUT ON' : 'BUY', 600, y + 8, 250, 80, () => { const ok = own ? wallet.wear(i) : wallet.buy(i); if (ok) { sound.play(own ? 'click' : 'coin'); update(); changed(); } }, { size: 32, disabled: !own && !can, fill: on ? '#0b3f7a' : own ? undefined : '#5a4300' }); });
     p.text(`WIN BE THE MONSTER: +${PAY.win}`, 450, 858, 27, C.dim, 'center', 800); p.text(`LAST IN THE OTHER MODES: +${PAY.coins} EVERY ${PAY.every} SECONDS`, 450, 902, 27, C.dim, 'center', 800);
   };
