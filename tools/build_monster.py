@@ -11,7 +11,7 @@ def part(bone):
     b = bone.replace('.', '')
     return PARTS.index(b) if b in PARTS else PARTS.index('Hand' + b[-1])
 bpy.data.objects['EmberPixel Rig'].data.pose_position = 'REST'
-pos, nor, col, si, sw, idx = [], [], [], [], [], []; base = 0
+pos, nor, col, si, sw, idx = [], [], [], [], [], []; base = own = 0
 for o in (o for o in bpy.data.objects if o.type == 'MESH'):
     if o.name.startswith('Mutation'):
         m = o.modifiers.new('Less', 'DECIMATE'); m.ratio = KEEP[o.name.split('| ')[1].split('.')[0]]
@@ -27,8 +27,10 @@ for o in (o for o in bpy.data.objects if o.type == 'MESH'):
                 for g in V.groups: w[part(names[g.group])] += g.weight
                 k = np.argsort(-w)[:2]; s = w[k].sum() or 1; si.append(k); sw.append(w[k] / s)
             tris.append(seen[key])
-    idx += tris; base += len(seen); print(o.name, len(seen), len(tris) // 3)
+    idx += tris; base += len(seen)
+    if not o.name.startswith('Mutation'): own = len(idx)  # the ape's own body comes first, see js/models.js
+    print(o.name, len(seen), len(tris) // 3)
 P, N, W = (np.array(a, '<f4') for a in (pos, nor, sw)); I = np.array(idx, '<u4'); C = np.array(col, 'u1'); A = np.array(si, 'u1')
 open(os.path.join(ROOT, 'assets', 'monster.bin'), 'wb').write(b''.join(x.tobytes() for x in (P, N, W, I, C, A)))
-json.dump({'verts': len(P), 'index': len(I)}, open(os.path.join(ROOT, 'assets', 'monster.json'), 'w'))
+json.dump({'verts': len(P), 'index': len(I), 'own': own}, open(os.path.join(ROOT, 'assets', 'monster.json'), 'w'))
 print('verts', len(P), 'tris', len(I) // 3, P.min(0), P.max(0))

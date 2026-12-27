@@ -1,7 +1,7 @@
 // Draws apes (whole, open and in pieces) and player avatars.
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometry } from './slice.js';
-import { PARTS, JOINTS, S, COLORS } from './ape.js';
+import { PARTS, JOINTS, S, COLORS, ROBOT } from './ape.js';
 import { basis } from './anim.js';
 import { Spine } from './spine.js';
 import { goreMaterial, furMaterial, setWounds, bloodied } from './gore.js';
@@ -12,13 +12,15 @@ import { C, FONT, words, smear, ink } from './theme.js';
 // The arms reach into the chest and the shoulders into the head: [middle z, half width, half depth, from this height up]
 const IN_CHEST = [.010, .158, .127, -1], IN_HEAD = [.026, .097, .092, .374];
 
-let tex, baseFurs, wornFurs, goreMat; const cache = new Map();
+let tex, tin, baseFurs, wornFurs, others, goreMat; const cache = new Map();
+const hide = (wounds, color, shape) => furMaterial(shape === ROBOT ? tin : tex, wounds, shape ? 0 : color, shape); // only the ape's own fur can be dyed
 
 export async function initApeView(base = 'assets/') {
-  tex = await new THREE.TextureLoader().loadAsync(base + 'ape.png');
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.magFilter = THREE.LinearFilter;
+  const load = async f => { const t = await new THREE.TextureLoader().loadAsync(base + f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.magFilter = THREE.LinearFilter; return t; };
+  [tex, tin] = await Promise.all([load('ape.png'), load('robot.webp').catch(e => { console.warn('robot.webp', e); return null; })]); tin ||= tex;
   baseFurs = COLORS.map((_, i) => furMaterial(tex, [], i));
   wornFurs = COLORS.map((_, i) => { const m = furMaterial(tex, [], i); m.side = THREE.FrontSide; return m; });
+  others = [1, 2].map(s => [hide([], 0, s), hide([], 0, s)]); for (const o of others) o[1].side = THREE.FrontSide; // [apes, worn by players]
   goreMat = goreMaterial();
 }
 
@@ -48,12 +50,12 @@ export class ApeView {
     for (const k of ['fur', 'gore']) if (P[k]) { P.g.remove(P[k]); P[k] = null; }
     const mk = (list, mat) => {
       let geo;
-      if (B.pristine) { const k = B.part; if (!cache.has(k)) cache.set(k, toBuffer(mergeGeometry(list.map(m => m.geo)))); geo = cache.get(k); }
+      if (B.pristine) { const k = B.part + (this.model.shape || ''); if (!cache.has(k)) cache.set(k, toBuffer(mergeGeometry(list.map(m => m.geo)))); geo = cache.get(k); }
       else { const g = mergeGeometry(list.map(m => tagged(m, B))); if (!g) return null; geo = toBuffer(g); P.own.push(geo); }
       const o = new THREE.Mesh(geo, mat); o.position.set(-B.center[0], -B.center[1], -B.center[2]); o.receiveShadow = true; P.g.add(o); return o;
     };
     const fur = B.meshes.filter(m => m.fur), loose = B.flags.spine ? B.meshes.find(m => m.name === 'spine') : null, gore = B.open ? B.meshes.filter(m => !m.fur && m !== loose) : [];
-    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = furMaterial(tex, B.wounds, this.model.color)) : this.worn ? wornFurs[this.model.color] : baseFurs[this.model.color]));
+    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = hide(B.wounds, this.model.color, this.model.shape)) : this.model.shape ? others[this.model.shape - 1][+this.worn] : this.worn ? wornFurs[this.model.color] : baseFurs[this.model.color]));
     if (gore.length) P.gore = mk(gore, goreMat);
     if (P.mat) { setWounds(P.mat, B.wounds); this.sides(P, B); }
     const old = P.spine; if (old) { this.root.remove(old.mesh); old.dispose(); P.spine = null; }
@@ -61,7 +63,7 @@ export class ApeView {
     P.center = B.center;
   }
   /** This piece's own fur, for when it no longer looks like everyone else's. */
-  own(B) { const P = this.parts.get(B.id); if (!P) return null; if (!P.mat) { P.mat = furMaterial(tex, B.wounds, this.model.color); if (P.fur) P.fur.material = P.mat; } this.sides(P, B); return P.mat; }
+  own(B) { const P = this.parts.get(B.id); if (!P) return null; if (!P.mat) { P.mat = hide(B.wounds, this.model.color, this.model.shape); if (P.fur) P.fur.material = P.mat; } this.sides(P, B); return P.mat; }
   wound(B) { const m = this.own(B); if (m) setWounds(m, B.wounds); }
   /** Once a body is open, whatever sticks into it from outside looks like flesh in there. */
   raws() {
@@ -84,10 +86,10 @@ export class ApeView {
   }
   /** Bends the fingers of a hand that is part of a player. curl: see fingers.js. */
   fingers(P, part, curl) {
-    for (const k of ['fur', 'gore']) { const o = P[k]; if (!o) continue; if (!o.userData.fingers) { if (!P.own.includes(o.geometry)) P.own.push(o.geometry = o.geometry.clone()); o.userData.fingers = new Fingers(o.geometry, part === 'HandL' ? 1 : -1, { whole: k === 'gore' }); } o.userData.fingers.set(curl); }
+    for (const k of ['fur', 'gore']) { const o = P[k]; if (!o) continue; if (!o.userData.fingers) { if (!P.own.includes(o.geometry)) P.own.push(o.geometry = o.geometry.clone()); const uv = o.geometry.attributes.uv.array, tin = this.model.shape === ROBOT && k === 'fur'; o.userData.fingers = new Fingers(o.geometry, part === 'HandL' ? 1 : -1, { whole: k === 'gore', part: tin ? Uint8Array.from({ length: uv.length / 2 }, (_, i) => uv[i * 2]) : null }); } o.userData.fingers.set(curl); }
   }
   /** Another fur colour. */
-  dye(c) { if (this.model.color === c) return; this.model.color = c; for (const [id, P] of this.parts) { P.mat?.dispose(); P.mat = null; const B = this.model.body(id); if (B) this.sync(B); } this.raws(); if (this.stain) for (const h of [0, 1]) this.soak(h, 0); }
+  dye(c) { if (this.model.color === c) return; this.model.color = c; if (this.model.shape) return; for (const [id, P] of this.parts) { P.mat?.dispose(); P.mat = null; const B = this.model.body(id); if (B) this.sync(B); } this.raws(); if (this.stain) for (const h of [0, 1]) this.soak(h, 0); }
   drop(id) { const P = this.parts.get(id); if (!P) return; this.root.remove(P.g); if (P.spine) { this.root.remove(P.spine.mesh); P.spine.dispose(); } P.own.forEach(o => o.dispose()); P.mat?.dispose(); this.parts.delete(id); }
   dispose() { for (const id of [...this.parts.keys()]) this.drop(id); this.scene.remove(this.root); }
 }
@@ -114,7 +116,7 @@ export class Avatar {
     // rest hand: fingers point down and forward. Holding a controller, the fingers point along its -Z, the palms face each other and the thumbs are up
     this.handRest = basis(V(0, -.76, .65).normalize(), V(0, .65, .76)).invert();
     this.grasp = [0, 1].map(i => basis(V(0, 0, -1), V(i ? 1 : -1, 0, 0)).multiply(this.handRest)); this.curl = [[0, .16, .16], [0, .16, .16]]; this.roll = [0, 0]; this.fore = ['L', 'R'].map(s => V(...J('wrist' + s).anchor).sub(V(...J('elbow' + s).anchor)).normalize());
-    this.blades = [0, 1].map(() => { const b = makeBlade(); b.visible = false; this.root.add(b); return b; }); this.spears = [0, 1].map(() => { const b = makeSpear(); b.visible = false; this.root.add(b); return b; }); this.tilt = new THREE.Quaternion();
+    this.blades = [0, 1].map(() => { const b = makeBlade(); b.visible = false; this.root.add(b); return b; }); this.spears = [0, 1].map(() => { const b = makeSpikes(); b.visible = false; this.root.add(b); return b; }); this.tilt = new THREE.Quaternion();
     this.plat = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), new THREE.MeshBasicMaterial({ color: 0x18b4ff, transparent: true, opacity: .75 })); m.visible = false; scene.add(m); return m; });
     if (name) this.root.add(this.tag = nameTag(name));
   }
@@ -168,16 +170,22 @@ export function makeBlade() {
   out.userData.blood = bloodied(m); out.add(new THREE.Mesh(g, m)); return out;
 }
 
-/** A long spear through the fist: wooden shaft, iron head with barbs, a rag below it. SPEAR in spear.js has the same lengths. */
-export function makeSpear() {
-  const out = new THREE.Group(), pos = [], col = [], add = (g, c) => { g = g.index ? g.toNonIndexed() : g; const k = new THREE.Color(c), p = g.attributes.position; for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); const n = .85 + .3 * ((i * 7) % 5) / 5; col.push(k.r * n, k.g * n, k.b * n); } };
-  const rod = (r0, r1, z0, z1, c, n = 8) => { const g = new THREE.CylinderGeometry(r1, r0, z0 - z1, n); g.rotateX(-Math.PI / 2); g.translate(0, 0, (z0 + z1) / 2); add(g, c); };
-  rod(.013, .014, .5, -1.02, 0x6b4526); rod(.003, .018, .58, .5, 0x565d66); for (const z of [.12, .05, -.02, -.09]) rod(.0175, .0175, z, z - .03, 0x4a2a18); rod(.02, .024, -.98, -1.06, 0x3a3f46);
-  { const g = new THREE.CylinderGeometry(.002, .05, .31, 4); g.rotateY(Math.PI / 4); g.rotateX(-Math.PI / 2); g.scale(1, .34, 1); g.translate(0, 0, -1.195); add(g, 0xaab4c0); } // the head
-  for (const e of [-1, 1]) { const g = new THREE.ConeGeometry(.014, .11, 4); g.rotateX(Math.PI / 2); g.rotateY(e * .5); g.translate(e * .045, 0, -1.03); add(g, 0x8a94a0); }
-  for (let i = 0; i < 3; i++) { const g = new THREE.BoxGeometry(.018, .13 + i * .03, .004); g.translate((i - 1) * .017, -.075 - i * .01, -.95 + i * .012); add(g, 0x8d1a14); }
+/** What polished steel mirrors: a bright sky, a hard horizon and dark ground. */
+let mirror = null; const chrome = () => mirror ||= (() => {
+  const face = stops => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 32); stops.forEach(([t, s]) => g.addColorStop(t, s)); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return c; };
+  const wall = [[0, '#8fa9bf'], [.40, '#cbd6df'], [.49, '#ffffff'], [.52, '#2a3036'], [1, '#07090b']], t = new THREE.CubeTexture([wall, wall, [[0, '#8fa9bf'], [1, '#7f9ab2']], [[0, '#07090b'], [1, '#050607']], wall, wall].map(face)); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+})();
+
+/** Bare steel spikes out of the knuckles: a long one that skewers, with short ones around it. SPEAR.tip in spear.js is as long. */
+export function makeSpikes() {
+  const pos = [], col = [], dark = new THREE.Color(0x12161b), pale = new THREE.Color(0x606b78), c = new THREE.Color();
+  const spike = (from, dir, len, r, turn) => {
+    const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, -1), dir.normalize()), rings = [[0, .7], [.09, 1], [.5, .66], [.86, .27], [1, .01]].map(([t, w]) => ({ t, p: [0, 1, 2, 3].map(i => V(Math.cos(turn + i * Math.PI / 2) * r * w, Math.sin(turn + i * Math.PI / 2) * r * w * .8, -t * len).applyQuaternion(q).add(from)) }));
+    for (let k = 1; k < rings.length; k++) for (let i = 0; i < 4; i++) { const A = rings[k - 1], B = rings[k], n = (i + 1) % 4; for (const [R, m] of [[A, i], [A, n], [B, i], [A, n], [B, n], [B, i]]) { pos.push(...R.p[m].toArray()); c.copy(dark).lerp(pale, .15 + .85 * R.t).multiplyScalar(i % 2 ? .82 : 1.05); col.push(c.r, c.g, c.b); } }
+  };
+  spike(V(0, 0, .01), V(0, 0, -1), 1.06, .030, 0); for (const e of [-1, 1]) spike(V(e * .036, .002, .005), V(e * .13, .015, -1), .44, .019, .4 * e); spike(V(0, .034, .005), V(0, .12, -1), .36, .018, 0); spike(V(0, -.032, .005), V(0, -.13, -1), .27, .016, 0);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x555555, side: THREE.DoubleSide }); out.userData.blood = bloodied(m); out.add(new THREE.Mesh(g, m)); return out;
+  const out = new THREE.Group(), m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 130, specular: 0xffffff, envMap: chrome(), combine: THREE.MixOperation, reflectivity: .5, side: THREE.DoubleSide }); out.userData.blood = bloodied(m); out.add(new THREE.Mesh(g, m)); return out;
 }
 
 /** A name over a head, or with `said` a message on a wipe of old blood. */

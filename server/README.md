@@ -1,6 +1,6 @@
 # Ripmonke server
 
-Knows who is who, keeps reports and one-day bans, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
+Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
 
 ## Put it online (about ten steps, once)
 
@@ -16,7 +16,17 @@ Knows who is who, keeps reports and one-day bans, and shows the **Ripmonke Moder
 
 ## Moderator notices
 
-Moderators open the server's address, log in with `MOD_PASSWORD` and press **Turn on notices**. The browser then shows a notice for every report, even when the page is closed. On an iPhone the page has to be added to the home screen first.
+Moderators open the server's address, log in with `MOD_PASSWORD` and press **Turn on notices**. The browser then shows a notice for every report and every request for the mod menu, even when the page is closed. On an iPhone the page has to be added to the home screen first.
+
+## Authorizer
+
+Players who are no moderators can ask for the mod menu: they hold a hand on the scanner in the game, and it shows them a four-digit code. The request appears on the website in the **Authorizer** tab.
+
+- **Allow** opens the door for them, by itself if they are still playing. It lasts until somebody removes it.
+- **Deny** makes them wait a day before they can ask again. You can still allow them later, under **Denied**.
+- **Remove access** takes the menu away again, within about two minutes if they are playing.
+
+Names from the Quest app are confirmed by Meta. Browser players type any name they like, so ask them for the code before you allow it. Their access belongs to that one browser and is lost when they clear its site data. Players in this list can still be reported and banned. Names under `MODERATORS` never have to ask and can only be removed there. Entries go away after 90 days without playing.
 
 ## Active players
 
@@ -24,11 +34,11 @@ A game that is being played reports in every two minutes. Whoever was heard from
 
 ## Who used the mod menu
 
-The website lists everybody who opened the menu in the game: name, moderator or not, how often, and when. The server decides who is a moderator. Entries go away 90 days after the last time.
+The website lists everybody who opened the menu in the game: name, moderator, allowed in the Authorizer or neither, how often, and when. The server decides which. Entries go away 90 days after the last time.
 
 ## Settings, in `wrangler.toml` (top folder)
 
-- `MODERATORS`: Meta names that open the moderator door, separated by commas.
+- `MODERATORS`: Meta names that open the moderator door without asking, separated by commas.
 - `REPORTS_TO_BAN`: how many different players have to report somebody before the one-day ban starts. 1 means that a single report bans.
 
 ## Try it here

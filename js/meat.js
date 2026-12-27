@@ -5,7 +5,7 @@
 import { ShapeUtils, Vector2 } from '../vendor/three.module.js';
 import { loops } from './slice.js';
 
-export const MADE = { wall: 0, bone: 1, muscle: 2, organ: 3, lung: 4, gut: 5, brain: 6, eye: 7, heart: 8, tongue: 9, torn: 10, limb: 11, belly: 12, head: 13, marrow: 14, slab: 15, tube: 16, bundle: 17, strand: 18, thread: 19 };
+export const MADE = { wall: 0, bone: 1, muscle: 2, organ: 3, lung: 4, gut: 5, brain: 6, eye: 7, heart: 8, tongue: 9, torn: 10, limb: 11, belly: 12, head: 13, marrow: 14, slab: 15, tube: 16, bundle: 17, strand: 18, thread: 19, wire: 20, scrap: 21 };
 // what a mesh is made of; what it looks like when it is cut, how thick its outer layer is then, and in what colour
 const STUFF = [
   [/ribs|spine|cage|skull|jaw|neck|humerus|ulna|bones/, 'bone', 'marrow', .0024, [226, 204, 168]], [/bicep|flexor|pack/, 'muscle'], [/lung/, 'lung', 'slab', .001, [168, 78, 76]],
@@ -48,11 +48,11 @@ function middle(segs) {
 const bulge = (p, t, amp, pit) => { const e = Math.min(1, (1 - t) * 3.4), h = Math.max(0, 1 - t * 2.2); return amp * (e * (lump(p, 46) * .95 + lump(p, 128) * .45) - h * h * pit); };
 const RINGS = [1, .92, .8, .62, .42, .24, .12, 0];
 /** The raw end where something was torn off: uneven, unlike a cut. */
-export function tornCap(outlines, n, lift = 0, pit = .5) {
+export function tornCap(outlines, n, lift = 0, pit = .5, made = MADE.torn) {
   const s = soup(), [u, v] = plane(n), E = .004;
   for (const segs of outlines) {
     const m = segs.length > 2 && middle(segs); if (!m) continue; const amp = Math.min(.024, m.r * .34);
-    const at = (p, t) => { const q = mix(m.c, p, t), h = bulge(q, t, amp, pit), du = (bulge(add(q, u, E), t, amp, pit) - h) / E, dv = (bulge(add(q, v, E), t, amp, pit) - h) / E; return s.put(add(q, n, h + lift), unit(add(add(n, u, -du), v, -dv)), (1 - t) * len(sub(p, m.c)), MADE.torn); };
+    const at = (p, t) => { const q = mix(m.c, p, t), h = bulge(q, t, amp, pit), du = (bulge(add(q, u, E), t, amp, pit) - h) / E, dv = (bulge(add(q, v, E), t, amp, pit) - h) / E; return s.put(add(q, n, h + lift), unit(add(add(n, u, -du), v, -dv)), (1 - t) * len(sub(p, m.c)), made); };
     for (const [a, b] of segs) {
       const f = dot(cross(sub(a, m.c), sub(b, m.c)), n) >= 0, A = f ? a : b, B = f ? b : a; if (len(sub(a, b)) < 1e-7) continue;
       let i = at(A, 1), j = at(B, 1); for (let k = 1; k < RINGS.length; k++) { if (!RINGS[k]) { s.idx.push(i, j, at(m.c, 0)); break; } const x = at(A, RINGS[k]), y = at(B, RINGS[k]); s.idx.push(i, j, y, i, y, x); i = x; j = y; }
@@ -98,6 +98,25 @@ export function strands(outlines, n, r, neck = false, pit = .5) {
     const many = Math.round(9 + m.r * 190);
     for (let i = 0; i < many; i++) { const [q, o] = place(.30 + .60 * r()), kind = r(), L = .012 + r() * r() * .07, w = kind < .62 ? .0022 + r() * .0042 : .0009 + r() * .0013; line(q, unit(add(add(n, o, r() * .9), plane(n)[0], (r() - .5) * .7)), L, w, w * .16, 3, kind < .62 ? MEAT : kind < .86 ? SINEW : NERVE, L * (.35 + .4 * r())); }
     for (const [col, w] of neck ? [[PIPE, .0085], [VEIN, .0055], [VESSEL, .0034], [VEIN, .0032]] : [[VESSEL, .0031], [VEIN, .0036]]) { const [q, o] = place(neck ? .40 + .2 * r() : .4 + .3 * r()); line(q, unit(add(n, o, .15 + r() * .4)), .009 + r() * .014, w, w * 1.05, 7, col, .003, true); }
+  }
+  return s.done();
+}
+
+/** The colours of the cables in a machine. */
+export const WIRES = [[22, 20, 22], [150, 18, 14], [24, 22, 24], [214, 150, 22], [28, 60, 168], [120, 122, 120], [196, 92, 30]];
+/** Torn cables that hang out of a metal limb, with bare copper at the end. r: the seeded dice. */
+export function wires(outlines, n, r) {
+  const s = soup(), SIDES = 5, STEPS = 5;
+  for (const segs of outlines) {
+    const m = segs.length > 2 && middle(segs); if (!m || m.r < .008) continue;
+    for (let i = Math.round(8 + m.r * 170); i--;) {
+      const [a, b] = segs[Math.floor(r() * segs.length)], q = mix(m.c, mix(a, b, r()), .1 + .68 * r()), o0 = sub(q, m.c), out = unit(add(o0, n, -dot(o0, n))), L = .022 + r() * r() * .10, w = .0013 + r() * .0019, col = WIRES[Math.floor(r() * WIRES.length)], dir = unit(add(add(n, out, r() * .8), plane(n)[0], (r() - .5) * .8)), [u, v] = plane(dir), bend = add(mix([0, 0, 0], u, (r() - .5) * L * .9), v, (r() - .5) * L * .9), sag = L * (.3 + .5 * r()); let last = null;
+      for (let k = 0; k <= STEPS; k++) {
+        const f = k / STEPS, bare = k === STEPS, c = add(add(add(q, n, -.004), dir, L * f), bend, f * f), ring = [], W = bare ? w * .45 : w, C = f > .85 ? [196, 104, 44] : col;
+        for (let j = 0; j < SIDES; j++) { const t = j / SIDES * 6.2832, o = add(mix([0, 0, 0], u, Math.cos(t)), v, Math.sin(t)); ring.push(s.put(add(c, o, W), o, sag * f * f, MADE.wire, C)); }
+        if (last) for (let j = 0; j < SIDES; j++) { const h = (j + 1) % SIDES; s.idx.push(last[j], ring[h], ring[j], last[j], last[h], ring[h]); } last = ring;
+      }
+    }
   }
   return s.done();
 }

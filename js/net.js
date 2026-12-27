@@ -1,5 +1,5 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 10, WEAR = 0xfff, NAME = 20;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 11, WEAR = 0xfff, NAME = 20;
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
@@ -37,7 +37,7 @@ const ERR = { 'peer-unavailable': 'NO ROOM WITH THAT CODE', network: "CAN'T REAC
 
 export class Net {
   /** gate(card): what a player's card says, or null; leave it out to let everybody in. blocked(): why you can't play online. hooks: changed(), joined(id,name), left(id), pose(id,pose), spawn(id), clear(id), welcome(), msg(m), state() */
-  constructor(hooks, { name, device, bans, Peer, options = {} }) { Object.assign(this, { hooks, name, device, bans, Peer, options, role: 'solo', code: '', message: '', bad: false, peers: new Map(), roster: new Map(), me: 0, nextId: 1, room: 0, worn: 0, card: '', pid: '', gate: null, blocked: () => '' }); }
+  constructor(hooks, { name, device, bans, Peer, options = {} }) { Object.assign(this, { hooks, name, device, bans, Peer, options, role: 'solo', code: '', message: '', bad: false, peers: new Map(), roster: new Map(), me: 0, nextId: 1, room: 0, worn: 0, card: '', pid: '', gate: null, prove: null, patience: 6000, blocked: () => '' }); }
   get limit() { return this.room ? MAX_PUBLIC : MAX_PLAYERS; }
   /** What you wear, as bits, and your colour from bit 8 on. */
   wear(w) { this.worn = w & WEAR; if (this.role === 'host') this.sendRoster(); else this.send({ t: 'wear', w: this.worn }); }
@@ -70,12 +70,13 @@ export class Net {
   accept(c) {
     let P = null; const timer = setTimeout(() => { if (!P) c.close(); }, 8000); let budget = 200, last = Date.now();
     const refuse = (t, extra) => { try { c.send({ t, ...extra }); } catch { /* gone */ } setTimeout(() => c.close(), 400); };
-    let asked = false; c.on('data', async m => {
-      const now = Date.now(); budget = Math.min(200, budget + (now - last) * .12); last = now; if (--budget < 0 || !m || typeof m !== 'object') return;
+    let asked = false, heard = () => {}; const ask = n => new Promise(r => { heard = r; setTimeout(r, this.patience); try { c.send({ t: 'prove', n }); } catch { r(); } }); // has them sign something, see owns() in account.js
+    c.on('data', async m => {
+      const now = Date.now(); budget = Math.min(200, budget + (now - last) * .12); last = now; if (--budget < 0 || !m || typeof m !== 'object') return; if (m.t === 'proof') return heard(m.s);
       if (!P) {
         if (asked || m.t !== 'hello' || typeof m.dev !== 'string' || !/^[\w-]{8,64}$/.test(m.dev)) return; clearTimeout(timer);
         if (m.v !== PROTO) return refuse('full', { why: 'DIFFERENT VERSION. BOTH RELOAD THE PAGE' }); const ban = this.bans.check(m.dev); if (ban) return refuse('banned', { days: ban.days, reason: ban.reason });
-        asked = true; const id = this.gate ? await this.gate(m.card) : {}; if (!c.open || this.role !== 'host') return; if (!id) return refuse('barred');
+        asked = true; const id = this.gate ? await this.gate(m.card, ask) : {}; if (!c.open || this.role !== 'host') return; if (!id) return refuse('barred');
         if (this.peers.size >= this.limit - 1) return refuse('full', { why: 'ROOM IS FULL' });
         P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
         c.send({ t: 'welcome', id: P.id, ...this.hooks.state() }); this.sendRoster(); this.hooks.joined?.(P.id, P.name); this.say(`${P.name} JOINED`); return;
@@ -86,6 +87,9 @@ export class Net {
       else if (m.t === 'heal') { if (now - (P.healed || 0) > 400) { P.healed = now; this.hooks.heal?.(P.id); } }
       else if (m.t === 'wear') { if (now - (P.dressed || 0) > 250) { P.dressed = now; P.worn = m.w & WEAR; this.sendRoster(); } }
       else if (m.t === 'admin') { if (!P.mod) this.tell(P.id, { t: 'no' }); else if (now - (P.ruled || 0) > 150) { P.ruled = now; this.hooks.admin?.(P.id, m); } }
+      else if (m.t === 'card') { // a newer card: the moderators let them in, or the old one ran out
+        if (!this.gate || typeof m.card !== 'string' || m.card.length > 700 || now - (P.carded || 0) < 2000) return; P.carded = now; const o = await this.gate(m.card, ask); if (!o || o.p !== P.pid || !this.peers.has(P.id)) return; const was = P.mod; P.card = m.card; P.mod = !!o.m; this.sendRoster(); if (was && !P.mod) this.hooks.demoted?.(P.id);
+      }
       else if (m.t === 'clear') this.hooks.clear?.(P.id);
       else if (m.t === 'go' || m.t === 'quit' || m.t === 'noise' || m.t === 'start') this.hooks.game?.(P.id, m);
     });
@@ -96,6 +100,8 @@ export class Net {
   kick(id, reason, days) { const P = this.role === 'host' && this.peers.get(id); if (!P) return false; reason = cleanText(reason, 40); if (days) this.bans.add(P.dev, days, reason); try { P.c.send({ t: days ? 'banned' : 'kicked', days, reason }); } catch { /* gone */ } this.peers.delete(id); setTimeout(() => P.c.close(), 400); this.hooks.left?.(id); this.sendRoster(); return true; }
   /** Players the server has banned have to go. */
   expel(pids) { for (const P of [...this.peers.values()]) if (P.pid && pids.includes(P.pid)) { try { P.c.send({ t: 'barred' }); } catch { /* gone */ } this.peers.delete(P.id); setTimeout(() => P.c.close(), 400); this.hooks.left?.(P.id); this.sendRoster(); } }
+  /** Players who may not use the mod menu any more. */
+  demote(pids) { for (const P of this.peers.values()) if (P.mod && pids.includes(P.pid)) { P.mod = false; this.hooks.demoted?.(P.id); } }
   /** Host only: a message for one player. */
   tell(id, m) { try { this.peers.get(id)?.c.send(m); } catch { /* closing */ } }
   cast(m, lossy) { for (const P of this.peers.values()) { if (lossy && (P.c.dataChannel?.bufferedAmount || 0) > 60000) continue; try { P.c.send(m); } catch { /* closing */ } } }
@@ -111,6 +117,7 @@ export class Net {
       if (left) setTimeout(() => { if (this.conn === c && !c.open) attempt(left - 1); }, RETRY);
       c.on('open', () => c.send({ t: 'hello', v: PROTO, name: this.name, dev: this.device, w: this.worn, card: this.card })); c.on('close', () => { if (this.conn === c) end('THE ROOM CLOSED'); }); c.on('error', () => { if (this.conn === c) end('CONNECTION LOST'); });
       c.on('data', m => { if (this.peer !== peer || this.conn !== c || !m || typeof m !== 'object') return; this.heard = Date.now(); const why = cleanText(m.reason, 40);
+        if (m.t === 'prove') return void this.prove?.(m.n, roomId(code, room)).then(s => c.send({ t: 'proof', s })).catch(() => { /* gone, or no account */ });
         if (m.t === 'barred') { end('THIS ROOM COULD NOT CONFIRM YOUR ACCOUNT', true, this.role === 'busy' && 'barred'); this.hooks.barred?.(); return; }
         if (m.t === 'welcome') { clearTimeout(timer); this.role = 'client'; this.code = code; this.me = m.id; this.say('JOINED!'); this.hooks.welcome?.(m); }
         else if (m.t === 'kicked') end('YOU WERE KICKED' + (why ? ': ' + why : '')); else if (m.t === 'banned') end(`BANNED FOR ${m.days | 0} DAY${m.days === 1 ? '' : 'S'}` + (why ? ': ' + why : ''), true, this.role === 'busy' && 'banned'); else if (m.t === 'full') end(cleanText(m.why, 40) || 'ROOM IS FULL', true, 'full');

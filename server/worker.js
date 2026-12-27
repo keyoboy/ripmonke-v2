@@ -33,13 +33,14 @@ export class Book extends DurableObject {
     this.q('CREATE TABLE IF NOT EXISTS players (pid TEXT PRIMARY KEY, name TEXT, meta INTEGER, seen INTEGER)'); this.q('CREATE TABLE IF NOT EXISTS bans (pid TEXT PRIMARY KEY, until INTEGER, reason TEXT, by TEXT)');
     this.q('CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, name TEXT, by TEXT, byName TEXT, reason TEXT, done INTEGER DEFAULT 0)'); this.q('CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, at INTEGER)');
     this.q('CREATE TABLE IF NOT EXISTS menu (pid TEXT PRIMARY KEY, name TEXT, mod INTEGER, times INTEGER, first INTEGER, last INTEGER)'); this.q('CREATE TABLE IF NOT EXISTS here (pid TEXT PRIMARY KEY, at INTEGER)');
+    this.q('CREATE TABLE IF NOT EXISTS access (aid TEXT PRIMARY KEY, pid TEXT, name TEXT, meta INTEGER, state TEXT, at INTEGER, seen INTEGER)'); // who asked for the mod menu. state: ask, yes or no
     const K = this.ctx.storage; let k = await K.get('keys');
     if (!k) { const pair = async () => { const p = await crypto.subtle.generateKey(EC, true, ['sign', 'verify']); return { priv: await crypto.subtle.exportKey('jwk', p.privateKey), pub: b64(await crypto.subtle.exportKey('raw', p.publicKey)) }; }; k = { card: await pair(), push: await pair(), salt: b64(crypto.getRandomValues(new Uint8Array(32))) }; await K.put('keys', k); }
     this.keys = k; const priv = j => crypto.subtle.importKey('jwk', j, EC, false, ['sign']); this.cardKey = await priv(k.card.priv); this.pushKey = await priv(k.push.priv); this.cardPub = await crypto.subtle.importKey('raw', unb64(k.card.pub), EC, false, ['verify']); this.salt = await crypto.subtle.importKey('raw', unb64(k.salt), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     if (!await K.getAlarm()) await K.setAlarm(Date.now() + DAY);
   }
   /** Once a day: forget what is no longer needed. */
-  async alarm() { const old = Date.now() - KEEP; this.q('DELETE FROM reports WHERE at < ?', old); this.q('DELETE FROM players WHERE seen < ?', old); this.q('DELETE FROM menu WHERE last < ?', old); this.q('DELETE FROM bans WHERE until < ?', Date.now()); await this.ctx.storage.setAlarm(Date.now() + DAY); }
+  async alarm() { const old = Date.now() - KEEP; this.q('DELETE FROM reports WHERE at < ?', old); this.q('DELETE FROM players WHERE seen < ?', old); this.q('DELETE FROM menu WHERE last < ?', old); this.q('DELETE FROM access WHERE seen < ?', old); this.q('DELETE FROM bans WHERE until < ?', Date.now()); await this.ctx.storage.setAlarm(Date.now() + DAY); }
   async hash(s) { return b64(await crypto.subtle.sign('HMAC', this.salt, enc.encode(s))); }
   /** Signed text anyone with the public key can check. kind keeps a card from being used as a token. */
   async sign(kind, o) { const p = b64(enc.encode(JSON.stringify({ k: kind, ...o }))); return p + '.' + b64(await crypto.subtle.sign(SIG, this.cardKey, enc.encode(p))); }
@@ -47,6 +48,11 @@ export class Book extends DurableObject {
   many(key, n, ms) { const now = Date.now(), l = (this.hits.get(key) || []).filter(t => now - t < ms); if (l.length >= n) return true; l.push(now); this.hits.set(key, l); if (this.hits.size > 5000) this.hits.clear(); return false; }
   ban(pid) { const b = this.q('SELECT until, reason FROM bans WHERE pid = ? AND until > ?', pid, Date.now())[0]; return b ? { until: b.until, reason: b.reason } : null; }
   mods() { return String(this.env.MODERATORS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean); }
+  /** May this player use the mod menu? 1: their Meta name is on the list, 2: let in with the Authorizer, 0: no. aid: see session(). */
+  rank(pid, aid) { const p = this.q('SELECT name, meta FROM players WHERE pid = ?', pid)[0]; return p?.meta && p.name && this.mods().includes(p.name.toLowerCase()) ? 1 : aid && this.asked(aid)?.state === 'yes' ? 2 : 0; }
+  asked(aid) { return this.q('SELECT state, at FROM access WHERE aid = ?', aid)[0]; }
+  /** Four digits that the scanner and the Authorizer both show, because in a browser anybody can type any name. */
+  code(aid) { return String([...aid].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9000, 7) + 1000); }
   /** The Meta app's id and secret, without spaces that came along when copying. */
   app() { return { id: String(this.env.META_APP_ID || '').trim(), secret: String(this.env.META_APP_SECRET || '').trim() }; }
   /** Does Meta accept the app secret? Compares its answer with the one for a secret that is surely wrong. Says nothing about the secret itself. */
@@ -68,7 +74,7 @@ export class Book extends DurableObject {
     } catch { return null; }
   }
   async handle(path, b, ip, cookie, origin) {
-    const f = { 'GET /api/config': () => ({ key: this.keys.card.pub, app: this.app().id, reasons: REASONS }), 'GET /api/health': () => this.health(), 'POST /api/session': () => this.session(b, ip), 'POST /api/check': () => this.check(b), 'POST /api/report': () => this.report(b, origin), 'POST /api/menu': () => this.opened(b), 'POST /api/here': () => this.here(b), 'POST /mod/login': () => this.login(b, ip) }[path];
+    const f = { 'GET /api/config': () => ({ key: this.keys.card.pub, app: this.app().id, reasons: REASONS }), 'GET /api/health': () => this.health(), 'POST /api/session': () => this.session(b, ip), 'POST /api/check': () => this.check(b), 'POST /api/report': () => this.report(b, origin), 'POST /api/menu': () => this.opened(b), 'POST /api/here': () => this.here(b), 'POST /api/access': () => this.access(b, ip, origin), 'POST /mod/login': () => this.login(b, ip) }[path];
     if (f) { const r = await f(); return r.body ? r : { body: r }; }
     if (path === 'GET /mod/state' && !this.env.MOD_PASSWORD) return { status: 401, body: { error: 'setup' } };
     const who = path.includes(' /mod/') && await this.read('mod', cookie); if (!who || who.w !== await this.hash('pw' + this.env.MOD_PASSWORD)) return { status: path.includes(' /mod/') ? 401 : 404, body: { error: 'log in' } };
@@ -80,20 +86,32 @@ export class Book extends DurableObject {
     if (b.meta) { const m = await this.meta(b.meta); if (!m) return { status: 401, body: { error: 'META DID NOT CONFIRM YOUR ACCOUNT' } }; pid = 'm' + (await this.hash('m' + m.id)).slice(0, 22); name = m.name; meta = true; }
     else if (old) { pid = old.p; const r = this.q('SELECT name, meta FROM players WHERE pid = ?', pid)[0]; if (old.m && !r) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; name = r?.name || ''; meta = !!old.m; }
     else { if (typeof b.dev !== 'string' || !/^[\w-]{8,64}$/.test(b.dev)) return { status: 400, body: { error: 'NO DEVICE' } }; pid = 'd' + (await this.hash('d' + b.dev)).slice(0, 22); }
-    const now = Date.now(); this.q('INSERT INTO players VALUES (?, ?, ?, ?) ON CONFLICT(pid) DO UPDATE SET name = excluded.name, seen = excluded.seen', pid, meta ? name : text(b.name, 12), meta ? 1 : 0, now);
-    const token = await this.sign('token', { p: pid, m: meta ? 1 : 0, e: meta && old && !b.meta ? old.e : now + TOKEN }), ban = this.ban(pid), mod = meta && !!name && this.mods().includes(name.toLowerCase());
-    if (ban) return { pid, token, ban }; return { pid, token, name: meta ? name : '', mod, card: await this.sign('card', { p: pid, n: meta ? name : '', m: mod ? 1 : 0, e: now + CARD }) };
+    // what the Authorizer lets in. For a browser that is a key only this server ever hears: the device id also goes to whoever hosts a room, who could pretend to be you with it.
+    const aid = meta ? pid : typeof b.key === 'string' && /^[\w-]{20,80}$/.test(b.key) ? 'k' + (await this.hash('k' + b.key)).slice(0, 22) : old?.a || '';
+    const now = Date.now(), called = meta ? name : text(b.name, 12); this.q('INSERT INTO players VALUES (?, ?, ?, ?) ON CONFLICT(pid) DO UPDATE SET name = excluded.name, seen = excluded.seen', pid, called, meta ? 1 : 0, now); this.q('UPDATE access SET seen = ?, name = ?, pid = ? WHERE aid = ?', now, called, pid, aid);
+    const token = await this.sign('token', { p: pid, a: aid, m: meta ? 1 : 0, e: meta && old && !b.meta ? old.e : now + TOKEN }), ban = this.ban(pid), mod = !!this.rank(pid, aid);
+    if (ban) return { pid, token, ban }; return { pid, token, name: meta ? name : '', mod, ask: this.asked(aid)?.state || '', code: this.asked(aid)?.state === 'ask' ? this.code(aid) : '', card: await this.sign('card', { p: pid, n: meta ? name : '', m: mod ? 1 : 0, pub: typeof b.pub === 'string' && /^[\w-]{87}$/.test(b.pub) ? b.pub : '', e: now + CARD }) };
   }
-  /** Am I banned, and is anybody in my room? */
-  async check(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'log in' } }; const l = (Array.isArray(b.pids) ? b.pids : []).filter(p => typeof p === 'string' && p.length < 40).slice(0, 20); return { ban: this.ban(me.p), gone: l.filter(p => this.ban(p)) }; }
-  /** A game that is being played says so every two minutes, and hears how many others do. */
-  async here(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; if (!this.ban(me.p) && !this.many('h' + me.p, 60, 36e5)) this.q('INSERT INTO here VALUES (?, ?) ON CONFLICT(pid) DO UPDATE SET at = excluded.at', me.p, Date.now()); return { n: this.playing() }; }
+  /** Am I banned, and is anybody in my room? off: which of `mods` may not use the menu any more. */
+  async check(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'log in' } }; const some = a => (Array.isArray(a) ? a : []).filter(p => typeof p === 'string' && p.length < 40).slice(0, 20); return { ban: this.ban(me.p), gone: some(b.pids).filter(p => this.ban(p)), off: some(b.mods).filter(p => !this.rank(p) && !this.q("SELECT aid FROM access WHERE pid = ? AND state = 'yes'", p).length) }; }
+  /** Which row of the Authorizer belongs to this login. */
+  aid(me) { return me.a || (me.m ? me.p : ''); }
+  /** A game that is being played says so every two minutes (every ten seconds while it waits for the Authorizer), and hears how many others do and whether it may use the mod menu. */
+  async here(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; if (!this.ban(me.p) && !this.many('h' + me.p, 150, 36e5)) this.q('INSERT INTO here VALUES (?, ?) ON CONFLICT(pid) DO UPDATE SET at = excluded.at WHERE excluded.at - here.at > 60000', me.p, Date.now()); return { n: this.playing(), mod: !this.ban(me.p) && !!this.rank(me.p, this.aid(me)), ask: this.asked(this.aid(me))?.state || '' }; }
   /** Whoever was not heard from for five minutes has left, and is forgotten here. */
   playing() { this.q('DELETE FROM here WHERE at < ?', Date.now() - HERE); return this.q('SELECT COUNT(*) n FROM here')[0].n; }
+  /** Somebody who is no moderator put a hand on the scanner. The moderators decide on the website, under Authorizer. After a no, they can ask again a day later. */
+  async access(b, ip, origin) {
+    const me = await this.read('token', b.token), aid = me && this.aid(me), p = aid && this.q('SELECT name, meta FROM players WHERE pid = ?', me.p)[0]; if (!p) return { status: 401, body: { error: 'START THE GAME AGAIN' } };
+    if (this.ban(me.p)) return { status: 403, body: { error: 'YOU ARE BANNED' } }; if (this.rank(me.p, aid)) return { state: 'yes' };
+    const now = Date.now(), was = this.asked(aid), code = this.code(aid); if (was?.state === 'ask') return { state: 'ask', code }; if (was && now - was.at < DAY) return { state: 'no' };
+    if (this.many('a' + ip, 5, 36e5) || this.q("SELECT COUNT(*) n FROM access WHERE state = 'ask'")[0].n >= 200) return { status: 429, body: { error: 'TOO MANY REQUESTS. TRY AGAIN LATER' } };
+    this.q("INSERT INTO access VALUES (?, ?, ?, ?, 'ask', ?, ?) ON CONFLICT(aid) DO UPDATE SET pid = excluded.pid, name = excluded.name, state = 'ask', at = excluded.at, seen = excluded.seen", aid, me.p, p.name || 'MONKE', p.meta, now, now); this.ctx.waitUntil(this.notify(origin)); return { state: 'ask', code };
+  }
   /** Somebody opened the mod menu. Whether they are a moderator is decided here, not by the game. */
   async opened(b) {
     const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; if (this.many('m' + me.p, 60, 36e5)) return { ok: true };
-    const p = this.q('SELECT name, meta FROM players WHERE pid = ?', me.p)[0]; if (!p) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; const now = Date.now(), mod = p.meta && p.name && this.mods().includes(p.name.toLowerCase()) ? 1 : 0;
+    const p = this.q('SELECT name, meta FROM players WHERE pid = ?', me.p)[0]; if (!p) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; const now = Date.now(), mod = this.rank(me.p, this.aid(me));
     this.q('INSERT INTO menu VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(pid) DO UPDATE SET name = excluded.name, mod = excluded.mod, times = times + 1, last = excluded.last', me.p, p.name || 'MONKE', mod, now, now); return { ok: true };
   }
   async report(b, origin) {
@@ -109,12 +127,14 @@ export class Book extends DurableObject {
   // ---- the website
   async login(b, ip) { const pw = this.env.MOD_PASSWORD; if (!pw) return { status: 401, body: { error: 'setup' } }; if (this.many('l' + ip, 8, 9e5)) return { status: 429, body: { error: 'Too many tries. Wait 15 minutes.' } }; const w = await this.hash('pw' + pw); if (typeof b.password !== 'string' || await this.hash('pw' + b.password) !== w) return { status: 401, body: { error: 'Wrong password' } }; return { body: { ok: true }, cookie: await this.sign('mod', { w, e: Date.now() + 30 * DAY }) }; }
   moderate(path, b) {
-    const pid = typeof b.pid === 'string' ? b.pid.slice(0, 40) : '';
-    if (path === 'GET /mod/state') { const now = Date.now(); return { body: { push: this.keys.push.pub, playing: this.playing(), reports: this.q('SELECT r.*, b.until FROM reports r LEFT JOIN bans b ON b.pid = r.target AND b.until > ? ORDER BY r.id DESC LIMIT 200', now), menu: this.q('SELECT m.*, b.until FROM menu m LEFT JOIN bans b ON b.pid = m.pid AND b.until > ? ORDER BY m.last DESC LIMIT 200', now), bans: this.q('SELECT b.*, p.name FROM bans b LEFT JOIN players p ON p.pid = b.pid WHERE b.until > ? ORDER BY b.until DESC LIMIT 200', now) } }; }
+    const pid = typeof b.pid === 'string' ? b.pid.slice(0, 40) : '', aid = typeof b.aid === 'string' ? b.aid.slice(0, 40) : '';
+    if (path === 'GET /mod/state') { const now = Date.now(); return { body: { push: this.keys.push.pub, playing: this.playing(), reports: this.q('SELECT r.*, b.until FROM reports r LEFT JOIN bans b ON b.pid = r.target AND b.until > ? ORDER BY r.id DESC LIMIT 200', now), menu: this.q('SELECT m.*, b.until FROM menu m LEFT JOIN bans b ON b.pid = m.pid AND b.until > ? ORDER BY m.last DESC LIMIT 200', now), bans: this.q('SELECT b.*, p.name FROM bans b LEFT JOIN players p ON p.pid = b.pid WHERE b.until > ? ORDER BY b.until DESC LIMIT 200', now),
+      access: this.q('SELECT a.aid, a.pid, a.name, a.meta, a.state, a.at, b.until FROM access a LEFT JOIN bans b ON b.pid = a.pid AND b.until > ? ORDER BY a.at DESC LIMIT 400', now).map(a => ({ ...a, code: this.code(a.aid) })), mods: String(this.env.MODERATORS || '').split(',').map(s => s.trim()).filter(Boolean) } }; }
+    if ((path === 'POST /mod/allow' || path === 'POST /mod/deny') && aid) { this.q('UPDATE access SET state = ?, at = ? WHERE aid = ?', path === 'POST /mod/allow' ? 'yes' : 'no', Date.now(), aid); return { body: { ok: true } }; }
     if (path === 'POST /mod/done') { this.q('UPDATE reports SET done = 1 WHERE id = ?', b.id | 0); return { body: { ok: true } }; }
     if (path === 'POST /mod/lift' && pid) { this.q('DELETE FROM bans WHERE pid = ?', pid); this.q('UPDATE reports SET done = 1 WHERE target = ?', pid); return { body: { ok: true } }; }
     if (path === 'POST /mod/ban' && pid) { this.setBan(pid, Math.max(1, Math.min(30, b.days | 0)), 'MODERATOR', 'moderator'); return { body: { ok: true } }; }
-    if (path === 'POST /mod/forget' && pid) { this.q('DELETE FROM players WHERE pid = ?', pid); this.q('DELETE FROM reports WHERE target = ? OR by = ?', pid, pid); this.q('DELETE FROM bans WHERE pid = ?', pid); this.q('DELETE FROM menu WHERE pid = ?', pid); this.q('DELETE FROM here WHERE pid = ?', pid); return { body: { ok: true } }; }
+    if (path === 'POST /mod/forget' && pid) { this.q('DELETE FROM players WHERE pid = ?', pid); this.q('DELETE FROM reports WHERE target = ? OR by = ?', pid, pid); this.q('DELETE FROM bans WHERE pid = ?', pid); this.q('DELETE FROM menu WHERE pid = ?', pid); this.q('DELETE FROM access WHERE pid = ?', pid); this.q('DELETE FROM here WHERE pid = ?', pid); return { body: { ok: true } }; }
     if (path === 'POST /mod/push') { if (typeof b.endpoint !== 'string' || !PUSH.test(b.endpoint) || b.endpoint.length > 1500) return { status: 400, body: { error: 'This browser is not supported' } }; this.q('INSERT OR REPLACE INTO push VALUES (?, ?)', b.endpoint, Date.now()); return { body: { ok: true } }; }
     if (path === 'POST /mod/logout') return { body: { ok: true }, cookie: '' };
     return { status: 404, body: { error: 'unknown' } };

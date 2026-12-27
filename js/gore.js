@@ -86,6 +86,11 @@ const INSIDE = `
   float hole = step(.5, deep); c = mix(c*vec3(1.02,.62,.56)*(.75 + .4*A.a), mix(vec3(.05,.010,.004), vec3(.16,.066,.018), A.r), hole); wet = 1.3; film = .6; high = A.a*.0005;
  } else if (made == M_STRAND) {
   vec4 F = texture(uN, P*88.); c = c*(.50 + .8*F.a)*mix(vec3(1.), vec3(.62,.08,.07), smoothstep(.35,.7,A.r)*.75); high = F.r*.0005 + A.r*.0022 + B.a*.002; wet = .55 + .5*F.a; film = .9;
+ } else if (made == M_SCRAP) { // torn or cut metal: a steel shell around a bunch of cables
+  vec4 F = texture(uN, P*30. + .21); float d = deep + (A.r-.5)*.0014, id = F.b; vec3 hose = id < .17 ? vec3(.36,.016,.012) : id < .32 ? vec3(.02,.06,.30) : id < .46 ? vec3(.50,.32,.02) : id < .56 ? vec3(.16,.17,.16) : vec3(.022,.020,.022);
+  c = mix(vec3(.006,.005,.005), hose*(.6 + .8*F.a), smoothstep(.03,.11,F.g)); c = mix(c, vec3(.60,.25,.08)*(.55 + .9*A.a), smoothstep(.33,.40,F.g)); // copper in the middle of every cable
+  c = mix(vec3(.24,.27,.26)*(.45 + .8*A.a), c, smoothstep(.0030,.0042,d)); high = smoothstep(0.,.3,F.g)*.0022; wet = .5; film = 0.;
+ } else if (made == M_WIRE) { c = c*(.55 + .6*A.a); wet = .5; film = 0.;
  } else { wet = .2; film = 0.; }
  { float b = smoothstep(.56,.80,blot)*film; c = mix(c, vec3(.17,.001,.004), min(b*.66, .9)); wet = (wet + b*.7)*shade; }
  high *= .5; diffuseColor.rgb = c*shade*(shade*.5 + .5);`;
@@ -98,7 +103,7 @@ export function goreMaterial({ rest = false, crowd = false, seeds = false } = {}
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform float uT; ${rest ? 'attribute vec3 rest;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vG = ${rest ? 'rest' : crowd ? 'position + float(gl_InstanceID)*vec3(.371,.173,.733)' : 'position'}; vS = uv;`)
       // loose strips hang down in the world however the piece is turned, and sway a little
-      .replace('#include <project_vertex>', `#include <project_vertex>${rest || crowd ? '' : `\n if (int(uv.y + .5) == M_STRAND) { mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.7 + position.x*90.)*uv.x*.16, -uv.x, cos(uT*2.3 + position.z*90.)*uv.x*.16, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }`}`);
+      .replace('#include <project_vertex>', `#include <project_vertex>${rest || crowd ? '' : `\n if (int(uv.y + .5) == M_STRAND || int(uv.y + .5) == M_WIRE) { mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.7 + position.x*90.)*uv.x*.16, -uv.x, cos(uT*2.3 + position.z*90.)*uv.x*.16, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }`}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform sampler3D uN;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${INSIDE}${seeds ? '\n if (texture(uN, vG*vec3(24.,11.,24.)).r < vHole) discard;' : ''}`).replace('#include <specularmap_fragment>', 'float specularStrength = wet*(.30 + 1.1*A.r);')
       .replace('#include <normal_fragment_maps>', BUMP).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHINE(false, 'reflectedLight.indirectSpecular')}`);
@@ -118,19 +123,44 @@ export function bloodied(m) {
   }; m.customProgramCacheKey = () => 'bloodied'; return amount;
 }
 
-/** Fur that shows bruises, blood and split skin around wound points, and raw flesh when seen from inside. */
-export function furMaterial(map, wounds, color = 0) {
-  const m = new T.MeshLambertMaterial({ map, side: T.DoubleSide }); noise();
+// What covers the other bodies (see models.js). The second picture coordinate says what a point is made of; the ape's own skin stays below 2.
+const COAT = ['', `
+ { float made = floor(vMade.x + .5); bool plain = made == 3. || made == 5.; vec3 c = made < 2. ? vec3(.592,.104,.092) : pow(vMade.yzw, vec3(2.2)); // 3 bone, horn and dark holes, 4 flesh, 5 glows
+  vec4 a = texture(uN, vRest*5.5), b = texture(uN, vRest*29.); if (!plain) c = mix(c*vec3(.13,.03,.18), c, smoothstep(.10,.88, a.r + (b.a-.5)*.24)); diffuseColor.rgb = c; slick = plain ? 0. : .34 + .3*b.r; if (made == 5.) glow = c*.9; }`, `
+ { float made = floor(vMade.x + .5); vec4 a = texture(uN, vRest*7. + .19), b = texture(uN, vRest*26.); hard = made > 2.; // the same recipe as the materials in Robot.blend: rust, black flakes, bare metal, worn edges
+  if (hard) {
+   float x = .505 + (a.r*.66 + b.a*.34 - .488)*.43, t = made == 3. ? .34 : made == 5. ? .47 : .415; vec3 m = made == 3. ? vec3(.028,.019,.015) : made == 4. ? vec3(.42,.30,.145) : made == 5. ? vec3(.083,.115,.105) : vec3(.29,.105,.033);
+   vec3 c = mix(vec3(.038,.009,.003), vec3(.36,.083,.016), smoothstep(.23,t-.06,x)); c = mix(c, vec3(.105,.029,.009), smoothstep(t-.06,t-.018,x)); c = mix(c, vec3(.019,.013,.009), smoothstep(t-.018,t,x));
+   c = mix(c, m, smoothstep(t,t+.015,x)); c = mix(c, m*1.38, smoothstep(t+.015,.605,x)); c = mix(c, vec3(.57,.48,.32), smoothstep(.605,.65,x));
+   float sky = .16 + .84*vMade.y; sheen = c*smoothstep(t,t+.025,x)*sky; diffuseColor.rgb = c*sky*(1. - .3*smoothstep(t,t+.025,x)); glow = vec3(.95,.22,.013)*vMade.z*(.05 + c)*3.2;
+   if (made == 7.) { diffuseColor.rgb = vec3(.30,.05,.004); glow = vec3(1.,.30,.035)*1.7; sheen = vec3(0.); }
+   if (!gl_FrontFacing) { diffuseColor.rgb = vec3(.030,.026,.023)*(.5 + a.r); sheen *= .1; glow = vec3(0.); }
+  } }`];
+// light on bare metal: the sky above, the dark ground below and the sun
+const METAL = `
+ if (hard) { vec3 e = normalize(vViewPosition), u = inverseTransformDirection(reflect(-e, normal), viewMatrix), s = sheen*(1. - min(1., wet)); float fr = .5 + .5*pow(1. - min(abs(dot(e, normal)), 1.), 3.);
+ #if NUM_HEMI_LIGHTS > 0
+  totalEmissiveRadiance += s*hemisphereLights[0].skyColor*smoothstep(-.2, .9, u.y)*fr*.34;
+ #endif
+ #if NUM_DIR_LIGHTS > 0
+  totalEmissiveRadiance += s*directionalLights[0].color*pow(max(dot(normal, normalize(directionalLights[0].direction + e)), 0.), 38.)*.45;
+ #endif
+ }`;
+
+/** Fur that shows bruises, blood and split skin around wound points, and raw flesh when seen from inside. shape: see SHAPES in ape.js. */
+export function furMaterial(map, wounds, color = 0, shape = 0) {
+  const m = new T.MeshLambertMaterial({ map: shape === 1 ? null : map, side: T.DoubleSide }); noise(); const coat = COAT[shape];
   const w = Array.from({ length: MAXW }, () => new T.Vector4(0, -99, 0, 0)), ways = Array.from({ length: MAXW }, () => new T.Vector4(0, 1, 0, 0)), n = { value: 0 }, soak = { value: new T.Vector4(0, -99, 0, 0) }, raw = { value: new T.Vector4(0, 0, 0, 0) };
   const dye = new T.Vector4(0, 0, 0, 0); if (COLORS[color]) { const c = new T.Color(COLORS[color]); dye.set(c.r, c.g, c.b, 1); }
   Object.assign(m.userData, { w, ways, n, soak, raw }); // ways: which way the skin splits, and when it happened setWounds(m, wounds);
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { wounds: { value: w }, ways: { value: ways }, many: n, soak, raw, dye: { value: dye }, uN, uT });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uT; attribute vec4 color;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;') // rags of skin hang down, see meat.js
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uT; attribute vec4 color;' + (coat && 'varying vec4 vMade;')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;' + (coat && 'vMade = vec4(uv.y, color.rgb);')) // rags of skin hang down, see meat.js
       .replace('#include <project_vertex>', '#include <project_vertex>\n if (color.a < .999) { float sag = (1. - color.a)*.06375; mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.1 + position.x*50.)*sag*.14, -sag, cos(uT*1.8 + position.z*50.)*sag*.14, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int many; uniform vec4 soak, raw, dye; uniform float uT; uniform sampler3D uN;`)
+varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int many; uniform vec4 soak, raw, dye; uniform float uT; uniform sampler3D uN;${coat && ' varying vec4 vMade;'}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+ vec3 glow = vec3(0.), sheen = vec3(0.); float slick = 0.; bool hard = false;${coat}
  { float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)); // only the purple fur takes the dye, not the grey face
   diffuseColor.rgb = mix(diffuseColor.rgb, (dye.rgb + .015) * clamp(hi * hi * 2.6 + .12, .2, 1.2), dye.w * smoothstep(.3, .6, (hi - lo) / max(hi, .001))); }
  float wet = 0., high = 0.; bool hurt = !gl_FrontFacing || many > 0 || soak.w > 0. || raw.y > 0.;
@@ -138,22 +168,22 @@ varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int man
   float px = max(length(dFdx(vRest)), length(dFdy(vRest)))*48.; // noise texels under a pixel, so that it can be read inside branches
   #define N(p, f) textureLod(uN, (p)*float(f), log2(px*float(f)))
   float slim = raw.w < 0. ? mix(.86, 1., smoothstep(.18, .30, vRest.y)) - 66.*pow(max(vRest.y - .30, 0.), 2.) : 1.; // the chest narrows towards the neck and the hips
-  if (!gl_FrontFacing || (raw.y > 0. && vRest.y > raw.w && length(vec2(vRest.x, vRest.z - raw.x)/(raw.yz*max(slim, .01))) < 1.)) { // the raw side of the hide: thin red skins and scraps of fat
+  if (hard && !gl_FrontFacing) { } else if (!gl_FrontFacing || (raw.y > 0. && !hard && vRest.y > raw.w && length(vec2(vRest.x, vRest.z - raw.x)/(raw.yz*max(slim, .01))) < 1.)) { // the raw side of the hide: thin red skins and scraps of fat
    vec4 q = N(vRest, 24); diffuseColor.rgb = mix(mix(vec3(.40,.022,.022), vec3(.13,.003,.006), q.r), vec3(.66,.32,.18)*(.6+.5*q.g), smoothstep(.62,.86,q.b*.4+q.r*.6)*.75); wet = .9; high = q.r*.0006;
   } else {
    bool close = soak.w > 0. && distance(vRest, soak.xyz) < soak.w*1.5; for (int i = 0; i < many; i++) { vec3 e = vRest - wounds[i].xyz; float r = abs(wounds[i].w); if (dot(e.xz, e.xz) < r*r*2.6 && e.y < r*1.6 && e.y > -r*5.) close = true; }
    if (close) {
     vec4 q = N(vRest, 13), run = N(vRest*vec3(1., .076, 1.) + .02, 17); float hair = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), nz = q.r*.70 + q.a*.18 + min(hair, 1.)*.12, bl = 0., br = 0., gash = 0., old = 0.; vec3 way = vec3(0.,1.,0.);
     for (int i = 0; i < many; i++) { vec4 w = wounds[i]; float r = abs(w.w), age = uT - ways[i].w; vec3 dd = vRest - w.xyz;
-     if (w.w < 0.) { br = max(br, 1. - smoothstep(.2, 1., length(dd)/r + (nz-.5)*.9)); continue; }
-     vec3 e = dd; if (e.y < 0.) e.y *= .6; float d = length(e)/r + (nz-.5)*.95, b = 1. - smoothstep(.56, .88, d);
+     if (w.w < 0.) { if (!hard) br = max(br, 1. - smoothstep(.2, 1., length(dd)/r + (nz-.5)*.9)); continue; }
+     vec3 e = dd; if (e.y < 0.) e.y *= .6; float d = length(e)/r + (nz-.5)*.95, b = 1. - smoothstep(.56, .88, d); if (hard) { br = max(br, b); continue; } // metal burns, it does not bleed
      float down = -dd.y/r, far = .6 + 4.2*clamp(age*.22, 0., 1.); // it runs down, slower and slower
      if (down > 0. && down < far) b = max(b, smoothstep(.60, .70, run.r + .13*(1. - down/far) - .55*max(0., length(dd.xz)/r - .45)));
      if (b > bl) { bl = b; old = age; }
-     if (r > .046 && r < .0845) { vec3 along = ways[i].xyz, g = dd - along*dot(dd, along)*.72; float gap = 1. - smoothstep(.03, .36, length(g)/r + (q.r-.5)*.30 + (q.a-.5)*.10); if (gap > gash) { gash = gap; way = along; } } // hard hits split the skin
+     if (r > .046 && r < .0845 && !hard) { vec3 along = ways[i].xyz, g = dd - along*dot(dd, along)*.72; float gap = 1. - smoothstep(.03, .36, length(g)/r + (q.r-.5)*.30 + (q.a-.5)*.10); if (gap > gash) { gash = gap; way = along; } } // hard hits split the skin
     }
     if (soak.w > 0.) { float b = 1. - smoothstep(.62, .95, length(vRest - soak.xyz)/soak.w + (nz-.5)*.9); if (b > bl) { bl = b; old = 4.; } }
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.42,.20,.36) + vec3(.045,0.,.035), br*.85);
+    if (hard) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012,.010,.009)*(.4 + nz), br*.9); sheen *= 1. - .9*br; glow *= 1. - .8*br; } else diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.42,.20,.36) + vec3(.045,0.,.035), br*.85);
     vec3 fresh = mix(vec3(.34,.002,.008), vec3(.10,.0005,.003), nz), dry = mix(vec3(.11,.007,.006), vec3(.04,.003,.003), nz); float d2 = smoothstep(6., 90., old);
     fresh = mix(fresh, dry, d2)*(.45 + .55*smoothstep(.1, .8, bl) + .5*(hair - .3)*(1. - bl));
     diffuseColor.rgb = mix(diffuseColor.rgb, fresh, smoothstep(.0, .55, bl)*.96); wet = bl*bl*(1. - .65*d2)*(.30 + .9*q.r); high = bl*.0009*q.r;
@@ -164,9 +194,10 @@ varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int man
      diffuseColor.rgb = mix(diffuseColor.rgb*(1. - .5*smoothstep(.02,.10,gash)), cut, smoothstep(.08, .13, gash)); wet = max(wet, smoothstep(.08,.3,gash)*1.2)*(1. - .8*smoothstep(.45,.9,gash)); high -= smoothstep(.06,.55,gash)*.0060 - f.r*gash*.0010; }
    }
   }
- }`).replace('#include <normal_fragment_maps>', BUMP.replace('{', 'if (hurt) {')).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n if (wet > 0.) {${SHINE(true, 'totalEmissiveRadiance')}\n }`);
+ }
+ wet = max(wet, slick);`).replace('#include <normal_fragment_maps>', BUMP.replace('{', 'if (hurt) {')).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n if (wet > 0.) {${SHINE(true, 'totalEmissiveRadiance')}\n }${shape === 2 ? METAL : ''}${coat && '\n totalEmissiveRadiance += glow*(1. - min(1., max(0., wet - slick)));'}`);
   };
-  m.customProgramCacheKey = () => 'fur4'; return m;
+  m.customProgramCacheKey = () => 'fur5' + shape; return m;
 }
 /** list: [x, y, z, radius], newest last. A radius below 0 is a bruise. */
 export function setWounds(m, list) {

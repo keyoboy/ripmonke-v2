@@ -11,18 +11,18 @@ import { buildBackrooms, maze } from './backrooms.js';
 import { buildLounge } from './lounge.js';
 import { buildSchool } from './school.js';
 import { buildParkour } from './parkour.js';
-import { Suit, loadMonster } from './monster.js';
+import { Suit } from './monster.js';
 import { PAY } from './wallet.js';
 import { C, words } from './theme.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { school: buildSchool, parkour: buildParkour, lounge: (s, p, g) => buildLounge(s, p, () => g.net.everyone().map(o => ({ name: o.name, y: (o.id === g.net.me ? g.me : g.players.get(o.id)?.cur)?.head.p.y ?? 0 }))), acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER SMASHED YOUR HEAD!', left: 'YOU LEFT THE ROUND' };
 
 export class Arena {
-  /** g: { scene, lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id) } */
+  /** g: { scene, monster (see monster.js), lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id) } */
   constructor(g) {
     this.g = g; const home = V(-4.35, g.height(-4.35, -.1) - .02, -.1); this.gate = portal(g.lobby, 'forest', home, V(0, 0, 1)); for (let k = 0; k < 9; k++) g.phys.addBox(home.clone().applyMatrix4(new T.Matrix4()).add(V(0, .93 + Math.sin(k / 8 * Math.PI) * 1.02, 0).add(V(Math.cos(k / 8 * Math.PI) * 1.02, 0, 0).applyQuaternion(this.gate.g.quaternion))), [.12, .12, .12], this.gate.g.quaternion);
     this.places = {}; this.area = 'forest'; this.mine = null; this.cool = 1; this.plan = null; this.info = Object.fromEntries(MODES.map(m => [m, { m, ph: 'idle', time: 0, ids: [], last: '' }])); this.sky = { bg: g.scene.background, fog: g.scene.fog }; this.charge = 1; this.home = null; this.count = null; this.touring = false; this.deaf = 0;
     this.hud = this.makeHud(); g.scene.add(this.hud); this.veil = new T.Mesh(new T.SphereGeometry(.3, 16, 12), new T.MeshBasicMaterial({ color: 0xffffff, side: T.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); this.veil.renderOrder = 50; this.veil.visible = false; g.scene.add(this.veil);
-    loadHound().then(a => { this.houndAsset = a; if (this.places.blackout) this.addHound(); }).catch(e => console.warn(e)); loadMonster().then(a => { this.suit = new Suit(g.scene, a); }).catch(e => console.warn(e)); this.reset();
+    loadHound().then(a => { this.houndAsset = a; if (this.places.blackout) this.addHound(); }).catch(e => console.warn(e)); this.suit = g.monster ? new Suit(g.scene, g.monster) : null; this.reset();
   }
   makeHud() { const c = document.createElement('canvas'); c.width = 1024; c.height = 96; const t = new T.CanvasTexture(c), s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false })), x = c.getContext('2d'); s.scale.set(.82, .077, 1); s.renderOrder = 19; s.visible = false; s.write = a => { if (a === s.was) return; s.was = a; s.visible = !!a; x.clearRect(0, 0, 1024, 96); words(x, a, 512, 48, 56, C.text, { max: 1000, edge: '#1d0302e6', thick: 14 }); t.needsUpdate = true; }; return s; }
   /** Only whoever runs the room has rounds. */

@@ -1,14 +1,27 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Ripmonke Moderator Notifier</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="stylesheet" href="style.css"></head>
 <body>
+<div id="tabs" role="tablist" aria-label="Pages" hidden>
+<button role="tab" id="t-reports" aria-controls="reports" aria-selected="true">Reports <b id="n" hidden>0</b></button>
+<button role="tab" id="t-authorizer" aria-controls="authorizer" aria-selected="false" tabindex="-1">Authorizer <b id="an" hidden>0</b></button>
+</div>
 <header><h1>Ripmonke <span>Moderator Notifier</span></h1><div id="tools" hidden><button id="bell">Turn on notices</button><button id="out" class="quiet">Log out</button></div></header>
 <main>
 <p id="msg" role="status" hidden></p>
 <form id="login" hidden><label for="pw">Moderator password</label><div class="row"><input id="pw" type="password" autocomplete="current-password" required><button>Log in</button></div></form>
-<section id="desk" hidden>
+<div id="desk" hidden>
+<section id="reports" role="tabpanel" aria-labelledby="t-reports">
 <p id="live"><b>0</b> <span>players right now</span></p>
-<h2>New reports <b id="n">0</b></h2><ul id="new"></ul>
+<h2>New reports</h2><ul id="new"></ul>
 <h2>Banned now</h2><ul id="bans"></ul>
 <h2>Used the mod menu</h2><ul id="menu"></ul>
 <details><summary>Handled reports</summary><ul id="old"></ul></details>
-</section></main><script src="app.js"></script></body></html>
+</section>
+<section id="authorizer" role="tabpanel" aria-labelledby="t-authorizer" hidden>
+<p class="hint">These players put a hand on the scanner in the game and want the mod menu. Whoever you allow can do everything in it, like kick and ban players, so only allow people you trust.</p>
+<h2>Asking now</h2><ul id="asks"></ul>
+<h2>Allowed</h2><ul id="yes"></ul>
+<p id="always" class="hint"></p>
+<details><summary>Denied</summary><ul id="no"></ul></details>
+</section>
+</div></main><script src="app.js"></script></body></html>

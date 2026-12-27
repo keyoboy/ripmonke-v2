@@ -1,0 +1,43 @@
+// The other bodies a player can have: the monster from Be the Monster, and the robot. Both are the ape with parts
+// added or swapped, so they come apart, bleed, heal and get sewn back together the same way.
+// On these parts the second picture coordinate says what a point is made of (see furMaterial in gore.js).
+import { PARTS } from './ape.js';
+
+const outside = (name, part, kind, geo, more) => ({ name, part, kind, fur: true, geo, ...more });
+
+/** The monster's flesh on the ape's body. Its spikes, mouths, horns, claws and eye are shells on top; what is on the face comes off with the face. */
+export function fleshy(base, M) {
+  const out = {}, lists = new Map(), bone = v => PARTS[M.I[v * 4 + (M.W[v * 4] >= M.W[v * 4 + 1] ? 0 : 1)]];
+  for (const [n, m] of Object.entries(base)) if (!/^Hand[LR]_skin$/.test(n)) out[n] = m; // the monster's fingertips are turned, so its hands are its own
+  for (let t = 0; t < M.idx.length; t += 3) {
+    const own = t < M.own, part = bone(M.idx[t]), hand = part[0] === 'H' && part !== 'Head'; if (own && !hand) continue;
+    const front = part === 'Head' && (M.pos[M.idx[t] * 3 + 2] + M.pos[M.idx[t + 1] * 3 + 2] + M.pos[M.idx[t + 2] * 3 + 2]) / 3 > .05, key = own ? '_skin' : front ? '_face' : '_shell';
+    if (!lists.has(part + key)) lists.set(part + key, { part, key, tris: [] }); lists.get(part + key).tris.push(M.idx[t], M.idx[t + 1], M.idx[t + 2]);
+  }
+  for (const [name, { part, key, tris }] of lists) {
+    const at = new Map(), idx = Uint32Array.from(tris, v => { if (!at.has(v)) at.set(v, at.size); return at.get(v); }), n = at.size, geo = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), uv: new Float32Array(n * 2), col: new Uint8Array(n * 4).fill(255), idx };
+    for (const [v, i] of at) { for (let k = 0; k < 3; k++) { geo.pos[i * 3 + k] = M.pos[v * 3 + k]; geo.nor[i * 3 + k] = M.nor[v * 3 + k]; if (key !== '_skin') geo.col[i * 4 + k] = Math.round(255 * M.col[v * 3 + k] ** (1 / 2.2)); } if (key !== '_skin') geo.uv[i * 2 + 1] = 3 + M.kind[v]; }
+    out[name] = outside(name, part, key === '_skin' ? 'skin' : key === '_face' ? 'flap_inner' : 'shell', geo);
+  }
+  return out;
+}
+
+/** The ape in another fur, with metal instead of its right arm and its hands. There is no meat in there: hull parts are full of cables. */
+export function robot(base, { meta, buf }) {
+  const out = { ...base };
+  for (const { part, verts: n, tris, at } of meta.meshes) {
+    for (const k of Object.keys(out)) if (out[k].part === part) delete out[k];
+    const pos = new Float32Array(buf.slice(at, at + n * 12)), code = new Uint8Array(buf, at + n * 12, n * 4), idx = Uint32Array.from(new Uint16Array(buf.slice(at + n * 16, at + n * 16 + tris * 6))), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Uint8Array(n * 4);
+    for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], e = [0, 1, 2].map(k => pos[b + k] - pos[a + k]), f = [0, 1, 2].map(k => pos[c + k] - pos[a + k]), x = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; for (const o of [a, b, c]) for (let k = 0; k < 3; k++) nor[o + k] += x[k]; }
+    for (let i = 0; i < n; i++) { const l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; for (let k = 0; k < 3; k++) nor[i * 3 + k] /= l; uv.set([code[i * 4], code[i * 4 + 1]], i * 2); col.set([code[i * 4 + 2], code[i * 4 + 3], 0, 255], i * 4); }
+    out[part + '_skin'] = outside(part + '_skin', part, 'skin', { pos, nor, uv, col, idx }, { hull: true });
+  }
+  return out;
+}
+export const robotEnd = meta => meta.meshes.reduce((n, m) => Math.max(n, m.at + m.verts * 16 + m.tris * 6), 0);
+export async function loadRobot(base = 'assets/') {
+  const [meta, buf] = await Promise.all(['robot.json', 'robot.bin'].map(async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${base + f} did not load (error ${r.status})`); return f.endsWith('json') ? r.json() : r.arrayBuffer(); }));
+  if (buf.byteLength !== robotEnd(meta)) throw new Error(base + 'robot.bin is damaged. Upload it again as a binary file'); return { meta, buf };
+}
+/** Everything a body can be made of, by shape: see SHAPES in ape.js. What did not load stays an ape. */
+export const shapes = (base, monster, metal) => [base, monster && fleshy(base, monster), metal && robot(base, metal)];

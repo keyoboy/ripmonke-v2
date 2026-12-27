@@ -40,10 +40,11 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **HEAD SMASH FIST** (mod menu, OTHER): one punch bursts an ape's head into skull, brain, eyes and jaw, and nothing is left of the face. In Floor is acid and Hexagon fall it works on players too, and knocks them out.
 - **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body, only moderators can (below).
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
-- **SPEAR** (mod menu, BECOME MONSTER): a long spear in each hand instead of blades. Thrust it into an ape and it sticks; lift it, stack up to three, and pull back fast to drop them (mouse: hold the button to keep it on the spear). A hard thrust into another player takes the limb along.
+- **SPEAR** (mod menu, BECOME MONSTER): steel spikes out of both fists instead of blades. Thrust them into an ape and it sticks; lift it, stack up to three, and pull back fast to drop them (mouse: hold the button to keep it on the spike). A hard thrust into another player takes the limb along.
 - **HURT PLAYERS** (same page): grab, rip, slice and smash other players like apes, organs included. The host only allows it for moderators; the player heals as usual.
 - **Menu tabs for moderators:** TELEPORT moves you, one player or everybody to any map without starting a round. It is also the only way into the **moderator den**, a hidden room with a board of who is where, and the **secret school**; a portal leads back to the forest. APES spawns an ape in the colour you pick and switches ape AI on or off for the whole room (apes only live in the forest). COINS gives anybody in the room, or yourself, an amount or infinite coins. In somebody else's room the host checks the moderator's signed card (`net.js`, `admin`), and whoever gets coins checks it again.
-- **The menu** is behind the door in the big tree. Hold your hand on the scanner beside it (or click it). The door only opens for Meta names listed under `MODERATORS` in `wrangler.toml`, and shutting it locks it again. The name comes from Meta through the Store app, so typing it doesn't help.
+- **PLAYER MODELS** (mod menu): turn into **FLESHY**, the monster from Be the Monster, or the **ROBOT** (`source/Robot.blend`, converted by `tools/build_robot.py`). Everybody sees it, and both come apart like apes. Metal parts have cables and sparks instead of blood. The model stays on until you pick APE or lose the menu.
+- **The menu** is behind the door in the big tree. Hold your hand on the scanner beside it (or click it). The door opens for Meta names listed under `MODERATORS` in `wrangler.toml`; the name comes from Meta through the Store app, so typing it doesn't help. For everybody else the scan asks the moderators: the scanner shows a code, and on the moderator website they allow or deny it under **Authorizer**. After a yes the door opens by itself. Shutting it locks it again.
 
 ## Game modes
 
@@ -103,7 +104,7 @@ Press the left stick in to hold the camera. Pick **first person** or **over the 
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `camera.cjs`, which records and saves real videos, and `mouse.cjs`.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` with three (the player models), `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs` and `authorizer.cjs` also need the server from `server/`, started fresh for each of them.
 
 ## Reports and bans
 

@@ -1,14 +1,16 @@
 // COOLSKI MENU (hand) and the lobby board (host / join / name).
 import { Panel, keys, C } from './panel.js';
-import { lurker } from './theme.js';
+import { lurker, hole } from './theme.js';
 import { CODE_LEN } from './net.js';
 import { DYES } from './shop.js';
-import { COLORS } from './ape.js';
+import { COLORS, SHAPES } from './ape.js';
 import { NAMES } from './areas.js';
 import { GIFT, goodGift } from './wallet.js';
+const LOOKS = ['THE NORMAL YOU', 'THE MONSTER FROM BE THE MONSTER', 'METAL ARM AND CLAWS. IT SPARKS WHEN IT BREAKS'];
+const faces = typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: 'assets/models.webp' }); // the three bodies side by side, 220 x 200 each
 const PLACES = ['forest', 'hub', 'acid', 'blackout', 'hex', 'monster', 'parkour', 'lounge', 'school'].map(k => [k, NAMES[k]]);
 
-/** admin: { area(), touring(), visit(place), send(player id or -1 for everybody, place) -> what happened, spawn(colour or -1), clear(), still(), setStill(on), purse(), coins(player id, {n} or {inf}) -> what happened } */
+/** admin: { area(), touring(), visit(place), send(player id or -1 for everybody, place) -> what happened, shape() and become(shape): see SHAPES in ape.js, spawn(colour or -1), clear(), still(), setStill(on), purse(), coins(player id, {n} or {inf}) -> what happened } */
 export function coolskiMenu(state, net, round, admin) {
   const p = new Panel(760, 980, .40); let page = 'home', target = null, whom = null, reason = '', days = 1, pick = false, typing = false, note = '', amount = '';
   const go = q => () => { page = q; typing = pick = false; note = ''; };
@@ -36,6 +38,10 @@ export function coolskiMenu(state, net, round, admin) {
     p.toggle('ai', 'APE AI', 556, !admin.still(), () => admin.setStill(!admin.still())); p.text(admin.still() ? 'APES STAND STILL. YOU CAN STILL HIT AND RIP THEM.' : 'APES WALK, WAVE AND RUN AWAY.', 380, 676, 24, C.dim, 'center', 660);
     p.button('clear', 'CLEAR ALL APES', 50, 712, 660, 88, admin.clear, { size: 34, fill: C.kill }); p.text('UP TO 8 AT ONCE', 380, 832, 24, C.dim, 'center');
   };
+  const models = () => {
+    SHAPES.forEach((s, i) => { const y = 148 + i * 222, on = admin.shape() === i; p.button('model' + i, '', 50, y, 660, 208, () => admin.become(i), { stroke: on ? C.good : undefined }); hole(p.x, 60, y + 10, 220, 188, on ? C.good : C.line); if (faces?.naturalWidth) p.x.drawImage(faces, i * 220, 6, 220, 188, 60, y + 10, 220, 188); p.text(s + (on ? ' ✓' : ''), 306, y + 84, 58, on ? C.good : C.text, 'left', 390); p.text(LOOKS[i], 306, y + 142, 23, C.dim, 'left', 390); });
+    p.text('EVERYBODY SEES IT. IT STAYS WHEN YOU HEAL.', 320, 906, 23, C.dim, 'left', 390);
+  };
   const flip = k => () => { state[k] = !state[k]; };
   const swap = (k, o) => () => { state[k] = !state[k]; if (state[k]) state[o] = false; };
   const teleport = () => {
@@ -45,16 +51,17 @@ export function coolskiMenu(state, net, round, admin) {
     p.text(note || 'JUST THE MAP: NO ROUND STARTS', 380, 836, 25, note ? C.good : C.dim, 'center', 660);
   };
   p.draw = () => {
-    if (page === 'home') { p.title('COOLSKI MENU'); [['kick', 'KICK'], ['ban', 'BAN'], ['teleport', 'TELEPORT'], ['apes', 'APES'], ['coins', 'COINS'], ['other', 'OTHER'], ['monster', 'BECOME MONSTER']].forEach(([k, l], i) => p.button(k, l, 50 + (i % 2) * 336, 160 + (i >> 1) * 150, i === 6 ? 660 : 324, 124, go(k), { size: i === 6 ? 46 : 38 })); p.text(net.role === 'host' ? `HOST  •  CODE ${net.code}` : net.role === 'client' ? `IN ROOM ${net.code}` : 'PLAYING SOLO', 380, 806, 30, C.dim, 'center'); const on = round.playing(); if (on) p.button('leave', admin.touring() ? 'LEAVE MAP' : 'LEAVE ROUND', 50, 850, 380, 80, round.leave, { size: 34, fill: C.kill }); p.button('close', 'CLOSE', on ? 450 : 250, 850, 260, 80, () => { p.mesh.visible = false; }, { size: 34, col: C.blood }); }
+    if (page === 'home') { p.title('COOLSKI MENU'); [['kick', 'KICK'], ['ban', 'BAN'], ['teleport', 'TELEPORT'], ['apes', 'APES'], ['coins', 'COINS'], ['other', 'OTHER'], ['monster', 'BECOME MONSTER'], ['models', 'PLAYER MODELS']].forEach(([k, l], i) => p.button(k, l, 50 + (i % 2) * 336, 160 + (i >> 1) * 150, 324, 124, go(k), { size: 38 })); p.text(net.role === 'host' ? `HOST  •  CODE ${net.code}` : net.role === 'client' ? `IN ROOM ${net.code}` : 'PLAYING SOLO', 380, 806, 30, C.dim, 'center'); const on = round.playing(); if (on) p.button('leave', admin.touring() ? 'LEAVE MAP' : 'LEAVE ROUND', 50, 850, 380, 80, round.leave, { size: 34, fill: C.kill }); p.button('close', 'CLOSE', on ? 450 : 250, 850, 260, 80, () => { p.mesh.visible = false; }, { size: 34, col: C.blood }); }
     if (page === 'kick') { p.title('KICK'); act('kick'); back(); }
     if (page === 'ban') { p.title('BAN'); act('ban'); back(); }
     if (page === 'teleport') { p.title('TELEPORT'); teleport(); back(); }
     if (page === 'apes') { p.title('APES'); apes(); back(); }
     if (page === 'coins') { p.title('COINS'); coins(); back(); }
+    if (page === 'models') { p.title('PLAYER MODELS'); models(); back(); }
     if (page === 'other') { p.title('OTHER'); p.toggle('plat', 'PLATFORMS', 160, state.platforms, flip('platforms')); p.toggle('speed', 'SPEED BOOST', 274, state.speed, flip('speed')); p.toggle('arms', 'LONG ARMS', 388, state.longArms, flip('longArms')); p.toggle('punch', 'SUPER PUNCH', 502, state.superPunch, flip('superPunch')); p.toggle('smash', 'HEAD SMASH FIST', 616, state.headSmash, flip('headSmash')); p.text('ONE PUNCH BURSTS AN APE HEAD, OR A PLAYER IN ACID AND HEXAGONS', 380, 744, 22, C.dim, 'center', 680); p.text('PLATFORMS: SQUEEZE GRIP IN MID-AIR', 380, 784, 25, C.dim, 'center'); back(); }
     if (page === 'monster') { lurker(p.x, 380, 762, 78); p.title('BECOME MONSTER'); p.toggle('blades', 'BECOME BLADES', 146, state.blades, swap('blades', 'spear')); p.text('SWING TO SLICE. HOLD TRIGGER TO CUT YOURSELF TOO.', 380, 262, 24, C.dim, 'center', 660); p.toggle('spear', 'SPEAR', 296, state.spear, swap('spear', 'blades')); p.text('STAB TO SKEWER APES AND PLAYERS. PULL BACK FAST TO DROP.', 380, 412, 24, C.dim, 'center', 670); p.toggle('hurt', 'HURT PLAYERS', 446, state.hurt, flip('hurt')); p.text('RIP LIMBS, HEADS AND ORGANS OUT OF OTHER PLAYERS,', 380, 562, 24, C.dim, 'center', 660); p.text('THE SAME WAY AS APES. THEY CAN HEAL THEMSELVES.', 380, 596, 24, C.dim, 'center', 660); back(); }
   };
-  p.home = go('home'); return p;
+  if (faces) faces.onload = () => p.refresh(); p.home = go('home'); return p;
 }
 
 export function lobbyBoard(net, prefs) {

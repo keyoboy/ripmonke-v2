@@ -2,9 +2,9 @@
 // few cords of muscle and sinew, thins into strings as the gap grows, and snaps one string at a time.
 import * as T from '../vendor/three.module.js';
 import { clipGeometry } from './slice.js';
-import { COLORS } from './ape.js';
+import { COLORS, FLESHY, ROBOT } from './ape.js';
 import { goreMaterial } from './gore.js';
-import { MADE } from './meat.js';
+import { MADE, WIRES } from './meat.js';
 
 const SKIN = 14, CORDS = 6, N = SKIN + CORDS, HALF = 6, ROWS = HALF * 2, MAX = 10, LIFE = 14;
 const R = (a = 0, b = 1) => a + Math.random() * (b - a), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -38,21 +38,23 @@ const a0 = V(), b0 = V(), ca = V(), cb = V(), tan = V(), out = V(), sid = V(), p
 
 class Tear {
   constructor(mat) {
-    const verts = N * ROWS * 4, idx = []; this.pos = new Float32Array(verts * 3); this.nor = new Float32Array(verts * 3); this.col = new Float32Array(verts * 3); this.home = new Float32Array(verts * 3); this.hole = new Float32Array(verts); const uv = new Float32Array(verts * 2); for (let i = 0; i < verts; i++) { uv[i * 2] = .02; uv[i * 2 + 1] = MADE.strand; }
+    const verts = N * ROWS * 4, idx = []; this.pos = new Float32Array(verts * 3); this.nor = new Float32Array(verts * 3); this.col = new Float32Array(verts * 3); this.home = new Float32Array(verts * 3); this.hole = new Float32Array(verts); const uv = this.uv = new Float32Array(verts * 2); for (let i = 0; i < verts; i++) { uv[i * 2] = .02; uv[i * 2 + 1] = MADE.strand; }
     for (let s = 0; s < N; s++) for (let r = 0; r < ROWS - 1; r++) for (let k = 0; k < 4; k++) { const o = (s * ROWS + r) * 4, a = o + k, b = o + (k + 1) % 4; idx.push(a, a + 4, b, b, a + 4, b + 4); }
     const g = this.geo = new T.BufferGeometry(); for (const [n, a] of [['position', this.pos], ['normal', this.nor], ['color', this.col]]) g.setAttribute(n, new T.BufferAttribute(a, 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('rest', new T.BufferAttribute(this.home, 3)); g.setAttribute('hole', new T.BufferAttribute(this.hole, 1).setUsage(T.DynamicDrawUsage)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(idx);
     this.mesh = new T.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.visible = false; this.on = false;
   }
-  start(key, rim, color = 0) {
-    const fur = COLORS[color] ? new T.Color(COLORS[color]).multiplyScalar(.6).toArray() : [.20, .012, .30];
+  /** look: { color, shape } of the body. tin: both ends are metal, so only cables hold them together. */
+  start(key, rim, { color = 0, shape = 0 } = {}, tin = false) {
+    const fur = shape === FLESHY ? [.34, .05, .045] : shape === ROBOT ? [.055, .055, .06] : COLORS[color] ? new T.Color(COLORS[color]).multiplyScalar(.6).toArray() : [.20, .012, .30];
+    if (this.tin !== tin) { this.tin = tin; for (let i = 1; i < this.uv.length; i += 2) this.uv[i] = tin ? MADE.wire : MADE.strand; this.geo.attributes.uv.needsUpdate = true; }
     this.key = key; this.rim = rim; this.on = true; this.torn = false; this.age = 0; this.wait = 0; this.reach = 0; this.fade = 1;
     this.s = Array.from({ length: N }, (_, i) => ({
-      skin: i < SKIN, cut: R(.36, .64), snapped: false, wob: R(0, 6.28), w: i < SKIN ? rim.A.r * Math.PI / SKIN * 1.12 : R(.005, .010),
+      skin: i < SKIN && !tin, cut: R(.36, .64), snapped: false, wob: R(0, 6.28), w: tin ? R(.0018, .0036) : i < SKIN ? rim.A.r * Math.PI / SKIN * 1.12 : R(.005, .010), hue: tin ? WIRES[i % WIRES.length].map(x => (x / 255) ** 1.5) : null,
       max: rim.len[i] + (i < SKIN ? R(.07, .30) : R(.18, .44)), ends: null,
     }));
     this.s.forEach((s, i) => { // colours never change: torn fur outside, wet meat inside, pale sinew in some cords
       const k = R(.7, 1.15), pale = !s.skin && i % 3 === 0; for (let r = 0; r < ROWS; r++) { const m = Math.sin(r / (ROWS - 1) * Math.PI); for (let q = 0; q < 4; q++) {
-        const c = s.skin && q === 1 ? fur.map((x, n) => x * (1 - m * .8) + [.42, .012, .02][n] * m * .8) : pale ? [.78, .52, .38] : s.skin ? [.42, .024, .026] : [.30, .009, .013], v = ((i * ROWS + r) * 4 + q) * 3; this.col.set(c.map(x => x * k), v);
+        const c = s.hue ? s.hue : s.skin && q === 1 ? fur.map((x, n) => x * (1 - m * .8) + [.42, .012, .02][n] * m * .8) : pale ? [.78, .52, .38] : s.skin ? [.42, .024, .026] : [.30, .009, .013], v = ((i * ROWS + r) * 4 + q) * 3; this.col.set(c.map(x => x * k), v);
         this.home.set([i * .037 + (q === 0 ? .5 : q === 2 ? -.5 : 0) * s.w * 2, r / (ROWS - 1) * rim.len[i], key.length * .11 + (s.skin ? 0 : .3)], v); } } // where the noise sticks to the strip, so that it stretches with it
     }); this.geo.attributes.color.needsUpdate = this.geo.attributes.rest.needsUpdate = true;
   }
@@ -119,14 +121,14 @@ export class Flesh {
     this.mat = goreMaterial({ rest: true, seeds: true });
   }
   find(key) { return this.list.find(t => t.on && t.key === key); }
-  open(id, j, color) {
+  open(id, j, look) {
     const key = id + ':' + j.i, had = this.find(key); if (had) return had;
     if (!this.rim.has(j.i)) { const names = { ...j, a: j.partA, b: j.partB }; this.rim.set(j.i, rims(this.asset, names)); }
     let t = this.list.find(x => !x.on); if (!t) { if (this.list.length < MAX) { t = new Tear(this.mat); this.list.push(t); this.scene.add(t.mesh); } else t = this.list.filter(x => x.torn).sort((x, y) => y.age - x.age)[0]; }
-    if (!t) return null; t.start(key, this.rim.get(j.i), color); t.id = id; t.j = j; t.a = j.a; t.b = j.b; return t;
+    if (!t) return null; t.start(key, this.rim.get(j.i), look, look?.shape === ROBOT && !!this.asset.shapes?.[ROBOT]?.[j.partA + '_skin']?.hull); t.id = id; t.j = j; t.a = j.a; t.b = j.b; return t;
   }
   /** Something was torn off just now: from here on the strings have to give. */
-  tear(id, j, color) { const t = this.open(id, j, color); if (t) { t.torn = true; t.a = j.a; t.b = j.b; } }
+  tear(id, j, look) { const t = this.open(id, j, look); if (t) { t.torn = true; t.a = j.a; t.b = j.b; } }
   /** A blade went through that body, so nothing is left hanging between the halves. */
   cut(id, body) { for (const t of this.list) if (t.on && t.torn && t.id === id && (t.a === body || t.b === body)) t.stop(); }
   /** Sewn back on. */
@@ -137,7 +139,7 @@ export class Flesh {
   clear() { for (const t of this.list) t.stop(); }
   /** views: id -> {model}. point(id, body, rest) gives a world point or null. */
   update(dt, views, point, floor, onsnap) {
-    for (const [id, v] of views) for (const j of v.model.joints) if (j.state === 1) this.open(id, j, v.model.color);
+    for (const [id, v] of views) for (const j of v.model.joints) if (j.state === 1) this.open(id, j, v.model);
     for (const t of this.list) {
       if (!t.on) continue; const v = views.get(t.id); if (!v) { t.stop(); continue; }
       if (!t.torn) { if (t.j.state !== 1) { t.stop(); continue; } t.a = t.j.a; t.b = t.j.b; }

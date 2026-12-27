@@ -37,14 +37,14 @@ export class ApeSim {
   }
   get(id) { return this.apes.get(id) || this.selves.get(id); }
   all() { return [...this.apes.values(), ...this.selves.values()]; }
-  /** A player's own body. It is carried by the player, never by muscles, but comes apart the same way. */
-  addSelf(owner) {
+  /** A player's own body: see SHAPES, a new one keeps the shape. It is carried by the player, never by muscles, but comes apart the same way. */
+  addSelf(owner, shape = this.selves.get(SELF + owner)?.model.shape) {
     const id = SELF + owner; if (this.selves.has(id)) this.remove(id);
-    const model = new Ape(this.asset, id);
+    const model = new Ape(this.asset, id, 0, shape);
     const a = { model, owner, rb: new Map(), joints: [], stun: 0, blood: 100, bleed: 0, fear: 0, gibs: [], held: new Map() };
     this.selves.set(id, a);
     for (const B of model.bodies.values()) this.makeBody(a, B, new V3(B.id, -40, owner * 3), new Q4());
-    this.onop(id, { t: 'spawn' }); return a;
+    this.onop(id, { t: 'spawn', s: model.shape }); return a;
   }
   /** Moves the attached parts to where the player is. place(bodyId, B) -> {p, q} */
   drive(a, place) {

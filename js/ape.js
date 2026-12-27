@@ -1,7 +1,7 @@
 // The ape as pure data: bodies, joints and what is inside them. Every gore change is a small
 // "op" so the host and all friends replay the same list and end up with the same ape.
 import { clipGeometry, mergeGeometry, volume, loops } from './slice.js';
-import { MADE, tornCap, rags, strands, skinFace, cutFace, cutLook } from './meat.js';
+import { MADE, tornCap, rags, strands, wires, skinFace, cutFace, cutLook } from './meat.js';
 
 export const S = 0.62;
 const v = (x, y, z) => [x * S, z * S, -y * S]; // blender -> three
@@ -13,6 +13,10 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Fur colours apes can spawn in. 0 is the original purple, which players keep. */
 export const COLORS = [null, '#d81e1e', '#ff7a12', '#ffd21c', '#2fbf3a', '#1450e6', '#17c8d8', '#ff4fa8', '#22222a', '#f2f2f2', '#7a4a22'];
 export const cleanColor = c => (Number.isInteger(c) && c > 0 && c < COLORS.length ? c : 0);
+
+/** The bodies a player can have. What each is made of comes from models.js. */
+export const SHAPES = ['APE', 'FLESHY', 'ROBOT'], FLESHY = 1, ROBOT = 2;
+export const cleanShape = s => (Number.isInteger(s) && s > 0 && s < SHAPES.length ? s : 0);
 
 export const PARTS = ['Body', 'Head', 'UpperArmL', 'UpperArmR', 'ForearmL', 'ForearmR', 'HandL', 'HandR'];
 export const MASS = { Body: 13, Head: 4, UpperArmL: 3, UpperArmR: 3, ForearmL: 2.2, ForearmR: 2.2, HandL: .9, HandR: .9 };
@@ -57,6 +61,9 @@ function stitches(segs, n) {
   return idx.length ? { pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), col: new Uint8Array(col), idx: new Uint32Array(idx) } : null;
 }
 const isSkin = m => m.kind === 'skin' || m.kind === 'flap';
+export const isHull = B => B.meshes.some(m => m.hull); // metal, with cables inside
+/** The biggest of some outlines. */
+const widest = L => { let best = null, far = -1; for (const o of L) { const c = [0, 0, 0]; for (const [a] of o) for (let k = 0; k < 3; k++) c[k] += a[k] / o.length; const r = o.reduce((s, [a]) => s + Math.hypot(...sub(a, c)), 0) / o.length; if (r > far) { far = r; best = o; } } return best ? [best] : []; };
 const bounds = meshes => {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (const m of meshes) for (let i = 0, p = m.geo.pos; i < p.length; i++) { const k = i % 3; if (p[i] < lo[k]) lo[k] = p[i]; if (p[i] > hi[k]) hi[k] = p[i]; }
@@ -67,11 +74,12 @@ const bounds = meshes => {
 const solid = L => { const q = L.filter(m => m.kind !== 'gore' && m.kind !== 'rag'); return bounds(q.length ? q : L); };
 
 export class Ape {
-  constructor(asset, id, color = 0) {
-    this.id = id; this.color = cleanColor(color); this.asset = asset; this.ops = []; this.alive = true;
+  constructor(asset, id, color = 0, shape = 0) {
+    this.id = id; this.color = cleanColor(color); this.asset = asset; this.ops = []; this.alive = true; this.shape = asset.shapes?.[cleanShape(shape)] ? cleanShape(shape) : 0;
+    const all = Object.values(this.shape ? asset.shapes[this.shape] : asset.meshes);
     this.bodies = new Map();
     PARTS.forEach((part, i) => {
-      const meshes = Object.values(asset.meshes).filter(m => m.part === part).map(m => ({ name: m.name, kind: m.kind, fur: m.fur, geo: m.geo }));
+      const meshes = all.filter(m => m.part === part).map(m => ({ name: m.name, kind: m.kind, fur: m.fur, geo: m.geo, ...(m.hull && { hull: true }) }));
       this.bodies.set(i, { id: i, part, meshes, center: bounds(meshes.filter(isSkin)).center, open: false, pristine: true, flags: {}, wounds: [], mass: MASS[part] });
     });
     this.joints = JOINTS.map((j, i) => ({ ...j, i, partA: j.a, partB: j.b, a: PARTS.indexOf(j.a), b: PARTS.indexOf(j.b), state: 0 }));
@@ -128,17 +136,17 @@ export class Ape {
   /** Trims the rounded end of a part and leaves raw, uneven meat with rags of skin, sinew and the bone sticking out. */
   stump(B, n, anchor, off, r, j) {
     const d = dot(n, add(anchor, n, off));
-    const segs = [], edges = [], keep = [], extra = [];
+    const segs = [], edges = [], keep = [], extra = [], hull = isHull(B);
     for (const m of B.meshes) {
-      if (!isSkin(m) && m.kind !== 'inner') { keep.push(m); continue; }
+      if (!isSkin(m) && m.kind !== 'inner' && m.kind !== 'shell') { keep.push(m); continue; }
       const c = clipGeometry(m.geo, n, d);
       if (!c || !c.neg) { keep.push(m); continue; }
       if (isSkin(m)) { segs.push(...c.cap.flat()); edges.push(...c.edges); }
       keep.push({ ...m, geo: c.neg, base: m.base || m.geo, trims: [...(m.trims || []), [j, n, d]] }); // remembers its whole shape for sewing back on
     }
     if (segs.length) {
-      const out = loops(segs), pit = !j && B.part === 'Body' ? 2.6 : .5; // the backbone leaves a hole
-      extra.push(gore('stump', mergeGeometry([tornCap(out, n, -.002, pit), strands(out, n, r, !j, pit)]), { j }), { name: 'stump', kind: 'rag', fur: true, geo: rags(edges, n), j });
+      const out = hull ? widest(loops(segs)) : loops(segs), pit = !j && B.part === 'Body' ? 2.6 : .5; // the backbone leaves a hole
+      extra.push(gore('stump', mergeGeometry([tornCap(out, n, -.002, pit, hull ? MADE.scrap : MADE.torn), hull ? wires(out, n, r) : strands(out, n, r, !j, pit)]), { j })); if (!hull) extra.push({ name: 'stump', kind: 'rag', fur: true, geo: rags(edges, n), j });
     }
     B.meshes = keep.concat(extra.filter(m => m.geo));
     B.open = true; B.pristine = false; B.sealed = false; B.flags.torn = true;
@@ -212,7 +220,7 @@ export class Ape {
     const size = L => { const q = solid(L); return Math.min(...q.hi.map((x, i) => x - q.lo[i])); };
     if (size(P) < .008 || size(N) < .008) return null;
     const m = n.map(x => -x), cap = (fill, segs, look) => { P.push(gore('cut', fill(segs, m, look), { cid: id })); N.push(gore('cut', fill(segs, n, look), { cid: id })); };
-    if (skin.length) cap(skinFace, skin, B.part === 'Body' ? { made: MADE.belly, wall: .034 } : { made: B.part === 'Head' ? MADE.head : MADE.limb, wall: .02 });
+    if (skin.length) cap(skinFace, skin, B.part === 'Body' ? { made: MADE.belly, wall: .034 } : { made: isHull(B) ? MADE.scrap : B.part === 'Head' ? MADE.head : MADE.limb, wall: .02 });
     for (const [q, o] of caps) { const look = cutLook(q.name); if (look) cap(cutFace, o.flat(), { ...look, lift: skin.length ? (look.made === MADE.marrow ? .0014 : .0022) : 0 }); }
     for (const L of [P, N]) for (let i = L.length; i--;) if (!L[i].geo) L.splice(i, 1);
     const mine = this.jointsOf(b), side = j => dot(n, j.anchor) > d;
@@ -239,7 +247,7 @@ export class Ape {
     const put = (meshes, mass, item) => { if (!meshes.length) return; const N = { id: id + added.length, from: null, part: B.part, meshes, center: bounds(meshes).center, open: true, pristine: false, flags: { loose: true, smashed: true }, wounds: B.wounds.slice(), mass, gib: true, item }; this.bodies.set(N.id, N); added.push(N); };
     const loose = [];
     for (const m of B.meshes) {
-      if (m.name === 'face_skin' || m.name === 'face_inner') continue;
+      if (m.name === 'face_skin' || m.name === 'face_inner' || m.name === 'Head_face') continue;
       if (m.kind === 'item' && m.name !== 'skullcap') { loose.push(m); continue; } if (m.name === 'spine' || m.name === 'neck' || (m.kind === 'gore' || m.kind === 'rag') && !high(m.geo)) { rest.push(m); continue; } if (m.kind === 'gore' || m.kind === 'rag') continue;
       if (m.name === 'skull' || m.name === 'skullcap') { shell.push(m); continue; } const c = clipGeometry(m.geo, up, top); if (c) { if (c.neg) rest.push(m); if (c.pos) shell.push({ name: m.name, kind: m.kind, fur: m.fur, geo: c.pos }); } else (high(m.geo) ? shell : rest).push(m);
     }

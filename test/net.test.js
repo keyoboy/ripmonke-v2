@@ -34,3 +34,8 @@ test('public lobby: the first one runs it, 20 fit, the next one gets a new lobby
   assert.equal(all[0].role, 'host'); assert.equal(all[0].everyone().length, 20); assert.deepEqual(all.slice(1, 20).map(n => n.role + n.room), Array(19).fill('client1')); assert.equal(all[20].role + all[20].room, 'host2'); assert.equal(all[5].roster.size, 20); assert.equal([...all[5].roster.values()].find(p => p.id === 7).worn, 7);
   await wait(300); all[3].wear(9); await wait(); assert.ok(worn.some(([id, w]) => id === 3 && w === 9)); all.forEach(n => n.leave());
 });
+test('a room can have whoever joins sign something, and does not wait forever', async () => {
+  const Peer = fakePeers(), said = [], h = mk(Peer, 'hosthost1'); h.patience = 60; h.gate = async (card, ask) => { const s = await ask('n1'); said.push(s); return s === undefined ? null : { p: 'p1', n: card, m: 0 }; }; h.host(); await wait();
+  const c = mk(Peer, 'friend001'); c.card = 'ANNA'; c.prove = async (n, room) => `${n} for ${room}`; c.join(h.code); await wait(); assert.equal(c.role, 'client'); assert.equal(said[0], 'n1 for ' + h.peer.id); assert.equal(h.others()[0].name, 'ANNA'); c.send({ t: 'card', card: 'ANNA2' }); await wait(); assert.equal(said.length, 2, 'a new card, too'); assert.equal([...h.peers.values()][0].card, 'ANNA2');
+  const d = mk(Peer, 'friend002'); d.card = 'THIEF'; d.join(h.code); await wait(200); assert.equal(d.role, 'solo'); assert.match(d.message, /COULD NOT CONFIRM/); assert.equal(h.others().length, 1);
+});

@@ -16,3 +16,8 @@ test('orders from players the server does not call moderators are refused', asyn
   for (const card of ['mod', 'fan']) { const sent = []; let hear; const c = { open: true, send: m => sent.push(m.t), close() {}, on: (k, f) => { if (k === 'data') hear = f; } }; n.accept(c); await hear({ t: 'hello', v: (await import('../js/net.js')).PROTO, name: card, dev: 'device-' + card, card }); await hear({ t: 'admin', do: card, mod: true }); assert.equal(sent.includes('no'), card === 'fan'); }
   assert.deepEqual(got, ['mod']);
 });
+test('a player who is let in later shows a new card, and rights can be taken back', async () => {
+  const got = [], down = [], n = new Net({ state: () => ({}), admin: (id, m) => got.push(m.do), demoted: id => down.push(id) }, { name: 'H', device: 'x', bans: { check: () => null }, Peer: null }); n.role = 'host'; n.gate = async c => (/^[ab]\d$/.test(c) ? { p: c[0], n: c, m: +c[1] } : null);
+  let hear; const sent = [], c = { open: true, send: m => sent.push(m.t), close() {}, on: (k, f) => { if (k === 'data') hear = f; } }; n.accept(c); await hear({ t: 'hello', v: (await import('../js/net.js')).PROTO, name: 'A', dev: 'device-aaa', card: 'a0' }); const P = [...n.peers.values()][0], go = async card => { P.carded = 0; P.ruled = 0; await hear({ t: 'card', card }); await hear({ t: 'admin', do: card }); };
+  for (const x of ['a0', 'b1', 'fake', 5, 'a1']) await go(x); assert.deepEqual(got, ['a1'], 'only their own card counts'); assert.equal(P.card, 'a1'); n.demote(['b']); assert.ok(P.mod); n.demote(['a']); assert.equal(P.mod, false); assert.deepEqual(down, [P.id]); await go('a1'); assert.ok(P.mod); await go('a0'); assert.deepEqual(got, ['a1', 'a1']); assert.deepEqual(down, [P.id, P.id]);
+});

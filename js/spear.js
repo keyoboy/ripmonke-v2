@@ -1,8 +1,8 @@
-// The spear: thrust it into something and it sticks. Lift it, wave it about, stack another one on, or pull back fast to drop it. Host only.
+// The long steel spikes (SPEAR in the menu): thrust one into something and it sticks. Lift it, wave it about, stack another one on, or pull back fast to drop it. Host only.
 import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { GROUP, groups, RAPIER } from './physics.js';
 import { v, q, arr } from './apesim.js';
-export const SPEAR = { back: .5, tip: 1.35, near: .32, gap: .24, thrust: 1.5, drop: 2.6, most: 3 };
+export const SPEAR = { tip: 1.05, near: .3, gap: .22, thrust: 1.5, drop: 2.6, most: 3 };
 const TOUCH = groups(7, GROUP.APE | GROUP.GIB | GROUP.SELF), HURT = { 0: 34, 1: 70 };
 
 export function unspear(h) { if (h.stuck) h.stuck.length = 0; }

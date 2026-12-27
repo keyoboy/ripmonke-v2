@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s !== undefined) e.textContent = s; return e; };
-let last = null, key = '', sure = null; const plain = document.title;
+let last = null, lastAsk = null, key = '', sure = null; const plain = document.title;
 const say = t => { $('msg').textContent = t || ''; $('msg').hidden = !t; };
 const call = async (path, body) => { const r = await fetch('/mod/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }), o = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(o.error || 'Something went wrong'), { status: r.status }); return o; };
 const when = t => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -10,22 +10,37 @@ function report(r) {
   if (r.until) a.append(act('Lift ban', 'lift', { pid: r.target })); a.append(act('Ban for 7 days', 'ban', { pid: r.target, days: 7 }, 'bad', 'Press again to ban for 7 days')); if (!r.done) a.append(act('Mark as handled', 'done', { id: r.id }));
   a.append(act("Delete this player's data", 'forget', { pid: r.target }, 'bad', 'Press again to delete')); li.append(a); return li;
 }
+/** Somebody who wants the mod menu, or got it, or didn't. */
+function wants(m) {
+  const li = el('li'), a = el('div', 'acts'), on = when(m.at); li.append(el('strong', '', m.name), el('span', m.meta ? 'tag ok' : 'tag plain', m.meta ? 'Name confirmed by Meta' : 'Browser player')); if (m.until) li.append(el('span', 'tag', 'Banned until ' + when(m.until)));
+  if (m.state === 'ask') { const p = el('p', '', `Asked ${on}. Their scanner shows the code `); p.append(el('b', '', m.code), m.meta ? '.' : '. They typed this name themselves, so ask them for the code before you allow it.'); li.append(p); a.append(act('Allow', 'allow', { aid: m.aid }, 'go'), act('Deny', 'deny', { aid: m.aid }, 'bad')); }
+  else if (m.state === 'yes') { li.append(el('p', '', `Allowed ${on}`)); a.append(act('Remove access', 'deny', { aid: m.aid }, 'bad', 'Press again to remove access')); }
+  else { li.append(el('p', '', `Denied ${on}. They can ask again a day later.`)); a.append(act('Allow', 'allow', { aid: m.aid })); }
+  li.append(a); return li;
+}
 function opened(m) {
-  const li = el('li'); li.append(el('strong', '', m.name), el('span', m.mod ? 'tag ok' : 'tag', m.mod ? 'Moderator' : 'Not a moderator')); if (m.until) li.append(el('span', 'tag', 'Banned until ' + when(m.until)));
+  const li = el('li'); li.append(el('strong', '', m.name), el('span', m.mod ? 'tag ok' : 'tag', ['Not a moderator', 'Moderator', 'Allowed in Authorizer'][m.mod] || 'Moderator')); if (m.until) li.append(el('span', 'tag', 'Banned until ' + when(m.until)));
   li.append(el('p', '', m.times === 1 ? `Opened it once, ${when(m.last)}` : `Opened it ${m.times} times. Last: ${when(m.last)}. First: ${when(m.first)}`)); const a = el('div', 'acts');
-  if (m.until) a.append(act('Lift ban', 'lift', { pid: m.pid })); else if (!m.mod) a.append(act('Ban for 7 days', 'ban', { pid: m.pid, days: 7 }, 'bad', 'Press again to ban for 7 days')); a.append(act("Delete this player's data", 'forget', { pid: m.pid }, 'bad', 'Press again to delete')); li.append(a); return li;
+  if (m.until) a.append(act('Lift ban', 'lift', { pid: m.pid })); else if (m.mod !== 1) a.append(act('Ban for 7 days', 'ban', { pid: m.pid, days: 7 }, 'bad', 'Press again to ban for 7 days')); a.append(act("Delete this player's data", 'forget', { pid: m.pid }, 'bad', 'Press again to delete')); li.append(a); return li;
 }
 async function load() {
   try {
-    const s = await call('state'), fresh = s.reports.filter(r => !r.done); key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = false; $('n').textContent = fresh.length; $('live').firstElementChild.textContent = s.playing ?? 0; $('live').lastElementChild.textContent = s.playing === 1 ? 'player right now' : 'players right now'; document.title = (fresh.length ? `(${fresh.length}) ` : '') + plain;
-    if (sure) return; const top = s.reports[0]?.id || 0; if (last !== null && top > last) say(`New report: ${s.reports[0].name}, ${s.reports[0].reason.toLowerCase()}`); last = top;
+    const s = await call('state'), fresh = s.reports.filter(r => !r.done), all = s.access || [], asks = all.filter(a => a.state === 'ask'); key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = $('tabs').hidden = false; for (const [id, n] of [['n', fresh.length], ['an', asks.length]]) { $(id).textContent = n; $(id).hidden = !n; } $('live').firstElementChild.textContent = s.playing ?? 0; $('live').lastElementChild.textContent = s.playing === 1 ? 'player right now' : 'players right now'; document.title = (fresh.length + asks.length ? `(${fresh.length + asks.length}) ` : '') + plain;
+    if (sure) return; const top = s.reports[0]?.id || 0; if (last !== null && top > last) say(`New report: ${s.reports[0].name}, ${s.reports[0].reason.toLowerCase()}`); last = top; const ask = asks[0]?.at || 0; if (lastAsk !== null && ask > lastAsk) say(`${asks[0].name} asks for the mod menu. See Authorizer.`); lastAsk = Math.max(ask, lastAsk || 0);
+    fill($('asks'), asks, 'Nobody is asking.', wants); fill($('yes'), all.filter(a => a.state === 'yes'), 'Nobody yet.', wants); fill($('no'), all.filter(a => a.state === 'no'), 'Nobody.', wants); const M = s.mods || []; $('always').textContent = M.length ? `Always allowed, by Meta name: ${M.join(', ')}.` : '';
     fill($('new'), fresh, 'No new reports.', report); fill($('old'), s.reports.filter(r => r.done), 'Nothing here yet.', report); fill($('menu'), s.menu || [], 'Nobody has opened it yet.', opened); fill($('bans'), s.bans, 'Nobody is banned.', b => { const li = el('li'); li.append(el('strong', '', b.name || 'Unknown player'), el('p', '', `Until ${when(b.until)}. Reason: ${b.reason.toLowerCase()}`)); const a = el('div', 'acts'); a.append(act('Lift ban', 'lift', { pid: b.pid })); li.append(a); return li; });
-  } catch (e) { if (e.status === 401) { $('desk').hidden = $('tools').hidden = true; $('login').hidden = e.message === 'setup'; if (e.message === 'setup') say('Almost ready. Add a MOD_PASSWORD secret in Cloudflare, then reload this page.'); } else say('No connection. Trying again soon.'); }
+  } catch (e) { if (e.status === 401) { $('desk').hidden = $('tools').hidden = $('tabs').hidden = true; $('login').hidden = e.message === 'setup'; if (e.message === 'setup') say('Almost ready. Add a MOD_PASSWORD secret in Cloudflare, then reload this page.'); } else say('No connection. Trying again soon.'); }
 }
+// ---- the tabs
+const TABS = ['reports', 'authorizer'], show = t => { t = TABS.includes(t) ? t : TABS[0]; for (const k of TABS) { const on = k === t, b = $('t-' + k); $(k).hidden = !on; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } sure = null; };
+for (const t of TABS) $('t-' + t).onclick = () => { history.replaceState(null, '', '#' + t); show(t); };
+$('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const i = TABS.findIndex(t => $('t-' + t) === document.activeElement), b = $('t-' + TABS[(i + d + TABS.length) % TABS.length]); b.focus(); b.click(); };
+addEventListener('hashchange', () => show(location.hash.slice(1))); show(location.hash.slice(1));
+navigator.serviceWorker?.addEventListener('message', e => { if (TABS.includes(e.data)) { show(e.data); load(); } }); // a notice was clicked
 $('login').onsubmit = async e => { e.preventDefault(); try { await call('login', { password: $('pw').value }); $('pw').value = ''; say(''); load(); } catch (x) { say(x.message); } };
 $('out').onclick = async () => { await call('logout', {}).catch(() => {}); location.reload(); };
 const bell = async () => { if (!('serviceWorker' in navigator) || !('PushManager' in window)) { $('bell').hidden = true; return; } const s = await (await navigator.serviceWorker.register('sw.js')).pushManager.getSubscription(); if (s && Notification.permission === 'granted') { $('bell').textContent = 'Notices are on'; $('bell').disabled = true; } };
 $('bell').onclick = async () => {
-  try { if (await Notification.requestPermission() !== 'granted') return say('Notices are blocked for this site. Allow them in your browser settings.'); const reg = await navigator.serviceWorker.ready, raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw }); await call('push', { endpoint: s.endpoint }); await bell(); say('Notices are on. You get one for every report, even when this page is closed.'); } catch (e) { say('Notices could not be turned on: ' + e.message); }
+  try { if (await Notification.requestPermission() !== 'granted') return say('Notices are blocked for this site. Allow them in your browser settings.'); const reg = await navigator.serviceWorker.ready, raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw }); await call('push', { endpoint: s.endpoint }); await bell(); say('Notices are on. You get one for every report and every request for the mod menu, even when this page is closed.'); } catch (e) { say('Notices could not be turned on: ' + e.message); }
 };
 load(); setInterval(() => { if (!document.hidden) load(); }, 15000); addEventListener('visibilitychange', () => { if (!document.hidden) load(); }); bell().catch(() => {});

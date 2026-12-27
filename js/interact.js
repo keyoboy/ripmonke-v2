@@ -1,7 +1,7 @@
 // Host only: what each player's two hands do to the apes. Works the same for local and remote players.
 import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { GROUP, groups, RAPIER } from './physics.js';
-import { pickInside, canReach } from './ape.js';
+import { pickInside, canReach, isHull } from './ape.js';
 import { v, q, arr, angle, SELF, GIVE } from './apesim.js';
 import { spear, unspear } from './spear.js';
 
@@ -188,7 +188,7 @@ export class Hands {
     const pr = rb.collider(0).projectPoint(p, false), rest = this.sim.toRest(a, id, pr ? v(pr.point) : p);
     if (!surf.item) this.sim.op(a, { t: 'wound', b: id, p: arr(rest), r: .035 + Math.min(.04, s * .004), k: bloody ? 1 : 0 });
     this.sim.hurt(a, s * (id === 1 ? 2.2 : 1.1), Math.min(3.5, s * (id === 1 ? .34 : .16)));
-    this.sim.onfx({ k: 'punch', p: arr(p), d: arr(dir), s, bloody, who: h.player, h: h.i });
+    this.sim.onfx({ k: 'punch', p: arr(p), d: arr(dir), s, bloody, who: h.player, h: h.i, ...(isHull(surf) && { tin: 1 }) });
     const j = a.model.jointsOf(id).find(x => x.b === id);
     if (j && s > 13) { const w = this.sim.toWorld(a, id, j.anchor); if (this.sim.op(a, { t: 'tear', j: j.i })) this.sim.onfx({ k: 'rip', p: arr(w), d: arr(dir), who: h.player, h: h.i, a: a.model.id, b: [j.a, j.b], r: j.anchor }); }
     else if (j && j.state === 0 && s > 7.2) { this.sim.op(a, { t: 'dis', j: j.i }); this.sim.onfx({ k: 'crack', p: arr(p), who: h.player, h: h.i }); }
