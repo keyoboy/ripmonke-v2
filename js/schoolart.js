@@ -58,7 +58,7 @@ const ART = {
   greens: poster('#dcd9b8', x => { say(x, 'EAT YOUR', 112, 40, 34, '#1f5a2c', { max: 200 }); say(x, 'GREENS', 112, 82, 50, '#1f5a2c', { max: 200 }); for (const [X, Y, r] of [[78, 150, 22], [102, 136, 26], [130, 146, 22], [106, 158, 22]]) blob(x, X, Y, r, '#3f8f3c'); for (const [X, Y] of [[82, 140], [106, 126], [128, 138]]) blob(x, X, Y, 9, '#63b456'); shape(x, '#7fae58', 'M-10 0L10 0L16 36L-16 36Z', 104, 168); say(x, 'THEN YOUR', 112, 228, 28, '#8d110b', { max: 200 }); wet(x, 'REDS', 112, 272, 62, '#d8261a', { max: 200, glow: 0 }); drips(x, 50, 176, 292, { long: 22, thick: 4, gap: 20 }); }),
   gain: poster('#20262e', x => { say(x, 'NO PAIN', 112, 46, 46, '#f1e6cc', { max: 200 }); for (const k of [-1, 1]) { x.fillStyle = '#c3cad2'; x.fillRect(112 + k * 58 - 9, 112, 18, 76); x.fillRect(112 + k * 78 - 7, 124, 14, 52); } x.fillStyle = '#8b939c'; x.fillRect(60, 144, 104, 12); blob(x, 112, 150, 32, '#d98a94', 27); for (const p of [[[90, 140], [104, 132], [112, 146], [124, 132], [136, 142]], [[88, 156], [102, 162], [112, 152], [124, 164], [138, 156]]]) line(x, '#9c4a5a', 3, ...p); say(x, 'NO BRAIN', 112, 236, 44, '#ff5a3e', { max: 200 }); say(x, 'GYM CLASS EVERY DAY', 112, 288, 19, '#f5bf3f', { max: 200 }); }),
   giga: [300, 420, (x, p) => { fill(x, 300, 420, '#5a1410'); if (p) x.drawImage(p, 480, 0, 240, 300, 0, 40, 300, 375); const g = x.createLinearGradient(0, 0, 0, 420); g.addColorStop(0, 'rgba(20,2,2,.92)'); g.addColorStop(.2, 'rgba(20,2,2,0)'); g.addColorStop(.62, 'rgba(20,2,2,0)'); g.addColorStop(.85, 'rgba(20,2,2,.95)'); x.fillStyle = g; x.fillRect(-4, -4, 308, 428); say(x, 'DO YOU', 150, 34, 38, '#ffd9a0'); wet(x, 'EVEN RIP?', 150, 356, 62, '#ff4a30', { max: 280, glow: 10 }); say(x, 'GIGAMONK, SPORTS', 150, 400, 20, '#f1e6cc'); }],
-  boss: [216, 280, (x, p) => portrait(x, p, 0, 'THE HEADMASTER')], maths: [216, 280, (x, p) => portrait(x, p, 240, 'MR. ROBOT, MATHS')],
+  boss: [216, 280, (x, p) => portrait(x, p, 0, 'VICE PRINCIPAL')], maths: [216, 280, (x, p) => portrait(x, p, 240, 'MR. ROBOT, MATHS')],
   class: [480, 340, (x, p) => { fill(x, 480, 340, '#ded3b8'); x.fillStyle = '#39506b'; x.fillRect(14, 14, 452, 282); if (p) x.drawImage(p, 720, 0, 480, 300, 14, 14, 452, 282); say(x, 'CLASS OF 2026. WE STILL MISS KEVIN\'S HEAD', 240, 318, 19, '#3a2412', { max: 450 }); }],
   notice: [480, 280, x => {
     fill(x, 480, 280, '#a87a48'); const R = rand(21); for (let i = 0; i < 900; i++) blob(x, R() * 480, R() * 280, .8 + R() * 1.8, R() < .5 ? 'rgba(70,40,15,.45)' : 'rgba(240,200,140,.35)'); const pin = (X, Y, w, h, t, bg, f) => { x.save(); x.translate(X, Y); x.rotate(t); x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(4, 5, w, h); x.fillStyle = bg; x.fillRect(0, 0, w, h); f(w, h); blob(x, w / 2, 7, 5, ['#c22a1e', '#2f6da3', '#e0a92a'][(X * 3 + Y) % 3]); blob(x, w / 2 - 1.5, 5, 1.5, '#fff'); x.restore(); };
@@ -103,6 +103,9 @@ function locker(x, seed) {
   for (const Y of [60, 240, 420]) { x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, Y, 7, 26); } for (let i = 0; i < 26; i++) { const X = R() * 112, Y = R() * 480; line(x, R() < .5 ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.35)', .8 + R(), [X, Y], [X + (R() - .5) * 30, Y + (R() - .5) * 44]); } for (let i = 0; i < 14; i++) blob(x, R() * 112, 400 + R() * 80, 1 + R() * 5, 'rgba(70,30,8,.4)');
 }
 
+/** For tools/school_pictures.js, which draws the second sheet the same way. */
+export const DRAW = { GAP, line, blob, shape, fill, say, paper, pins, nana, monke, arm, crayon, round, scrawl, poster, sheet, sign };
+
 /** Cuts everything out: { tex, cut(name) -> [left, bottom, right, top, height / width] }. The photos on the walls arrive a little later. */
 export function* pictures() {
   const names = Object.keys(ART).sort((a, b) => ART[b][1] - ART[a][1] || ART[b][0] - ART[a][0]), at = {}, rows = []; // put into rows, tallest first; whatever still fits into an earlier row goes there
@@ -111,6 +114,12 @@ export function* pictures() {
   const draw = list => { for (const n of list) { const [X, Y] = at[n], [w, h, f] = ART[n]; x.save(); x.beginPath(); x.rect(X - GAP, Y - GAP, w + GAP * 2, h + GAP * 2); x.clip(); x.clearRect(X - GAP, Y - GAP, w + GAP * 2, h + GAP * 2); x.translate(X, Y); f(x, photo); x.restore(); } tex.needsUpdate = true; };
   for (let i = 0; i < names.length; i += 4) { draw(names.slice(i, i + 4)); yield; } let first = true; ink(() => (first ? first = false : draw(names))); const i = new Image(); i.onload = () => { photo = i; draw(['giga', 'boss', 'maths', 'class']); }; i.src = 'assets/school.webp';
   return { tex, canvas: c, cut: n => { const [X, Y] = at[n], [w, h] = ART[n]; return [X / WIDE, 1 - (Y + h) / H, (X + w) / WIDE, 1 - Y / H, h / w]; } };
+}
+
+/** The second sheet is a file (see tools/build_school.cjs), read without making anybody wait. Whatever is on it stays invisible until it is there. */
+export function second() {
+  const t = new T.Texture(); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; const done = i => { t.image = i; t.needsUpdate = true; }, url = 'assets/school2.webp';
+  fetch(url).then(r => r.blob()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none' })).then(b => { t.flipY = false; done(b); }).catch(() => { const i = new Image(); i.onload = () => done(i); i.src = url; }); return t;
 }
 
 // ---- patterns that repeat

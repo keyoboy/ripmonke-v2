@@ -392,7 +392,7 @@ function frame(now, xr, spare) {
   }
   input.grip.forEach((g, i) => { if (!g) input.holding[i] = false; });
   if ((state.blades || state.spear) !== blades) { blades = state.blades || state.spear; if (blades) sound.play('blades', me.hands[1].p); }
-  arena.tick(dt); arena.hud.visible = !!arena.hud.was && !menu.mesh.visible; if (menu.mesh.visible && !arena.playing) arena.ahead(); if (arena.area === 'forest') { useDoor(dt); shop.tick(dt); } pressButtons(dt); platforms();
+  arena.tick(dt); arena.hud.visible = !!arena.hud.was && !menu.mesh.visible; if (arena.area === 'school') arena.ahead(5); else if (menu.mesh.visible && !arena.playing) arena.ahead(); if (arena.area === 'forest') { useDoor(dt); shop.tick(dt); } pressButtons(dt); platforms();
   myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(me.head, me.hands, { blades: state.blades, spear: state.spear, cam: menu.mesh.visible || talk.mesh.visible ? -1 : film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, ...mine }, dt); if (!input.vr) deskFeel(); myAvatar.curl = myAvatar.curl.map((c, i) => ease(c, gesture({ ...input.feel[i], flat: loco.hands[i].touching }), dt)); clap(dt);
   // menus ride on the left hand in VR
   if (input.vr) for (const { mesh } of [menu, talk]) if (mesh.visible) { mesh.position.copy(me.hands[0].p).add(V(0, .27, 0)); mesh.lookAt(me.head.p); }
