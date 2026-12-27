@@ -47,6 +47,12 @@ const REACH = {
 export const VITAL = new Set(['heart', 'brain']);
 export const canReach = (b, name) => b.open && !b.sealed && !b.flags.smashed && (b.flags.sliced || (REACH[name] ? REACH[name](b) : true));
 
+/** A player without a head lies there like a dead ape until they heal: it was torn off, it burst, or less than this much of it is left on the neck. */
+const ENOUGH = .7;
+export const headless = m => { const B = m.body(1); return !B || !!B.flags.smashed || B.mass < MASS.Head * ENOUGH || !m.connected(0).has(1); };
+/** What a player carries around with them. Everything else lies about by itself. */
+export const carried = m => (headless(m) ? new Set() : m.connected(0));
+
 function rng(seed) { let a = seed >>> 0 || 1; return () => { a ^= a << 13; a ^= a >>> 17; a ^= a << 5; return (a >>> 0) / 4294967296; }; }
 
 const gore = (name, geo, tag) => ({ name, kind: 'gore', fur: false, geo, ...tag });

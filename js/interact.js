@@ -1,7 +1,7 @@
 // Host only: what each player's two hands do to the apes. Works the same for local and remote players.
 import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { GROUP, groups, RAPIER } from './physics.js';
-import { pickInside, canReach, isHull } from './ape.js';
+import { pickInside, canReach, isHull, carried } from './ape.js';
 import { v, q, arr, angle, SELF, GIVE } from './apesim.js';
 import { spear, unspear } from './spear.js';
 
@@ -12,19 +12,19 @@ export const BLADE = { from: .07, to: .66 };
 const FIST = new V3(0, 0, -1);
 
 export class Hands {
-  constructor(sim) { this.sim = sim; this.list = []; this.shape = new RAPIER.Ball(.055); this.near = new RAPIER.Ball(.11); }
+  constructor(sim) { this.sim = sim; this.list = []; this.safe = () => -1; /* the player whose own body nobody can hurt: the monster */ this.shape = new RAPIER.Ball(.055); this.near = new RAPIER.Ball(.11); }
   add(player) { const hs = [0, 1].map(i => ({ player, i, p: new V3(), q: new Q4(), vel: new V3(), last: null, hold: null, grip: false, cool: 0, cuts: new Map(), stress: 0 })); this.list.push(...hs); return hs; }
   /** May this hand touch that body? A living player's body can only be hurt by that player, and not by the arm doing it, or by a moderator who switched that on. */
   can(h, o, why) {
     if (!o) return false; const [a, id] = o; if (a.owner === undefined) return true;
-    if (!a.rb.get(id)?.isKinematic()) return true;
+    if (!a.rb.get(id)?.isKinematic()) return true; if (a.owner === this.safe()) return false;
     if (a.owner !== h.player) return why === 'stab' ? !!h.mod : !!h.hurt; if (why === 'stab') return false;
     if ((why === 'cut' && !h.trig)) return false;
     return a.model.body(id).part.slice(-1) !== (h.i ? 'R' : 'L');
   }
   filter(h, why) { return c => this.can(h, this.sim.byCollider.get(c.handle), why); }
-  /** False once that arm has lost its hand. */
-  armed(h) { const a = this.sim.get(SELF + h.player); return !a || a.model.connected(0).has(h.i ? 7 : 6); }
+  /** False once that arm has lost its hand, or the player their head. */
+  armed(h) { const a = this.sim.get(SELF + h.player); return !a || carried(a.model).has(h.i ? 7 : 6); }
   drop(player) { this.list = this.list.filter(h => h.player !== player); }
 
   /** inp: {hands:[{p:V3,q:Q4,grip,blade,spear}], power, smash, hurt, mod} — called every physics step. mod: this player really is a moderator. */
@@ -197,7 +197,7 @@ export class Hands {
 
   /** HEAD SMASH FIST: a fist that gets to a head bursts it, even when it brushed an arm on the way. */
   headshot(h, d) {
-    const L = d.lengthSq() || 1; for (const a of h.hurt ? this.sim.all() : this.sim.apes.values()) { const rb = a.rb.get(1); if (!rb || a.owner === h.player) continue; const c = v(rb.translation()), k = Math.max(0, Math.min(1, c.clone().sub(h.last).dot(d) / L)); if (h.last.clone().addScaledVector(d, k).distanceTo(c) < .15 && this.sim.smash(a, 1, h.vel.clone().normalize(), h.player, h.i)) { h.cool = .22; return true; } } return false;
+    const L = d.lengthSq() || 1; for (const a of h.hurt ? this.sim.all() : this.sim.apes.values()) { const rb = a.rb.get(1); if (!rb || a.owner === h.player || a.owner === this.safe()) continue; const c = v(rb.translation()), k = Math.max(0, Math.min(1, c.clone().sub(h.last).dot(d) / L)); if (h.last.clone().addScaledVector(d, k).distanceTo(c) < .15 && this.sim.smash(a, 1, h.vel.clone().normalize(), h.player, h.i)) { h.cool = .22; return true; } } return false;
   }
 
   cut(h, dt) {

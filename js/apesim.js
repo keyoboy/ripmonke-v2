@@ -1,6 +1,6 @@
 // Host only: gives every ape body weight, muscles and joints, and turns ops into physics.
 import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
-import { Ape, JOINTS, COLORS } from './ape.js';
+import { Ape, COLORS, carried } from './ape.js';
 import { Animator, ACTS } from './anim.js';
 import { RAPIER, GROUP, groups } from './physics.js';
 import { AREA, areaAt } from './areas.js';
@@ -13,6 +13,7 @@ export const GIVE = .17;           // how far dislocated flesh can stretch, in m
 export const STRETCH = .42;        // seconds of hard pulling until it is stretched out
 export const SELF = 2000;           // ids of player bodies start here
 export const MAX_APES = 8, MAX_GIBS = 70;
+const FALL = { most: 6, push: .7, time: .9, calm: .4 }; // a player goes limp: top speed, the shove it gets, for how long the body keeps tipping over, and for how long nothing may fly off
 const RANGE = 10;                   // how far an ape strays from where it appeared, outside the forest
 
 export class ApeSim {
@@ -50,17 +51,34 @@ export class ApeSim {
   }
   /** Moves the attached parts to where the player is. place(bodyId, B) -> {p, q} */
   drive(a, place) {
-    for (const [id, rb] of a.rb) if (rb.isKinematic()) { const o = place(a.model.body(id)); if (o) { rb.setNextKinematicTranslation(o.p); rb.setNextKinematicRotation(o.q); } }
+    for (const [id, rb] of a.rb) if (rb.isKinematic()) { const o = place(a.model.body(id)); if (o) { rb.setNextKinematicTranslation(o.p); rb.setNextKinematicRotation(o.q); if (!id) this.pace(a, o.p); } }
   }
-  /** After a change: whatever no longer hangs on the torso starts to fall. */
+  /** How fast a player is moving: a body that goes limp keeps that. */
+  pace(a, p) { const w = a.was, t = w ? this.time - w.t : 0; if (w && t < 1e-6) return; const u = w ? p.clone().sub(w.p).divideScalar(t) : new V3(); a.vel = u.length() > 20 ? new V3() : (a.vel || new V3()).lerp(u, .4); a.was = { p: p.clone(), t: this.time }; }
+  /** After a change: whatever no longer hangs on the torso starts to fall. Without a head that is the whole player. */
   shed(a) {
-    const on = a.model.connected(0);
+    const on = carried(a.model), down = !on.size && !a.limp; a.limp = !on.size;
     for (const [id, rb] of a.rb) if (!on.has(id) && rb.isKinematic()) { rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true); this.collide(a, a.model.body(id), rb); }
     for (const j of a.model.joints) if (j.state < 2 && !on.has(j.a) && !on.has(j.b) && !a.joints[j.i]) this.makeJoint(a, j);
+    if (down) this.topple(a, a.vel);
+  }
+  /** Nobody holds this body up any more. */
+  topple(a, vel) {
+    const u = (vel || new V3()).clone().clampLength(0, FALL.most), t = Math.random() * 6.283, d = Math.hypot(u.x, u.z) > .6 ? new V3(u.x, 0, u.z).normalize() : new V3(Math.sin(t), 0, Math.cos(t)); u.addScaledVector(d, FALL.push); a.down = this.time; a.tip = d;
+    for (const id of a.model.connected(0)) { const rb = a.rb.get(id); if (rb) { rb.setLinvel(u, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true); } }
+  }
+  /** A limp player is suddenly somewhere else: the body comes along and falls over there. place: see drive(). */
+  lay(a, place) { for (const id of a.model.connected(0)) { const rb = a.rb.get(id), o = rb && place(a.model.body(id)); if (o) { rb.setTranslation(o.p, true); rb.setRotation(o.q, true); } } this.topple(a); }
+  /** The joints of a limp player bend only so far. And at first an arm can still be inside the body, which must not send it flying. */
+  slack(a) {
+    for (const j of a.model.joints) { if (j.state) continue; const ra = a.rb.get(j.a), rb = a.rb.get(j.b); if (!ra || !rb) continue; const qa = q(ra.rotation()), qb = q(rb.rotation()), ang = angle(qb, qa), lim = LIMIT[j.i]; if (ang > lim) this.steer(rb, qb, qb.clone().slerp(qa, 1 - lim / ang), .3, 10); }
+    const T = a.rb.get(0), t = this.time - a.down; // the arms would prop it up
+    if (T && t < FALL.time && !(a.held.get(0) > this.time - .1) && UP.angleTo(UP.clone().applyQuaternion(q(T.rotation()))) < 1.3) { const n = UP.clone().cross(a.tip), w = v(T.angvel()), more = Math.min(6.5, 1.2 + 15 * t) - w.dot(n); if (more > 0) T.setAngvel(w.addScaledVector(n, more * .35), true); }
+    if (t < FALL.calm) for (const rb of a.rb.values()) { if (!rb.isDynamic()) continue; const u = v(rb.linvel()), w = v(rb.angvel()); if (u.length() > FALL.most) rb.setLinvel(u.setLength(FALL.most), true); if (w.length() > 12) rb.setAngvel(w.setLength(12), true); }
   }
   /** The opposite: what hangs on the torso again is carried by the player again. */
   carry(a) {
-    const on = a.model.connected(0);
+    const on = carried(a.model);
     for (const j of a.model.joints) if (a.joints[j.i] && on.has(j.a) && on.has(j.b)) { this.phys.world.removeImpulseJoint(a.joints[j.i].h, true); a.joints[j.i] = null; }
     for (const id of on) { const rb = a.rb.get(id); if (rb && !rb.isKinematic()) { rb.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); this.collide(a, a.model.body(id), rb); } }
   }
@@ -157,7 +175,7 @@ export class ApeSim {
   smash(a, id, d, who, h) {
     const rb = a?.rb.get(id), B = a?.model.body(id); if (!rb || !B) return false; const c = v(rb.translation()), r = this.op(a, { t: 'smash', b: id, id: a.model.next }); if (!r) return false;
     for (const N of r.added) { const o = a.rb.get(N.id); if (!o) continue; const away = v(o.translation()).sub(c).normalize(), k = () => Math.random() - .5; o.setLinvel(away.multiplyScalar(1.6 + Math.random() * 1.4).addScaledVector(d, 2.2 + Math.random() * 2).add(new V3(k(), 1.4 + Math.random(), k())), true); o.setAngvel({ x: k() * 24, y: k() * 24, z: k() * 24 }, true); }
-    if (a.owner === undefined && a.rb.get(0)) a.rb.get(0).applyImpulse(d.clone().multiplyScalar(24), true);
+    const T = a.rb.get(0); if (T && a.owner === undefined) T.applyImpulse(d.clone().multiplyScalar(24), true); else if (T && a.limp) { if (Math.hypot(d.x, d.z) > .3) a.tip.set(d.x, 0, d.z).normalize(); T.applyImpulseAtPoint(d.clone().multiplyScalar(24), this.toWorld(a, 0, a.model.joints[0].anchor), true); }
     this.onfx({ k: 'smash', p: arr(c), d: arr(d), a: a.model.id, b: [a.model.body(id) ? id : 0], r: [0, .42, .01], ...(who !== undefined && { who, h }) }); return true;
   }
   /** Something hurts: make a noise now and keep crying for a while. */
@@ -187,7 +205,7 @@ export class ApeSim {
     this.time += dt;
     for (const a of this.all()) this.sag(a, dt);
     for (const a of this.apes.values()) this.cry(a, dt);
-    for (const a of this.apes.values()) this.muscles(a, dt);
+    for (const a of this.apes.values()) this.muscles(a, dt); for (const a of this.selves.values()) if (a.limp) this.slack(a);
     this.phys.step(dt);
     let gibs = 0; for (const a of this.apes.values()) gibs += a.gibs.length;
     for (const a of this.selves.values()) while (a.gibs.length > 24) this.op(a, { t: 'gone', b: a.gibs[0] });

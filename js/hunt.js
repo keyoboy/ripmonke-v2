@@ -13,7 +13,7 @@ export class Hunt extends Round {
   press(id) { if (!this.ids.has(id) || this.ph !== 'idle') return false; this.ph = 'wait'; this.time = 0; this.tell(); return true; }
   start() {
     const all = [...this.ids.keys()], pool = all.filter(id => all.length < 2 || id !== this.was), slots = Array.from({ length: 24 }, (_, i) => i); this.ph = 'play'; this.time = 0; this.n0 = all.length; this.still.clear();
-    this.who = this.was = pool[Math.floor(this.rnd() * pool.length)]; for (const s of this.ids.values()) { s.alive = true; s.slot = slots.splice(Math.floor(this.rnd() * slots.length), 1)[0] || 0; } this.tell();
+    this.who = this.was = pool[Math.floor(this.rnd() * pool.length)]; this.renew(this.who); /* the monster starts in one piece */ for (const s of this.ids.values()) { s.alive = true; s.slot = slots.splice(Math.floor(this.rnd() * slots.length), 1)[0] || 0; } this.tell();
   }
   prey() { return this.alive().filter(id => id !== this.who); }
   end(ids, text) { this.ph = 'over'; this.overAt = 0; this.last = text; this.emit({ t: 'won', m: 'monster', id: -1, ids, text }); this.tell(); }

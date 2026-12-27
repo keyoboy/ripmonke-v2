@@ -3,6 +3,7 @@
 import { Vector3, Quaternion } from '../vendor/three.module.js';
 
 const HAND_R = .045, HEAD_R = .13, BODY_R = .13, G = 9.8;
+const LEAN = .3, EYE = .22, TALL = .48; // limp: how far your real head moves the view, and how high that stays above the floor. TALL: from the floor to your head when you stand
 export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a second), and how long you must be off the ground first
 const T = () => new Vector3(), UPRIGHT = new Quaternion();
 
@@ -18,6 +19,35 @@ export class Locomotion {
     this.maxJump = 6.5; this.jumpMul = 1.12; this.armLength = 1.15;
     this.tilt = new Quaternion(); this.spin = [0, 0]; this.air = 0; this.levelling = false; // rolling over in the air
     this.events = []; this.handsSolid = true; // off for mouse and keyboard
+  }
+  /**
+   * Limp: neither your hands nor your feet move you. You look out of your own neck, wherever the rest of you lies, and only your real head still moves the view a little.
+   * body: { p, q, eye }: the middle of the torso, and from there to where the head belongs. Says true when a portal or a moderator has just put you somewhere else and the body has to come along.
+   */
+  lie(dt, headL, handsL, body) {
+    let L = this.limp, moved = false; const view = headL.clone().add(this.offset);
+    if (!L) L = this.limp = { at: view.clone(), base: headL.clone(), view: view.clone(), offset: this.offset.clone(), lost: false };
+    else if (this.offset.distanceTo(L.offset) > 1e-5) { if (view.distanceTo(L.view) < .5) L.base.sub(this.offset).add(L.offset); /* only turned around */ else { L.at.copy(view); L.base.copy(headL); L.lost = moved = true; } }
+    const neck = this.neck(body), gap = neck.distanceTo(L.at); if (gap < 2) L.lost = false; if (!L.lost && !moved) { if (gap > 3) L.at.copy(neck); else L.at.lerp(neck, 1 - Math.exp(-dt * 14)); }
+    const lean = headL.clone().sub(L.base), n = lean.length(); if (n > LEAN) { lean.setLength(LEAN); L.base.copy(headL).sub(lean); }
+    const c = n > 1e-5 && this.cast(L.at, lean, .09); if (c) lean.multiplyScalar(c.t * .95);
+    view.copy(L.at).add(lean); this.offset.copy(view).sub(headL); L.offset.copy(this.offset); L.view.copy(view);
+    this.vel.set(0, 0, 0); this.grounded = false; this.air = 0; this.lastHead = null; this.history.length = 0; this.events.length = 0;
+    handsL.forEach((p, i) => { const h = this.hands[i]; h.last = null; h.touching = false; h.pos.copy(p).add(this.offset); }); return moved;
+  }
+  /** Where that is: in front of the neck, but not inside the floor or a wall. */
+  neck({ p, q, eye }) {
+    const e = eye.clone().applyQuaternion(q); let c = this.cast(p, e, .08); if (c && c.t < .02) c = this.cast(p, e, .03); const at = p.clone().addScaledVector(e, c ? c.t * .95 : 1), low = this.cast(at, new Vector3(0, .05 - EYE, 0), .05);
+    if (low) { const up = new Vector3(0, (EYE - .05) * (1 - low.t), 0), top = this.cast(at, up, .05); at.addScaledVector(up, top ? top.t * .9 : 1); } return at;
+  }
+  /** On your feet again, as close as possible to where you lay. */
+  rise(headL) {
+    if (!this.limp) return; this.limp = null; const from = headL.clone().add(this.offset), free = (p, r) => !this.cast(p, new Vector3(0, -.001, 0), r), down = new Vector3(0, .1 - TALL, 0); let best = null;
+    for (const [d, n] of [[0, 1], [.08, 8], [.16, 8], [.26, 12], [.4, 12], [.6, 16], [.9, 16]]) for (let i = 0; i < n; i++) {
+      const a = i / n * 2 * Math.PI, to = new Vector3(Math.cos(a) * d, 0, Math.sin(a) * d); if (d && this.cast(from, to, .04)) continue; const p = from.clone().add(to), low = this.cast(p, down, .1), up = new Vector3(0, low ? (TALL - .1) * (1 - low.t) : 0, 0), top = low && this.cast(p, up, .1);
+      p.addScaledVector(up, top ? top.t * .95 : 1); best ||= p; if (!top && free(p, HEAD_R + .003) && free(p.clone().setY(p.y - .34), BODY_R)) { this.teleport(p, headL); return; }
+    }
+    this.teleport(best, headL);
   }
   hand() { return { last: null, touching: false, pos: T(), n: new Vector3(0, 1, 0) }; }
   /**

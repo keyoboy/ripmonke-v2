@@ -14,10 +14,11 @@ import { buildParkour } from './parkour.js';
 import { Suit } from './monster.js';
 import { PAY } from './wallet.js';
 import { C, words } from './theme.js';
+const WHOLE = 1.8; // seconds a player whose head was smashed in a round lies there, before they are whole again and taken away
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { parkour: buildParkour, lounge: (s, p, g) => buildLounge(s, p, () => g.net.everyone().map(o => ({ name: o.name, y: (o.id === g.net.me ? g.me : g.players.get(o.id)?.cur)?.head.p.y ?? 0 }))), acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER SMASHED YOUR HEAD!', left: 'YOU LEFT THE ROUND' };
 
 export class Arena {
-  /** g: { scene, monster (see monster.js), lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id), apes() -> what the apes in this map are made of (see ApeView.blobs), flood(y, dt): the acid stands that high } */
+  /** g: { scene, monster (see monster.js), lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id), apes() -> what the apes in this map are made of (see ApeView.blobs), flood(y, dt): the acid stands that high, limp(): you have no head and can do nothing } */
   constructor(g) {
     this.g = g; const home = V(-4.35, g.height(-4.35, -.1) - .02, -.1); this.gate = portal(g.lobby, 'forest', home, V(0, 0, 1)); for (let k = 0; k < 9; k++) g.phys.addBox(home.clone().applyMatrix4(new T.Matrix4()).add(V(0, .93 + Math.sin(k / 8 * Math.PI) * 1.02, 0).add(V(Math.cos(k / 8 * Math.PI) * 1.02, 0, 0).applyQuaternion(this.gate.g.quaternion))), [.12, .12, .12], this.gate.g.quaternion);
     this.places = {}; this.area = 'forest'; this.mine = null; this.cool = 1; this.plan = null; this.info = Object.fromEntries(MODES.map(m => [m, { m, ph: 'idle', time: 0, ids: [], last: '' }])); this.sky = { bg: g.scene.background, fog: g.scene.fog }; this.charge = 1; this.home = null; this.count = null; this.touring = false; this.deaf = 0; this.heights = new Map();
@@ -27,7 +28,7 @@ export class Arena {
   makeHud() { const c = document.createElement('canvas'); c.width = 1024; c.height = 96; const t = new T.CanvasTexture(c), s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false })), x = c.getContext('2d'); s.scale.set(.82, .077, 1); s.renderOrder = 19; s.visible = false; s.write = a => { if (a === s.was) return; s.was = a; s.visible = !!a; x.clearRect(0, 0, 1024, 96); words(x, a, 512, 48, 56, C.text, { max: 1000, edge: '#1d0302e6', thick: 14 }); t.needsUpdate = true; }; return s; }
   /** Only whoever runs the room has rounds. */
   reset() {
-    const { net, me, players, hands, state } = this.g; this.rounds = net.role === 'client' ? null : Object.fromEntries(MODES.map(m => { const o = { plan: m === 'monster' ? this.maze ||= maze() : this.plan ||= plan(), emit: x => { net.cast(x); this.on(x); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), name: id => this.name(id), fists: () => hands.list, smash: (id, d, by) => { if (this.g.smash(id, d, by)) this.whole.set(id, 1.1); }, mods: id => (id === net.me ? { power: state.superPunch, blades: state.blades, spear: state.spear, smash: state.headSmash } : players.get(id)?.flags) }; return [m, m === 'monster' ? new Hunt(o) : new Round(m, o)]; }));
+    const { net, me, players, hands, state } = this.g; this.rounds = net.role === 'client' ? null : Object.fromEntries(MODES.map(m => { const o = { plan: m === 'monster' ? this.maze ||= maze() : this.plan ||= plan(), emit: x => { net.cast(x); this.on(x); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), name: id => this.name(id), fists: () => hands.list.filter(h => hands.armed(h)), smash: (id, d, by) => { this.g.smash(id, d, by); this.whole.set(id, WHOLE); }, renew: id => this.g.renew(id), mods: id => (id === net.me ? { power: state.superPunch, blades: state.blades, spear: state.spear, smash: state.headSmash } : players.get(id)?.flags) }; return [m, m === 'monster' ? new Hunt(o) : new Round(m, o)]; }));
     this.whole = new Map(); this.who = null; this.out = false; for (const m of MODES) Object.assign(this.info[m], { ph: 'idle', time: 0, ids: [], last: '' }); if (this.touring) this.mine = null; else if (this.area === 'monster') { this.mine = null; this.ask('go', { m: 'monster' }); } else if (this.mine) { this.mine = null; this.to(this.area === 'forest' ? 'forest' : 'hub'); }
   }
   name(id) { return this.g.net.everyone().find(p => p.id === id)?.name || 'MONKE'; }
@@ -40,10 +41,12 @@ export class Arena {
     if (a === 'forest') return true; if (a === 'school' && !this.places.school?.whole) { this.ahead(6); if (!this.places.school?.whole) return false; } if (!this.places[a]) { this.place(a); const P = this.places[a]; P.g.visible = a === this.area; if (a === 'hex' && this.info.hex.ph === 'play') for (const i of this.rounds.hex.tiles.keys()) P.drop(i); }
     if (a === 'hex' && this.places.hex.going.size && !['play', 'over'].includes(this.info.hex.ph)) this.places.hex.reset(); return true;
   }
+  /** Ground for what falls off a player, or for a whole limp player, in a place this game may never have been to. The school takes a while, so it starts out as a bare floor. */
+  footing(a) { if (!this.ready(a)) this.slab ||= this.g.phys.addBox(V(0, AREA[a] - .5, 0), [70, .5, 70]); }
   /** The school is by far the biggest place. It is built a few milliseconds at a time while a moderator has the menu open, so that going there doesn't stop the picture, and the rooms at the far end while they are already there. */
   ahead(ms = 3) {
     if (this.places.school?.whole) return; const { scene, phys } = this.g, end = performance.now() + ms; this.raising ||= raiseSchool(scene, phys, this.g);
-    do { const P = this.raising.next().value; if (P) { this.places.school = P; if (P.whole) this.raising = null; phys.step(1 / 72); return; } } while (performance.now() < end);
+    do { const P = this.raising.next().value; if (P) { this.places.school = P; if (P.whole) { this.raising = null; if (this.slab) phys.remove(this.slab); this.slab = null; } phys.step(1 / 72); return; } } while (performance.now() < end);
   }
   addHound() { if (this.hound || !this.houndAsset) return; this.hound = new Body(this.places.blackout.g, this.houndAsset); this.places.blackout.hound = this.hound; }
   /** Puts the player somewhere else, facing `yaw`. */
@@ -118,10 +121,10 @@ export class Arena {
     }
     if (m.t === 'out' && m.m === 'monster') {
       if (m.why === 'monster' && here) { const p = own ? me.head.p : this.g.players.get(m.id)?.cur.head.p; if (p) fx.burst(p.clone(), V(0, 1, 0), 20, 3); if (m.id !== net.me && this.hunting) { buzz(0, 1, 200); buzz(1, 1, 200); } }
-      if (own) { if (this.mine !== 'monster') return; if (m.why !== 'left') { say(LOSE.monster, 3); sound.play('scare'); buzz(0, 1, 600); buzz(1, 1, 600); this.veil.material.color.set(0x7a0008); this.veil.material.opacity = 1; } this.home = m.why === 'left' ? .01 : 1.1; } else if (here) say(`${this.name(m.id)} ${m.why === 'left' ? 'LEFT' : 'GOT SMASHED'}`, 2.5); return;
+      if (own) { if (this.mine !== 'monster') return; if (m.why !== 'left') { say(LOSE.monster, 3); sound.play('scare'); buzz(0, 1, 600); buzz(1, 1, 600); this.veil.material.color.set(0x7a0008); this.veil.material.opacity = 1; } this.home = m.why === 'left' ? .01 : WHOLE; } else if (here) say(`${this.name(m.id)} ${m.why === 'left' ? 'LEFT' : 'GOT SMASHED'}`, 2.5); return;
     }
     if (m.t === 'won' && m.m === 'monster') { if (!here) return; const win = m.ids.includes(net.me); say(win ? `YOU WIN! +${PAY.win} COINS` : m.text, 5); if (win) { this.g.wallet.earn(PAY.win); sound.play('unlock'); sound.play('coin'); } return; }
-    if (m.t === 'out') { if (own && this.mine === m.m) { this.mine = null; if (m.why === 'left') { this.home = .01; return; } say(LOSE[m.why] || 'OUT!', 3); buzz(0, 1, 500); buzz(1, 1, 500); if (m.why === 'hound' && this.hound) { this.hound.show(true); this.hound.attack(me.head.p, me.head.q); sound.play('scare'); this.home = 1.6; } else { sound.play(m.why === 'acid' ? 'sizzle' : 'out'); if (m.why === 'acid') { this.veil.material.color.set(0x9dff20); this.veil.material.opacity = 1; } this.home = m.why === 'fell' ? .2 : .7; } } else if (here && !own) { say(`${this.name(m.id)} IS OUT`, 2.5); sound.play('out'); } return; }
+    if (m.t === 'out') { if (own && this.mine === m.m) { this.mine = null; if (m.why === 'left') { this.home = .01; return; } say(LOSE[m.why] || 'OUT!', 3); buzz(0, 1, 500); buzz(1, 1, 500); if (m.why === 'hound' && this.hound) { this.hound.show(true); this.hound.attack(me.head.p, me.head.q); sound.play('scare'); this.home = 1.6; } else { sound.play(m.why === 'acid' ? 'sizzle' : 'out'); if (m.why === 'acid') { this.veil.material.color.set(0x9dff20); this.veil.material.opacity = 1; } this.home = m.why === 'fell' ? .2 : this.g.limp() ? WHOLE : .7; } } else if (here && !own) { say(`${this.name(m.id)} IS OUT`, 2.5); sound.play('out'); } return; }
     if (m.t === 'won') { if (here || this.area === 'hub') { say(m.id === net.me ? 'YOU WIN!' : m.text, 5); if (m.id === net.me) { sound.play('unlock'); buzz(0, 1, 300); buzz(1, 1, 300); } } return; }
     if (m.t === 'tiles') { if (this.places.hex) for (const i of m.l) this.places.hex.drop(i); return; }
     if (m.t === 'hit') { if (own) { loco.shove(V(...m.v)); buzz(0, 1, 160); buzz(1, 1, 160); this.veil.material.color.set(0xff2020); this.veil.material.opacity = .45; } if (here) { sound.play('punch', V(...m.p), .6 + m.s * .6); fx.burst(V(...m.p), V(...m.v).multiplyScalar(.2), m.m === 'acid' ? 7 : 2, 1); } if (m.by === net.me) buzz(1, .8, 80); const s = this.info[m.m].ids.find(x => x[0] === m.id); if (s) s[2] = m.hp; return; }
@@ -134,7 +137,7 @@ export class Arena {
   burst() { if (this.area !== 'blackout') return false; if (this.charge < 1) { this.g.sound.play('deny'); return true; } this.charge = 0; this.bang = 9; this.g.sound.play('ping'); this.g.buzz(1, 1, 220); this.ask('noise'); return true; }
   lidar(dt) {
     const { me, input, sound, buzz } = this.g, F = this.places.blackout, H = me.hands[1], vr = input.vr, o = vr ? H.p.clone() : me.head.p.clone(), d = V(0, 0, -1).applyQuaternion(vr ? H.q : me.head.q); this.charge = Math.min(1, this.charge + dt / 5); F.hound = this.hound;
-    const on = input.playing && !(this.hound?.scare > 0) && (vr ? input.trig[1] : input.scan); if (on) { F.scan(o, d, .30, Math.min(60, Math.ceil(dt * 2600)), this.others(), this.g.apes()); this.hiss = (this.hiss || 0) - dt; if (this.hiss < 0) { this.hiss = .13; sound.play('scan', null, .5); buzz(1, .15, 20); } }
+    const on = input.playing && !this.g.limp() && !(this.hound?.scare > 0) && (vr ? input.trig[1] : input.scan); if (on) { F.scan(o, d, .30, Math.min(60, Math.ceil(dt * 2600)), this.others(), this.g.apes()); this.hiss = (this.hiss || 0) - dt; if (this.hiss < 0) { this.hiss = .13; sound.play('scan', null, .5); buzz(1, .15, 20); } }
     if (this.bang > 0) { this.bang--; F.scan(me.head.p.clone(), V(0, 0, -1).applyQuaternion(me.head.q), 1.15, 260, this.others(), this.g.apes()); }
   }
   // ---- every frame
