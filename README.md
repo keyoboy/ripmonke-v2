@@ -25,6 +25,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 | Thumbs up | Grip with your finger on the trigger, thumb off the buttons | hold 2 |
 | Fist | Grip with your finger on the trigger, thumb on a button or the stick | hold 3 |
 | Finger gun | Grip, index finger and thumb both up | |
+| Roll over in the air | Right stick, once you are off the ground | Arrow keys |
 | Voice chat | Press the right stick in | T |
 | Camera | Press the left stick in | C (V changes the view, B records) |
 | COOLSKI MENU | Y or X on the left hand | M |
@@ -37,15 +38,18 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Gore:** punches split the skin and it keeps bleeding. Joints tear into strands, hanging skin and a bone end; blades leave a clean cut through skin, fat, muscle and marrow. Blood sprays, runs down walls, dries, and pools under whoever is dying. Hands and blades stay bloody until you heal or put the blades away.
 - **Flesh:** keep pulling a dislocated limb and the skin and sinew stretch, then snap string by string.
 - **HEAD SMASH FIST** (mod menu, OTHER): one punch bursts an ape's head into skull, brain, eyes and jaw, and nothing is left of the face. In Floor is acid and Hexagon fall it works on players too, and knocks them out.
-- **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body.
+- **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body, only moderators can (below).
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
-- **Menu tabs for moderators:** TELEPORT shows any map without starting a round. It is also the only way into the **moderator den**, a hidden room with a board of who is where; a portal leads back to the forest. APES spawns an ape in the colour you pick and switches ape AI on or off for the whole room (apes only live in the forest). COINS gives anybody in the room, or yourself, an amount or infinite coins. In somebody else's room the host checks the moderator's signed card (`net.js`, `admin`), and whoever gets coins checks it again.
+- **SPEAR** (mod menu, BECOME MONSTER): a long spear in each hand instead of blades. Thrust it into an ape and it sticks; lift it, stack up to three, and pull back fast to drop them (mouse: hold the button to keep it on the spear). A hard thrust into another player takes the limb along.
+- **HURT PLAYERS** (same page): grab, rip, slice and smash other players like apes, organs included. The host only allows it for moderators; the player heals as usual.
+- **Menu tabs for moderators:** TELEPORT moves you, one player or everybody to any map without starting a round. It is also the only way into the **moderator den**, a hidden room with a board of who is where, and the **secret school**; a portal leads back to the forest. APES spawns an ape in the colour you pick and switches ape AI on or off for the whole room (apes only live in the forest). COINS gives anybody in the room, or yourself, an amount or infinite coins. In somebody else's room the host checks the moderator's signed card (`net.js`, `admin`), and whoever gets coins checks it again.
 - **The menu** is behind the door in the big tree. Hold your hand on the scanner beside it (or click it). The door only opens for Meta names listed under `MODERATORS` in `wrangler.toml`, and shutting it locks it again. The name comes from Meta through the Store app, so typing it doesn't help.
 
 ## Game modes
 
-The portal in the forest leads to a room with three more. Walking in starts a 10 second countdown; friends can join until it ends. The last one left wins. Alone you play for time. Y (or M) opens the admin menu there too, with a button to leave the round; players who have not unlocked it press Y twice to leave. Mods work in rounds: Super Punch shoves harder and Blades reach further, and both take more health.
+The portal in the forest leads to a room with more. Walking in starts a 10 second countdown; friends can join until it ends. The last one left wins. Alone you play for time. Y (or M) opens the admin menu there too, with a button to leave the round; players who have not unlocked it press Y twice to leave. Mods work in rounds: Super Punch shoves harder and Blades reach further, and both take more health.
 
+- **Parkour:** no rounds, just three levels of crates, logs, ledges and beams over a void. Falling puts you back at the last flag; your best times are kept on your device. `LEVELS` in `parkour.js` lists every stop, and a test walks and jumps through all of them.
 - **Floor is acid mode:** a desert canyon where the acid never stops rising. Run up the spiral paths, cross the bridges, and punch the others: punches shove and take health.
 - **Blackout:** a pitch-black facility, 129 m across. Hold the right trigger (or left click) to paint dots with your lidar. A or B (or right click) does a big scan, which the hound can hear. It also sees you, and gets faster.
 - **Hexagon fall:** four floors of tiles that drop half a second after you touch them. Punches shove.

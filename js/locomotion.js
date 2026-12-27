@@ -1,9 +1,10 @@
 // Hand-driven movement: your hands stick to what they touch and your body moves instead.
 // `cast(from, delta, radius)` returns {t: 0..1, n: Vector3} for the first solid thing hit, or null.
-import { Vector3 } from '../vendor/three.module.js';
+import { Vector3, Quaternion } from '../vendor/three.module.js';
 
 const HAND_R = .045, HEAD_R = .13, BODY_R = .13, G = 9.8;
-const T = () => new Vector3();
+export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a second), and how long you must be off the ground first
+const T = () => new Vector3(), UPRIGHT = new Quaternion();
 
 export class Locomotion {
   /** floor(x, z) is the terrain height; hands are never left below it. */
@@ -15,13 +16,28 @@ export class Locomotion {
     this.hands = [this.hand(), this.hand()];
     this.lastHead = null; this.history = []; this.jumps = 0;
     this.maxJump = 6.5; this.jumpMul = 1.12; this.armLength = 1.15;
+    this.tilt = new Quaternion(); this.spin = [0, 0]; this.air = 0; this.levelling = false; // rolling over in the air
     this.events = []; this.handsSolid = true; // off for mouse and keyboard
   }
   hand() { return { last: null, touching: false, pos: T(), n: new Vector3(0, 1, 0) }; }
+  /**
+   * Rolls the whole player over around their head while they are in the air, and puts them upright again as soon as they touch something.
+   * x: to the right, y: forwards (-1 to 1). headL: the head in rig space before this roll, yaw: where it looks. Call before update().
+   */
+  flip(dt, x, y, headL, yaw) {
+    const held = this.grounded || this.hands.some(h => h.touching); this.air = held ? 0 : this.air + dt; const fly = this.air > FLY, was = this.tilt.clone(), a = 2 * Math.acos(Math.min(1, Math.abs(was.w)));
+    if (held && a > .01) this.levelling = true; if (this.levelling) { this.spin = [0, 0]; this.tilt.slerp(UPRIGHT, 1 - Math.exp(-dt * 11)); if (a < .02) { this.tilt.identity(); this.levelling = false; } }
+    else {
+      const k = 1 - Math.exp(-dt * 10); this.spin = [this.spin[0] + ((fly ? x : 0) * SPIN - this.spin[0]) * k, this.spin[1] + ((fly ? y : 0) * SPIN - this.spin[1]) * k]; if (Math.abs(this.spin[0]) + Math.abs(this.spin[1]) < .01) return;
+      const right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).applyQuaternion(this.tilt), ahead = new Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).applyQuaternion(this.tilt);
+      this.tilt.premultiply(new Quaternion().setFromAxisAngle(right, -this.spin[1] * dt)).premultiply(new Quaternion().setFromAxisAngle(ahead, this.spin[0] * dt)).normalize();
+    }
+    this.offset.add(headL.clone().applyQuaternion(was)).sub(headL.clone().applyQuaternion(this.tilt)); // the head stays where it is
+  }
   /** Knocked flying: for a moment your hands hold on to nothing. */
   shove(v) { this.vel.copy(v); this.shoved = .32; this.history.length = 0; for (const h of this.hands) h.touching = false; }
   teleport(p, headLocal) {
-    this.jumps = (this.jumps || 0) + 1;
+    this.jumps = (this.jumps || 0) + 1; this.tilt.identity(); this.spin = [0, 0]; this.air = 0; this.levelling = false;
     this.offset.set(p.x - headLocal.x, p.y - headLocal.y, p.z - headLocal.z);
     this.vel.set(0, 0, 0); this.history.length = 0; this.lastHead = null;
     for (const h of this.hands) { h.last = null; h.touching = false; }
@@ -54,7 +70,7 @@ export class Locomotion {
     if (!this.lastHead) { this.lastHead = head.clone(); for (const h of this.hands) h.last = null; }
     // A hand (re)starts from the head outwards, so it can never begin under the ground or inside a tree.
     raw.forEach((p, i) => { const h = this.hands[i]; if (!h.last || h.last.y < this.floor(h.last.x, h.last.z) - .12) { h.last = this.reach(head, p); h.pos.copy(h.last); h.touching = false; } });
-    const start = this.offset.clone(), soft = raw.map((p, i) => { const s = this.soft(p) || this.shoved > 0, h = this.hands[i]; if (h.soft && !s) { h.last.copy(this.reach(head, p)); h.touching = false; } return h.soft = s; });
+    const start = this.offset.clone(), soft = raw.map((p, i) => { const s = this.soft(p) || this.shoved > 0 || (this.levelling && Math.abs(this.tilt.w) < .97), h = this.hands[i]; if (h.soft && !s) { h.last.copy(this.reach(head, p)); h.touching = false; } return h.soft = s; });
     // a tracking glitch must not fling the player
     raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(this.reach(head, p)); this.hands[i].touching = false; } });
 

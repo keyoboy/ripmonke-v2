@@ -1,0 +1,59 @@
+// The secret schoolhouse: no portal leads here, only the TELEPORT tab of the mod menu.
+import * as T from '../vendor/three.module.js';
+import { AREA, Solid, flat, portal, sign } from './areas.js';
+import { C, words, ink } from './theme.js';
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), W = 12, D = 10, H = 4.2, HALL = 1.7, UP = V(0, 1, 0);
+
+/** A board with chalk on it. rows: [text, x, y, size, colour] */
+function board(w, h, rows, extra) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w); const x = c.getContext('2d'), t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  ink(() => { x.fillStyle = '#17352a'; x.fillRect(0, 0, c.width, c.height); x.globalAlpha = .07; x.fillStyle = '#fff'; for (let i = 0; i < 26; i++) x.fillRect((i * 173) % 900, (i * 97) % c.height, 190, 12 + i % 9); x.globalAlpha = 1; for (const [s, X, Y, size, col] of rows) words(x, s, X, Y, size, col || '#eef3e6', { max: 940 }); extra?.(x); t.needsUpdate = true; });
+  return new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }));
+}
+
+export function buildSchool(scene, phys) {
+  const g = new T.Group(), O = V(0, AREA.school, 0), s = new Solid(), glow = new Solid(), c = x => new T.Color(x), at = (x, y, z) => V(x, y, z).add(O); scene.add(g);
+  const n = (i, j) => ((i * 31 + j * 17 + 4000) % 13) / 13, put = (x, y, z, h, k, q) => s.box(at(x, y, z), h, c(k), q), solid = (x, y, z, h, q) => phys.addBox(at(x, y, z), h, q), both = (x, y, z, h, k, q) => { put(x, y, z, h, k, q); solid(x, y, z, h, q); };
+  const turned = a => new T.Quaternion().setFromAxisAngle(UP, a);
+  // floor: chequered in the hall, boards in the rooms
+  for (let i = 0; i < 24; i++) for (let j = 0; j < 20; j++) { const x = -W + i + .5, z = -D + j + .5, hall = Math.abs(z) < HALL + .3; put(x, -.05, z, [.495, .05, .495], hall ? ((i + j) % 2 ? 0xc9c2ae : 0x4a5a54) : c(z > 0 && x < 4 ? 0xb07a42 : 0x7d5a3c).multiplyScalar(.8 + n(i, j) * .35)); }
+  solid(0, -.5, 0, [W + 1, .5, D + 1]); solid(0, H + .5, 0, [W + 1, .5, D + 1]); put(0, H + .1, 0, [W, .1, D], 0x8f8a7c); for (let x = -10; x <= 10; x += 4) put(x, H - .08, 0, [.1, .08, D], 0x5d4630);
+  // walls: green below, cream above, with gaps for the doors
+  const wall = (along, at0, a, b, doors = []) => {
+    const cuts = [a, ...doors.flatMap(d => [d - .85, d + .85]), b], seg = (p, q, y0, y1) => { const m = (p + q) / 2, l = (q - p) / 2, y = (y0 + y1) / 2, h = (y1 - y0) / 2, X = along === 'x' ? m : at0, Z = along === 'x' ? at0 : m, e = along === 'x' ? [l, h, .1] : [.1, h, l]; solid(X, y, Z, e); const lo = Math.min(1.25, y1); if (y0 < lo) put(X, (y0 + lo) / 2, Z, [e[0], (lo - y0) / 2, e[2]], 0x3f6b57); if (y1 > lo) put(X, (Math.max(lo, y0) + y1) / 2, Z, [e[0], (y1 - Math.max(lo, y0)) / 2, e[2]], 0xcfc3a0); if (y0 < .1) put(X, .07, Z, along === 'x' ? [l, .07, .125] : [.125, .07, l], 0x3b2a1c); if (y0 < lo && y1 > lo) put(X, lo, Z, along === 'x' ? [l, .025, .118] : [.118, .025, l], 0x6d4c2c); };
+    for (let i = 0; i < cuts.length; i += 2) seg(cuts[i], cuts[i + 1], 0, H); for (const d of doors) { seg(d - .85, d + .85, 2.4, H); for (const k of [-.85, .85]) along === 'x' ? put(d + k, 1.2, at0, [.06, 1.2, .15], 0x5a3d24) : put(at0, 1.2, d + k, [.15, 1.2, .06], 0x5a3d24); along === 'x' ? put(d, 2.44, at0, [.91, .06, .15], 0x5a3d24) : put(at0, 2.44, d, [.15, .06, .91], 0x5a3d24); }
+  };
+  wall('x', -D - .1, -W, W); wall('x', D + .1, -W, W); wall('z', -W - .1, -D, D); wall('z', W + .1, -D, D);
+  wall('x', -HALL - .1, -W, W, [-6, 6]); wall('x', HALL + .1, -W, W, [-4, 8]); wall('z', 0, -D, -HALL - .2, [-7.6]); wall('z', 4, HALL + .2, D, [8]);
+  // windows on a moonlit wood
+  const pane = (x, z, side) => { const w = side ? [.03, .8, .75] : [.75, .8, .03], f = side ? [.06, .06, .85] : [.85, .06, .06]; glow.box(at(x, 2.35, z), w, c(0x24406e)); for (let i = 0; i < 5; i++) { const a = -.6 + i * .3, h = .3 + n(i, x + z | 0) * .4; glow.box(at(side ? x - Math.sign(x) * .032 : x + a, 1.55 + h, side ? z + a : z - Math.sign(z) * .032), side ? [.004, h, .035] : [.035, h, .004], c(0x0a1626)); } for (const y of [1.53, 2.35, 3.17]) put(x, y, z, f, 0xe0d6bc); for (const k of [-.8, 0, .8]) put(side ? x : x + k, 2.35, side ? z + k : z, side ? [.06, .86, .05] : [.05, .86, .06], 0xe0d6bc); };
+  for (const x of [-10.4, -1.6, 2, 5, 8, 10.6]) pane(x, -D + .02, false); for (const x of [-9, -5.5, -2, 1.5, 6, 10]) pane(x, D - .02, false); for (const z of [-7.5, -4, 4.4, 7.4]) pane(W - .02, z, true);
+  // hall: lockers, benches, lamps
+  for (let i = 0; i < 26; i++) { const x = -11.4 + i * .44; for (const [z, d] of [[-HALL + .18, 1], [HALL - .18, -1]]) { if (Math.abs(x - (d > 0 ? -6 : -4)) < 1.15 || Math.abs(x - (d > 0 ? 6 : 8)) < 1.15 || x > 3 && d < 0) continue; put(x, .95, z, [.21, .95, .18], [0x8d2a26, 0x2d5c7c, 0xb98a2c][i % 3]); for (const y of [1.5, 1.6, 1.7]) put(x, y, z + d * .182, [.12, .012, .005], 0x141414); put(x + .13, 1, z + d * .19, [.015, .06, .012], 0xd8d8d8); solid(x, .95, z, [.22, .95, .18]); } }
+  for (const x of [-9, -3, 3, 9]) { glow.box(at(x, H - .2, 0), [.7, .04, .12], c(0xfff2cc)); put(x, H - .13, 0, [.76, .04, .17], 0x3c3c3c); }
+  // classroom: desks in rows, a teacher's desk, a globe
+  const desk = (x, z) => { put(x, .56, z, [.36, .025, .24], 0xb9854c); for (const a of [-.3, .3]) for (const b of [-.19, .19]) put(x + a, .27, z + b, [.02, .27, .02], 0x3a4048); solid(x, .3, z, [.36, .285, .24]); const Z = z + .48; put(x, .34, Z, [.18, .02, .17], 0x9c3324); put(x, .58, Z + .16, [.18, .14, .015], 0x9c3324); for (const a of [-.15, .15]) for (const b of [-.14, .14]) put(x + a, .16, Z + b, [.014, .16, .014], 0x3a4048); solid(x, .17, Z, [.18, .19, .17]); };
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { desk(-10 + i * 1.9, -6.6 + j * 1.55); if ((i + j) % 3 === 0) put(-10 + i * 1.9 + .08, .595, -6.6 + j * 1.55, [.1, .012, .14], 0xeee8d4, turned(.3)); if ((i * 3 + j) % 4 === 1) put(-10 + i * 1.9 - .15, .61, -6.6 + j * 1.55, [.09, .025, .12], [0x7d2320, 0x23507d, 0x2e6b35][i % 3], turned(-.2)); }
+  both(-6, .4, -8.5, [.9, .4, .36], 0x6b4526); put(-6, .82, -8.5, [.97, .025, .42], 0x8a5c34); s.geo(new T.SphereGeometry(.17, 14, 10), at(-5.4, 1.12, -8.5), null, c(0x2f73a8)); s.geo(new T.CylinderGeometry(.1, .13, .1, 10), at(-5.4, .89, -8.5), null, c(0x3a2716)); s.geo(new T.SphereGeometry(.055, 8, 6), at(-6.5, .9, -8.45), null, c(0xc22a1e));
+  // library: shelves full of books and a round table
+  const books = (x, z, side, len) => { const e = side ? [.2, 1.25, len] : [len, 1.25, .2]; solid(x, 1.25, z, e); put(x, 1.25, z, side ? [.03, 1.25, len] : [len, 1.25, .03], 0x4a2f1a); for (let r = 0; r < 5; r++) { put(x, .04 + r * .6, z, side ? [.2, .03, len] : [len, .03, .2], 0x6b4526); if (r === 4) break; for (let i = 0, a = -len + .06; a < len - .06; i++) { const w = .025 + n(i, r) * .03, h = .17 + n(r * 5, i) * .07; if (n(i * 3, r + 2) > .08) put(side ? x : x + a, .07 + r * .6 + h, side ? z + a : z, side ? [.15, h, w] : [w, h, .15], [0x8a2a24, 0x2f5d8a, 0x3a7a42, 0xc08a2a, 0x6a3d86, 0xb9ab8c][(i * 7 + r * 3) % 6]); a += w * 2 + .006; } } };
+  books(3, -D + .32, false, 1.1); books(11.6, -5.8, true, 1.1); books(3.2, -6.2, true, 1.2); books(5.4, -6.2, true, 1.2);
+  s.geo(new T.CylinderGeometry(.95, .95, .05, 20), at(8.8, .68, -5.6), null, c(0x8a5c34)); s.geo(new T.CylinderGeometry(.09, .3, .66, 10), at(8.8, .33, -5.6), null, c(0x5a3d24)); solid(8.8, .35, -5.6, [.72, .35, .72]); for (let i = 0; i < 4; i++) { const a = i * 1.57 + .6; s.geo(new T.CylinderGeometry(.2, .2, .4, 10), at(8.8 + Math.cos(a) * 1.35, .2, -5.6 + Math.sin(a) * 1.35), null, c(0x2d5c7c)); solid(8.8 + Math.cos(a) * 1.35, .2, -5.6 + Math.sin(a) * 1.35, [.17, .2, .17]); }
+  // gym: court lines, a hoop at each end, wall bars, vaulting boxes, beams to swing from
+  for (const [x, z, a, b] of [[-4, 2.5, 7, .03], [-4, 9.4, 7, .03], [-11, 5.95, .03, 3.48], [3, 5.95, .03, 3.48], [-4, 5.95, .03, 3.48]]) put(x, .003, z, [a, .003, b], 0xf2ead2);
+  for (const e of [-1, 1]) { const x = e < 0 ? -W + .1 : 3.8; put(x, 2.75, 5.95, [.04, .5, .75], 0xf2f2ec); put(x - e * .045, 2.62, 5.95, [.01, .2, .28], 0xc22a1e); put(x - e * .05, 2.62, 5.95, [.012, .16, .24], 0xf2f2ec); const r = new T.TorusGeometry(.24, .02, 8, 20); r.rotateX(Math.PI / 2); s.geo(r, at(x - e * .33, 2.4, 5.95), null, c(0xe0602a)); solid(x, 2.75, 5.95, [.06, .5, .75]); }
+  for (let i = 0; i < 9; i++) both(-9, .35 + i * .38, D - .22, [1.2, .025, .025], 0xc79a5c); for (const x of [-10.2, -9, -7.8]) put(x, 1.9, D - .2, [.03, 1.9, .06], 0x8a5c34);
+  for (let i = 0; i < 4; i++) both(.8, .15 + i * .3, 8.4, [.8 - i * .1, .145, .42 - i * .05], i === 3 ? 0x7d4a2a : i % 2 ? 0xd2a566 : 0xb98a4c); for (const x of [-8, -4, 0]) { put(x, 3.1, 6, [.06, .06, 3.6], 0xb0392a); solid(x, 3.1, 6, [.06, .06, 3.9]); }
+  for (const [x, z, k] of [[-10.6, 2.9, 0xd8702a], [-10.1, 3.3, 0xd8702a], [2.4, 3, 0xc8c8c8]]) s.geo(new T.SphereGeometry(.13, 12, 9), at(x, .13, z), null, c(k));
+  // canteen: two long tables and a counter
+  for (const z of [4.6, 6.6]) { both(8, .66, z, [2.4, .035, .36], 0xd8d2c0); for (const x of [6, 10]) put(x, .32, z, [.05, .32, .28], 0x4a4f55); solid(8, .32, z, [2.2, .32, .2]); for (const d of [-.62, .62]) both(8, .36, z + d, [2.3, .03, .14], 0x9c3324); for (let i = 0; i < 4; i++) { put(6.4 + i * 1.1, .715, z, [.2, .012, .14], 0x5d8aa8); for (let k = 0; k < 3; k++) s.geo(new T.SphereGeometry(.026, 6, 5), at(6.36 + i * 1.1 + k * .04, .75 + (k === 1 ? 0 : .01), z), null, c(0xf2c832)); } }
+  both(9, .5, 9.1, [2, .5, .3], 0x7a8288); put(9, 1.02, 9.1, [2.06, .025, .36], 0xc8ced2); for (let i = 0; i < 4; i++) { s.geo(new T.CylinderGeometry(.2, .18, .18, 12), at(7.6 + i * .95, 1.13, 9.1), null, c(0x3a4048)); s.geo(new T.CylinderGeometry(.18, .18, .02, 12), at(7.6 + i * .95, 1.21, 9.1), null, c([0x6b1a14, 0xc08a2a, 0x3a7a42, 0x6b1a14][i])); }
+  g.add(s.mesh(flat())); g.add(new T.Mesh(glow.mesh(flat()).geometry, new T.MeshBasicMaterial({ vertexColors: true })));
+  g.add(new T.HemisphereLight(0xf2ecdc, 0x7a6a58, 3.6)); const l = new T.DirectionalLight(0xfff0d0, 1.7); l.position.copy(at(5, 9, 6)); l.target.position.copy(O); g.add(l, l.target);
+  const hang = (m, x, y, z, turn = 0) => { m.position.copy(at(x, y, z)); m.rotation.y = turn; g.add(m); };
+  put(-6, 1.95, -D + .1, [2.25, 1, .02], 0x6b4526); const chalk = board(4.3, 1.8, [['LESSON 1: HOW TO RIP A MONKE', 512, 58, 54, '#ffd9a0'], ['1. GRAB AN ARM   2. PULL   3. PULL HARDER', 512, 130, 38], ['3 ARMS  -  1 ARM  =  2 ARMS', 512, 196, 38, '#b8e0ff']], x => {
+    x.strokeStyle = '#eef3e6'; x.lineWidth = 5; x.lineCap = 'round'; const line = (...p) => { x.beginPath(); p.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); }; x.beginPath(); x.arc(400, 278, 28, 0, 7); x.stroke(); line([400, 306], [400, 376]); line([400, 318], [350, 366]); line([400, 376], [374, 414]); line([400, 376], [426, 414]); x.strokeStyle = '#ff7a66'; line([424, 322], [446, 332]); line([500, 340], [560, 372]); line([500, 340], [492, 326]); x.strokeStyle = '#ffd9a0'; line([610, 340], [690, 340]); line([668, 322], [690, 340], [668, 358]); }); hang(chalk, -6, 1.95, -D + .125);
+  hang(sign('RIPMONKE SCHOOL', 'MODERATORS ONLY. KEEP IT SECRET', C.gold, 3.2), 0, 3.3, -HALL + .06); for (const [t, x, z, turn] of [['CLASSROOM', -6, -HALL + .02, 0], ['LIBRARY', 6, -HALL + .02, 0], ['GYM', -4, HALL - .02, Math.PI], ['CANTEEN', 8, HALL - .02, Math.PI]]) hang(sign(t, '', C.text, 1.3), x, 2.8, z, turn);
+  hang(sign('NO RUNNING', 'NO RIPPING IN THE HALL', C.blood, 1.5), W - .02, 2.4, 0, -Math.PI / 2);
+  return { g, back: portal(g, 'back', at(-W + .6, 0, 0), O), floor: AREA.school, bg: 0x05070d, fog: 0, spawn: () => ({ p: at(-W + 3 + Math.random() * 2, 1, (Math.random() - .5) * 1.2), yaw: -Math.PI / 2 }) };
+}

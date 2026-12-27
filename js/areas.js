@@ -1,11 +1,11 @@
 // Where everything is. The places sit above and below each other so positions stay small; only the one you are in is drawn.
 import * as T from '../vendor/three.module.js';
 import { C, plank, words, wet, ink } from './theme.js';
-export const AREA = { hub: -40, acid: -110, blackout: 60, hex: 100, monster: -170, lounge: 160 }, MODES = ['acid', 'blackout', 'hex', 'monster'];
-export const TITLE = { acid: 'FLOOR IS ACID MODE', blackout: 'BLACKOUT', hex: 'HEXAGON FALL', monster: 'BE THE MONSTER', hub: 'GAME MODES', forest: 'GAME MODES', back: 'BACK TO THE FOREST' };
-export const areaAt = y => (y < -130 ? 'monster' : y < -56 ? 'acid' : y < -20 ? 'hub' : y < 50 ? 'forest' : y < 80 ? 'blackout' : y < 140 ? 'hex' : 'lounge');
-/** The same places by name, for the menu and the den. Positions further out than 200 are refused by readPose. */
-export const NAMES = { ...TITLE, forest: 'FOREST', hub: 'GAME MODES ROOM', lounge: 'MODERATOR DEN' };
+export const AREA = { hub: -40, acid: -110, blackout: 60, hex: 100, monster: -170, lounge: 160, school: 180, parkour: 228 }, MODES = ['acid', 'blackout', 'hex', 'monster'];
+export const TITLE = { acid: 'FLOOR IS ACID MODE', blackout: 'BLACKOUT', hex: 'HEXAGON FALL', monster: 'BE THE MONSTER', hub: 'GAME MODES', forest: 'GAME MODES', back: 'BACK TO THE FOREST', parkour: 'PARKOUR', l1: 'LEVEL 1', l2: 'LEVEL 2', l3: 'LEVEL 3', square: 'BACK TO THE START' };
+export const areaAt = y => (y < -130 ? 'monster' : y < -56 ? 'acid' : y < -20 ? 'hub' : y < 50 ? 'forest' : y < 80 ? 'blackout' : y < 140 ? 'hex' : y < 172 ? 'lounge' : y < 204 ? 'school' : 'parkour');
+/** The same places by name, for the menu and the den. Positions further out than 300 are refused by readPose. */
+export const NAMES = { ...TITLE, forest: 'FOREST', hub: 'GAME MODES ROOM', lounge: 'MODERATOR DEN', school: 'SECRET SCHOOL' };
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 
 /** Collects boxes, quads and tubes into one mesh with colours per corner. */
@@ -19,7 +19,7 @@ export class Solid {
 }
 export const flat = (o = {}) => new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...o });
 
-const COLORS = { forest: [0x7d3bff, 0x35d6ff], back: [0x2fae55, 0xd4ff8a], acid: [0x1fae1a, 0xd8ff3a], blackout: [0x12040a, 0xff1f3d], hex: [0xff7a1f, 0xffe45c], monster: [0x3a0406, 0xffc21c], hub: [0x7d3bff, 0x35d6ff] };
+const COLORS = { forest: [0x7d3bff, 0x35d6ff], back: [0x2fae55, 0xd4ff8a], acid: [0x1fae1a, 0xd8ff3a], blackout: [0x12040a, 0xff1f3d], hex: [0xff7a1f, 0xffe45c], monster: [0x3a0406, 0xffc21c], hub: [0x7d3bff, 0x35d6ff], parkour: [0x0d5c8a, 0x5affc8], l1: [0x2fae55, 0xd4ff8a], l2: [0xb0700a, 0xffe45c], l3: [0x7a0a12, 0xff5a3a], square: [0x7d3bff, 0x35d6ff] };
 export const clock = { value: 0 };
 export function sign(text, sub, col, w = 2) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d'), t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
@@ -44,6 +44,6 @@ export function buildHub(scene, phys) {
   for (const x of [-W + .3, W - .3]) for (const z of [-D + .3, D - .3]) s.box(O.clone().add(V(x, H / 2, z)), [.16, H / 2, .16], c(0x747d90)); g.add(s.mesh(flat()));
   for (const [p, h] of [[V(0, -.5, 0), [W + 1, .5, D + 1]], [V(0, H + .5, 0), [W + 1, .5, D + 1]], [V(-W - .5, H / 2, 0), [.5, H, D + 1]], [V(W + .5, H / 2, 0), [.5, H, D + 1]], [V(0, H / 2, -D - .5), [W + 1, H, .5]], [V(0, H / 2, D + .5), [W + 1, H, .5]]]) phys.addBox(O.clone().add(p), h);
   g.add(new T.HemisphereLight(0xdfe6ff, 0x6a6488, 3.4)); const l = new T.DirectionalLight(0xffffff, 1.6); l.position.set(2, 8, 5); l.position.add(O); l.target.position.copy(O); g.add(l, l.target);
-  const P = {}; [['acid', -3.95, -2.3], ['blackout', -1.35, -3.5], ['hex', 1.35, -3.5], ['monster', 3.95, -2.3]].forEach(([k, x, z]) => { P[k] = portal(g, k, O.clone().add(V(x, 0, z)), O.clone().add(V(0, 0, 1.2))); }); P.back = portal(g, 'back', O.clone().add(V(0, 0, 3.6)), O);
+  const P = {}; [['acid', -3.95, -2.3], ['blackout', -1.35, -3.5], ['hex', 1.35, -3.5], ['monster', 3.95, -2.3]].forEach(([k, x, z]) => { P[k] = portal(g, k, O.clone().add(V(x, 0, z)), O.clone().add(V(0, 0, 1.2))); }); P.parkour = portal(g, 'parkour', O.clone().add(V(-4.25, 0, 1.1)), O.clone().add(V(0, 0, 1.1))); P.back = portal(g, 'back', O.clone().add(V(0, 0, 3.6)), O);
   return { g, portals: P, spawn: () => ({ p: O.clone().add(V((Math.random() - .5) * 1.6, 1, 1.7)), yaw: 0 }), floor: AREA.hub, bg: 0x0a0c12, fog: 0 };
 }

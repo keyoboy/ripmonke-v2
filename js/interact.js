@@ -3,20 +3,23 @@ import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { GROUP, groups, RAPIER } from './physics.js';
 import { pickInside, canReach } from './ape.js';
 import { v, q, arr, angle, SELF, GIVE } from './apesim.js';
+import { spear, unspear } from './spear.js';
 
 const TOUCH = groups(7, GROUP.APE | GROUP.GIB | GROUP.SELF), ID = { x: 0, y: 0, z: 0, w: 1 };
 export const TUNE = { punch: 2.3, dislocate: .13, rip: .24, flap: .13, item: .10, solo: .36, twist: 1.45, twistRip: 2.6 };
+export const LIGHT = { pull: 190, damp: 20, part: 1500 }; // how strongly a hand lifts: a whole ape follows it easily
 export const BLADE = { from: .07, to: .66 };
 const FIST = new V3(0, 0, -1);
 
 export class Hands {
   constructor(sim) { this.sim = sim; this.list = []; this.shape = new RAPIER.Ball(.055); this.near = new RAPIER.Ball(.11); }
   add(player) { const hs = [0, 1].map(i => ({ player, i, p: new V3(), q: new Q4(), vel: new V3(), last: null, hold: null, grip: false, cool: 0, cuts: new Map(), stress: 0 })); this.list.push(...hs); return hs; }
-  /** May this hand touch that body? A living player's body can only be hurt by that player, and not by the arm doing it. */
+  /** May this hand touch that body? A living player's body can only be hurt by that player, and not by the arm doing it, or by a moderator who switched that on. */
   can(h, o, why) {
     if (!o) return false; const [a, id] = o; if (a.owner === undefined) return true;
     if (!a.rb.get(id)?.isKinematic()) return true;
-    if (a.owner !== h.player || (why === 'cut' && !h.trig)) return false;
+    if (a.owner !== h.player) return why === 'stab' ? !!h.mod : !!h.hurt; if (why === 'stab') return false;
+    if ((why === 'cut' && !h.trig)) return false;
     return a.model.body(id).part.slice(-1) !== (h.i ? 'R' : 'L');
   }
   filter(h, why) { return c => this.can(h, this.sim.byCollider.get(c.handle), why); }
@@ -24,7 +27,7 @@ export class Hands {
   armed(h) { const a = this.sim.get(SELF + h.player); return !a || a.model.connected(0).has(h.i ? 7 : 6); }
   drop(player) { this.list = this.list.filter(h => h.player !== player); }
 
-  /** inp: {hands:[{p:V3,q:Q4,grip,blade}], power} — called every physics step */
+  /** inp: {hands:[{p:V3,q:Q4,grip,blade,spear}], power, smash, hurt, mod} — called every physics step. mod: this player really is a moderator. */
   update(hands, inp, dt) {
     hands.forEach((h, i) => {
       const n = inp.hands[i];
@@ -32,16 +35,16 @@ export class Hands {
       h.p.copy(n.p); h.q.copy(n.q);
       h.vel.lerp(h.p.clone().sub(h.last).divideScalar(dt), .45);
       h.cool = Math.max(0, h.cool - dt);
-      h.trig = !!n.trig; if (!this.armed(h)) { h.hold = null; h.grip = false; h.stress = 0; return; }
+      h.trig = !!n.trig; h.mod = !!inp.mod; h.hurt = h.mod && !!inp.hurt; if (!this.armed(h)) { unspear(h); h.hold = null; h.grip = false; h.stress = 0; return; }
       const pressed = n.grip && !h.grip; h.grip = n.grip;
       if (!n.grip) h.hold = null;
-      if (pressed) this.grab(h);
-      if (h.hold) this.pull(h, dt); else { h.stress = 0; if (n.blade) this.cut(h, dt); else this.punch(h, inp.power, inp.smash); }
+      if (pressed) this.grab(h); if (n.spear) spear(this, h, dt); else if (h.stuck?.length) unspear(h);
+      if (h.hold) this.pull(h, dt); else { h.stress = 0; if (n.spear) return; if (n.blade) this.cut(h, dt); else this.punch(h, inp.power, inp.smash); }
     });
   }
 
   /** Call when a player snap turns or respawns, so the hands do not sweep through apes on the way. */
-  jumped(hands) { for (const h of hands) { h.last = null; h.hold = null; h.cool = .1; } }
+  jumped(hands) { for (const h of hands) { h.last = null; h.hold = null; h.cool = .1; unspear(h); } }
 
   touching(p, shape) {
     const out = [];
@@ -63,6 +66,12 @@ export class Hands {
     if (best) { h.hold = best; this.sim.onfx({ k: 'grab', p: arr(h.p), who: h.player, h: h.i }); }
   }
 
+  /** Carries something heavy: every hand on it takes its share of the weight. */
+  haul(h, a, rb, at, err, vel, M, cap, dt) {
+    const n = this.list.filter(o => (o.hold?.a === a && o.hold.what.kind === 'part') || o.stuck?.some(s => s.a === a)).length || 1;
+    const f = err.clone().multiplyScalar(LIGHT.pull).add(h.vel.clone().sub(vel).multiplyScalar(LIGHT.damp)); f.y += 9.8 / n;
+    f.multiplyScalar(M); if (f.length() > cap) f.setLength(cap); rb.applyImpulseAtPoint(f.multiplyScalar(dt), at, true);
+  }
   mass(a, id) { let m = 0; for (const c of a.model.connected(id)) m += a.model.body(c)?.mass || 0; return m; }
 
   pull(h, dt) {
@@ -76,10 +85,8 @@ export class Hands {
       const want = err.clone().multiplyScalar(22).add(h.vel); if (want.length() > 14) want.setLength(14);
       rb.setLinvel(want.sub(v(rb.angvel()).cross(at.clone().sub(v(rb.translation()))).multiplyScalar(.5)), true);
     } else {
-      const f = err.clone().multiplyScalar(150).add(h.vel.clone().sub(vel).multiplyScalar(18)); f.y += 9.8 * .7;
-      f.multiplyScalar(Math.min(M, 26)); const cap = H.what.kind === 'part' ? 620 : 110; if (f.length() > cap) f.setLength(cap);
-      rb.applyImpulseAtPoint(f.multiplyScalar(dt), at, true);
-      a.stun = Math.max(a.stun, e > .12 ? .25 : 0);
+      this.haul(h, a, rb, at, err, vel, M, H.what.kind === 'part' ? LIGHT.part : 110, dt);
+      a.stun = Math.max(a.stun, e > .08 ? .25 : 0);
     }
     const goal = h.q.clone().multiply(H.rel.clone().invert()), tw = angle(goal, q(rb.rotation()));
     if (!own) sim.steer(rb, q(rb.rotation()), goal, light || B.mass < 5 ? .55 : .16, 16);
@@ -171,7 +178,7 @@ export class Hands {
     const [a, id] = o, rb = a.rb.get(id), dir = h.vel.clone().normalize();
     // arms brush past you all the time while climbing, so hitting yourself has to be on purpose
     if (rb.isKinematic() && (sp < 2.8 || dir.dot(v(rb.translation()).sub(h.p).normalize()) < .7)) return;
-    if (smash && !rb.isKinematic() && this.sim.smash(a, id, dir, h.player, h.i)) { h.cool = .22; return; } // your own head is safe
+    if (smash && (!rb.isKinematic() || a.owner !== h.player) && this.sim.smash(a, id, dir, h.player, h.i)) { h.cool = .22; return; } // your own head is safe
     const s = Math.min(sp, 9) * (power ? 3.2 : 1);
     const p = h.last.clone().addScaledVector(d, hit.time_of_impact).addScaledVector(dir, .05);
     h.cool = .22;
@@ -189,7 +196,7 @@ export class Hands {
 
   /** HEAD SMASH FIST: a fist that gets to a head bursts it, even when it brushed an arm on the way. */
   headshot(h, d) {
-    const L = d.lengthSq() || 1; for (const a of this.sim.apes.values()) { const rb = a.rb.get(1); if (!rb) continue; const c = v(rb.translation()), k = Math.max(0, Math.min(1, c.clone().sub(h.last).dot(d) / L)); if (h.last.clone().addScaledVector(d, k).distanceTo(c) < .15 && this.sim.smash(a, 1, h.vel.clone().normalize(), h.player, h.i)) { h.cool = .22; return true; } } return false;
+    const L = d.lengthSq() || 1; for (const a of h.hurt ? this.sim.all() : this.sim.apes.values()) { const rb = a.rb.get(1); if (!rb || a.owner === h.player) continue; const c = v(rb.translation()), k = Math.max(0, Math.min(1, c.clone().sub(h.last).dot(d) / L)); if (h.last.clone().addScaledVector(d, k).distanceTo(c) < .15 && this.sim.smash(a, 1, h.vel.clone().normalize(), h.player, h.i)) { h.cool = .22; return true; } } return false;
   }
 
   cut(h, dt) {

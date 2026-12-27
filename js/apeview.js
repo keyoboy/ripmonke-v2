@@ -114,22 +114,23 @@ export class Avatar {
     // rest hand: fingers point down and forward. Holding a controller, the fingers point along its -Z, the palms face each other and the thumbs are up
     this.handRest = basis(V(0, -.76, .65).normalize(), V(0, .65, .76)).invert();
     this.grasp = [0, 1].map(i => basis(V(0, 0, -1), V(i ? 1 : -1, 0, 0)).multiply(this.handRest)); this.curl = [[0, .16, .16], [0, .16, .16]]; this.roll = [0, 0]; this.fore = ['L', 'R'].map(s => V(...J('wrist' + s).anchor).sub(V(...J('elbow' + s).anchor)).normalize());
-    this.blades = [0, 1].map(() => { const b = makeBlade(); b.visible = false; this.root.add(b); return b; });
+    this.blades = [0, 1].map(() => { const b = makeBlade(); b.visible = false; this.root.add(b); return b; }); this.spears = [0, 1].map(() => { const b = makeSpear(); b.visible = false; this.root.add(b); return b; }); this.tilt = new THREE.Quaternion();
     this.plat = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), new THREE.MeshBasicMaterial({ color: 0x18b4ff, transparent: true, opacity: .75 })); m.visible = false; scene.add(m); return m; });
     if (name) this.root.add(this.tag = nameTag(name));
   }
   dye(c) { for (const g of Object.values(this.parts)) for (const o of g.children) if (wornFurs.includes(o.material)) o.material = wornFurs[c] || wornFurs[0]; }
-  stainBlade(i) { const b = this.blades[i].userData.blood; b.value = Math.min(1, b.value + .3); }
+  stainBlade(i) { for (const L of [this.blades, this.spears]) if (L[i].visible) { const b = L[i].userData.blood; b.value = Math.min(1, b.value + .3); } }
   /** Where a piece of this player's body is: c is its rest-space centre. */
   place(part, c) { const g = this.parts[part]; return { p: V(...c).sub(g.userData.pivot).multiply(g.scale).applyQuaternion(g.quaternion).add(g.position), q: g.quaternion, s: g.scale.x }; }
   /** head/hands are world poses {p,q}; hands are the wrists' target positions. */
   pose(head, hands, opt = {}, dt = .016) {
     const turn = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI);
-    const fwd = V(0, 0, -1).applyQuaternion(head.q); let yaw = Math.atan2(fwd.x, fwd.z);
+    if (opt.tilt) this.tilt.slerp(opt.tilt, this.local ? 1 : 1 - Math.exp(-dt * 18)); else this.tilt.identity(); // rolled over in the air
+    const fwd = V(0, 0, -1).applyQuaternion(this.tilt.clone().invert().multiply(head.q)); let yaw = Math.atan2(fwd.x, fwd.z);
     if (Math.abs(fwd.y) > .93) yaw = this.yaw ?? yaw;
     if (this.yaw === null) this.yaw = yaw;
     let dy = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)); this.yaw += dy * Math.min(1, dt * 9);
-    const bq = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), this.yaw);
+    const bq = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), this.yaw).premultiply(this.tilt);
     const neck = head.p.clone().add(V(0, -.105, this.local ? -.10 : -.04).applyQuaternion(bq));
     if (this.parts.Head) { this.parts.Head.position.copy(head.p); this.parts.Head.quaternion.copy(head.q).multiply(turn); }
     this.parts.Body.position.copy(neck); this.parts.Body.quaternion.copy(bq);
@@ -147,7 +148,7 @@ export class Avatar {
       G.position.copy(wrist); G.quaternion.copy(hq).multiply(this.grasp[i]);
       // the forearm turns along with the wrist, like real arm bones do
       { const r = F.quaternion.clone().invert().multiply(G.quaternion), f = this.fore[i]; let a = 2 * Math.atan2(r.x * f.x + r.y * f.y + r.z * f.z, r.w); while (a - this.roll[i] > Math.PI) a -= 2 * Math.PI; while (a - this.roll[i] < -Math.PI) a += 2 * Math.PI; if (Math.abs(a) > 4.4) a -= Math.sign(a) * 2 * Math.PI; this.roll[i] = a; F.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(f, a * .55)); }
-      const b = this.blades[i]; b.visible = !!opt.blades && !opt.gone?.[i]; if (!opt.blades) b.userData.blood.value = 0;
+      const b = this.blades[i]; b.visible = !!opt.blades && !opt.gone?.[i]; if (!opt.blades) b.userData.blood.value = 0; const r = this.spears[i]; r.visible = !!opt.spear && !opt.gone?.[i]; if (!opt.spear) r.userData.blood.value = 0; r.position.copy(H.p); r.quaternion.copy(hq);
       const dis = opt.dis; if (dis) { const n = 1 + i * 3, a = dis[n] === 1 ? .045 : 0, e = dis[n + 1] === 1 ? .05 : 0, w = dis[n + 2] === 1 ? .035 : 0; U.position.y -= a; F.position.y -= a * .6 + e; G.position.y -= e * .4 + w; } b.position.copy(H.p); b.quaternion.copy(hq);
     });
     if (this.tag) this.tag.position.copy(head.p).add(V(0, .3, 0));
@@ -165,6 +166,18 @@ export function makeBlade() {
   let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
   const out = new THREE.Group(), m = new THREE.MeshPhongMaterial({ color: 0x77818f, shininess: 140, specular: 0xffffff, emissive: 0x141c28, side: THREE.DoubleSide });
   out.userData.blood = bloodied(m); out.add(new THREE.Mesh(g, m)); return out;
+}
+
+/** A long spear through the fist: wooden shaft, iron head with barbs, a rag below it. SPEAR in spear.js has the same lengths. */
+export function makeSpear() {
+  const out = new THREE.Group(), pos = [], col = [], add = (g, c) => { g = g.index ? g.toNonIndexed() : g; const k = new THREE.Color(c), p = g.attributes.position; for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); const n = .85 + .3 * ((i * 7) % 5) / 5; col.push(k.r * n, k.g * n, k.b * n); } };
+  const rod = (r0, r1, z0, z1, c, n = 8) => { const g = new THREE.CylinderGeometry(r1, r0, z0 - z1, n); g.rotateX(-Math.PI / 2); g.translate(0, 0, (z0 + z1) / 2); add(g, c); };
+  rod(.013, .014, .5, -1.02, 0x6b4526); rod(.003, .018, .58, .5, 0x565d66); for (const z of [.12, .05, -.02, -.09]) rod(.0175, .0175, z, z - .03, 0x4a2a18); rod(.02, .024, -.98, -1.06, 0x3a3f46);
+  { const g = new THREE.CylinderGeometry(.002, .05, .31, 4); g.rotateY(Math.PI / 4); g.rotateX(-Math.PI / 2); g.scale(1, .34, 1); g.translate(0, 0, -1.195); add(g, 0xaab4c0); } // the head
+  for (const e of [-1, 1]) { const g = new THREE.ConeGeometry(.014, .11, 4); g.rotateX(Math.PI / 2); g.rotateY(e * .5); g.translate(e * .045, 0, -1.03); add(g, 0x8a94a0); }
+  for (let i = 0; i < 3; i++) { const g = new THREE.BoxGeometry(.018, .13 + i * .03, .004); g.translate((i - 1) * .017, -.075 - i * .01, -.95 + i * .012); add(g, 0x8d1a14); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x555555, side: THREE.DoubleSide }); out.userData.blood = bloodied(m); out.add(new THREE.Mesh(g, m)); return out;
 }
 
 /** A name over a head, or with `said` a message on a wipe of old blood. */
