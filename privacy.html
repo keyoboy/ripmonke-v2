@@ -28,7 +28,7 @@ p,ul{margin:0 0 14px}ul{padding-left:22px}li{margin:0 0 6px}a{color:#ffd84f}a:fo
 <li><b>When you last played.</b> Moderators can see the names of players from the last 7 days.</li>
 <li><b>Your body in the game.</b> If a moderator turned you into Gigamonk: that they did.</li>
 <li><b>Reports.</b> Who was reported, who reported them, the reason and the time.</li>
-<li><b>Bans.</b> Who is banned, why, and until when.</li>
+<li><b>Bans.</b> Who is banned, why, and until when. If a moderator smites you, your game also freezes for a day. We keep when that started and when it reached your game.</li>
 <li><b>Requests for the moderator menu.</b> If you ask for it with the hand scanner in the game: your name, when you asked, and what the moderators decided. In the browser version, also a scrambled version of a second random ID, so that nobody else can use your access.</li>
 <li><b>The moderator menu.</b> If you open the moderator menu in the game: your name, how many times you opened it, and the first and last time.</li>
 <li><b>For moderators only:</b> the address their browser uses for notices, if they turn notices on.</li>
@@ -37,7 +37,7 @@ p,ul{margin:0 0 14px}ul{padding-left:22px}li{margin:0 0 6px}a{color:#ffd84f}a:fo
 <h2>What we use for a moment and don't keep</h2>
 <ul>
 <li>A one-time login proof and an access token from Meta, to check who you are and read your username.</li>
-<li>That you are playing right now, to count the active players. The game tells our server every two minutes, or every ten seconds while a moderator is picking a player. We forget it five minutes after you stop. Players only see the number. Moderators also see the names.</li>
+<li>That you are playing right now, to count the active players. The game tells our server every two minutes, or every ten seconds while a moderator is picking a player. It also stays connected while you play, so that a ban reaches it at once. We forget it five minutes after you stop. Players only see the number. Moderators also see the names.</li>
 <li>Your internet (IP) address, to limit how often somebody can try to log in or ask for the moderator menu.</li>
 </ul>
 

@@ -34,6 +34,8 @@ export class Locomotion {
     }
     this.offset.add(headL.clone().applyQuaternion(was)).sub(headL.clone().applyQuaternion(this.tilt)); // the head stays where it is
   }
+  /** Upright at once, with the head where it is. */
+  upright(headL) { this.offset.add(headL.clone().applyQuaternion(this.tilt)).sub(headL); this.tilt.identity(); this.spin = [0, 0]; this.levelling = false; }
   /** Knocked flying: for a moment your hands hold on to nothing. */
   shove(v) { this.vel.copy(v); this.shoved = .32; this.history.length = 0; for (const h of this.hands) h.touching = false; }
   teleport(p, headLocal) {

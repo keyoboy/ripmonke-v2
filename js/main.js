@@ -21,6 +21,7 @@ import { initApeView, ApeView, Avatar, nameTag } from './apeview.js';
 import { buildForest, height } from './forest.js';
 import { Locomotion, FLY } from './locomotion.js';
 import { Fx, Sound } from './fx.js';
+import { Storm, CHARGE, HOLD, GONE } from './storm.js';
 import { Panel, C } from './panel.js';
 import { coolskiMenu, lobbyBoard } from './menu.js';
 import { Arena } from './arena.js';
@@ -51,6 +52,8 @@ const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, p
 const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset);
 fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P = asset.meshes.face_skin.geo.pos; let z = -9; for (let i = 0; i < P.length; i += 3) if (Math.hypot(P[i] - x, P[i + 1] - y) < .05) z = Math.max(z, P[i + 2]); return [x, y - .012, (z > 0 ? z : asset.meshes[n].center[2] + .03) + .004]; }); // where tears start
 
+const storm = new Storm({ scene, sound, buzz, floor: (x, z, y) => floorAt(x, z, y), sparks: fx.sparks });
+
 // ---------------------------------------------------------------- apes: simulated here (solo/host) or mirrored (friend)
 const sim = new ApeSim(phys, asset), hands = new Hands(sim), views = new Map(), mirror = new Map();
 const model = id => (net.role === 'client' ? mirror.get(id) : sim.get(id)?.model);
@@ -67,7 +70,7 @@ function showOp(id, op, r) {
 }
 const MESS = { rip: .42, smash: .6, slice: .22, squelch: .4, join: .3 };
 const near = y => !arena || areaAt(y) === arena.area; // in the same map as you
-function show(f) { if (f.p && !near(f.p[1])) fx.far(f); else fx.event(f, (a, b) => model(a)?.body(b)?.center); if (f.who !== undefined && f.h !== undefined) { const k = f.tin || (f.b && f.b.every(b => fx.metal(f.a, b))) ? 0 : f.k === 'punch' ? (f.bloody ? .16 : 0) : MESS[f.k]; if (k) { views.get(SELF + f.who)?.soak(f.h, k); if (f.k === 'slice') avatarOf(f.who)?.stainBlade(f.h); } }
+function show(f) { if (f.k === 'smite') return struck(f); if (f.p && !near(f.p[1])) fx.far(f); else fx.event(f, (a, b) => model(a)?.body(b)?.center); if (f.who !== undefined && f.h !== undefined) { const k = f.tin || (f.b && f.b.every(b => fx.metal(f.a, b))) ? 0 : f.k === 'punch' ? (f.bloody ? .16 : 0) : MESS[f.k]; if (k) { views.get(SELF + f.who)?.soak(f.h, k); if (f.k === 'slice') avatarOf(f.who)?.stainBlade(f.h); } }
   if (f.who === net.me && f.h !== undefined) { if (f.k === 'grab') input.holding[f.h] = true; buzz(f.h, { punch: .7, crack: 1, rip: 1, smash: 1, slice: .8, squelch: .6, grab: .3, join: .9 }[f.k] || .3, f.k === 'rip' || f.k === 'smash' ? 160 : 60); } }
 sim.onop = (id, op, r) => { showOp(id, op, r); net.cast({ t: 'op', a: id, o: op }); };
 sim.onfx = f => { const g = { ...f }; show(g); for (const k of ['p', 'd', 'n', 'r']) if (g[k]) g[k] = g[k].map(x => Math.round(x * 1e3) / 1e3); net.cast({ t: 'fx', f: g }); };
@@ -150,16 +153,19 @@ const device = (() => { let d = store?.getItem('rm2-device'); if (!d) { d = Arra
 const secret = (() => { let k = ''; try { k = store?.getItem('rm2-key') || ''; if (!k) store?.setItem('rm2-key', k = Array.from(crypto.getRandomValues(new Uint32Array(6)), x => x.toString(36).padStart(7, '0')).join('')); } catch { /* private mode */ } return k; })();
 const prefs = { name: store?.getItem('rm2-name') || 'MONKE' + (100 + Math.floor(Math.random() * 900)), setName(n) { this.name = net.name = n; try { store?.setItem('rm2-name', n); } catch { /* full */ } } };
 const broker = params.get('broker'), options = broker ? { host: broker.split(':')[0], port: +broker.split(':')[1], path: '/' } : {};
-let film = null, voice = null, talk, desktop, board, menu, pad, reports, ready = false, asking = false, /* the moderators have yet to say whether you may use the menu */ suited = false; /* you are Gigamonk */ const door = { goal: null, held: -1, was: [false, false], shown: 0 };
+let film = null, voice = null, talk, desktop, board, menu, pad, reports, ready = false, asking = false, /* the moderators have yet to say whether you may use the menu */ suited = false; /* you are Gigamonk */ let ice = null; /* the moderators' lightning hit you, see callDown() */ const door = { goal: null, held: -1, was: [false, false], shown: 0 };
 const wipe = () => { asked.length = 0; sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); flesh.clear(); };
+const over = () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0, mine()); furs.clear(); look(0, wallet.look); arena.reset(); }; // back from somebody else's room
 const net = new Net({
-  changed: () => { if (ready) meet(); board?.refresh(); menu?.refresh(); arena?.places.monster?.pc.refresh(); desktop?.refresh(); talk?.refresh(); }, call: c => { if (voice) voice.ring(c); else c.close(); }, joined: (id, name) => addPlayer(id, name), left: dropPlayer, pose: setPose, wear: look,
+  changed: () => { if (ready) meet(); board?.refresh(); menu?.refresh(); arena?.places.monster?.pc.refresh(); desktop?.refresh(); talk?.refresh(); }, call: c => { if (voice) voice.ring(c); else c.close(); }, joined: (id, name) => addPlayer(id, name), left: id => { if (!ice) dropPlayer(id); }, pose: setPose, wear: look,
   heal: healFor, game: (id, m) => arena.asked(id, m),
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
+  smitten: async id => { const P = net.peers.get(id); if (P?.pid && (await acct.check([P.pid])).struck.includes(P.pid)) smite(id); }, // they say so, but the server knows
   admin, demoted: id => reshape(id, born(id)), suited: id => reshape(id, born(id)), state: () => ({ still: sim.still, games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
   welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); furs.clear(); look(net.me, wallet.look); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
-  ended: () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0, mine()); furs.clear(); look(0, wallet.look); arena.reset(); },
+  ended: () => { if (ice) ice.owed = true; else over(); },
   msg: m => {
+    if (ice?.still) return;
     if (m.t === 'op') mirrorOp(m.a, m.o);
     else if (m.t === 'ai') { sim.still = m.still === true; if (menu.shown()) menu.refresh(); }
     else if (m.t === 'no') say('THE ROOM COULD NOT CONFIRM YOU ARE A MODERATOR', 4);
@@ -174,7 +180,7 @@ const net = new Net({
 sim.addSelf(0); net.worn = wallet.look; look(0, wallet.look);
 // who you are, according to the server
 const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.hostname), acct = new Account({ url: local8 ? params.get('server') || '' : SERVER, store, device, secret, name: prefs.name, login: launch.login, why: launch.why, changed: () => {
-  prefs.locked = !!acct.name; net.name = acct.name || prefs.name; if (net.role === 'client' && acct.card && acct.card !== net.card) net.send({ t: 'card', card: acct.card }); net.card = acct.card; net.pid = acct.pid; if (acct.state === 'banned' && net.role !== 'solo') { net.leave(); net.say(acct.stop, true); say('YOU WERE REPORTED AND BANNED', 6); } else if (acct.state === 'banned') net.say(acct.stop, true); if (['ok', 'banned'].includes(acct.state) && !acct.mod) { if (state.unlocked && door.goal !== null) say('THE MODERATORS TOOK THE MENU BACK', 6); shutMenu(); door.goal = door.goal ? 0 : door.goal; }
+  prefs.locked = !!acct.name; net.name = acct.name || prefs.name; if (net.role === 'client' && acct.card && acct.card !== net.card) net.send({ t: 'card', card: acct.card }); net.card = acct.card; net.pid = acct.pid; if (acct.state === 'banned') { const later = acct.smite && input.playing && ['host', 'client'].includes(net.role); /* the others get to see the lightning first */ if (net.role !== 'solo' && !later) { net.leave(); if (!acct.smite) say('YOU WERE REPORTED AND BANNED', 6); } net.say(acct.stop, true); } if (['ok', 'banned'].includes(acct.state) && !acct.mod) { if (state.unlocked && door.goal !== null && !acct.smite) say('THE MODERATORS TOOK THE MENU BACK', 6); shutMenu(); door.goal = door.goal ? 0 : door.goal; }
   if (suited !== acct.giga && acct.state === 'ok') { suited = acct.giga; state.shape = null; if (net.role !== 'client') reshape(net.me, mine()); if (input.playing) say(suited ? 'A MODERATOR TURNED YOU INTO GIGAMONK!' : 'YOU ARE AN APE AGAIN', 5); } // a room hears it from your card
   if (asking && acct.mod) letIn(); else if (asking && acct.asked === 'no') { say('THE MODERATORS SAID NO', 6); sound.play('deny'); } asking = acct.asked === 'ask' && !acct.mod; board?.refresh(); reports?.refresh(); pad?.refresh();
 } });
@@ -186,7 +192,7 @@ const shutMenu = () => { state.unlocked = false; if (menu) menu.mesh.visible = f
 const become = s => { state.shape = s; order({ do: 'model', s }); };
 const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.refresh(); };
 const pidOf = c => { try { return JSON.parse(atob(c.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).p; } catch { return ''; } };
-setInterval(async () => { if (acct.on && ['host', 'client'].includes(net.role)) { const all = [...net.peers.values()].filter(P => P.pid), { gone, off } = await acct.check(all.map(P => P.pid), all.filter(P => P.mod).map(P => P.pid)); if (gone.length) net.expel(gone); if (off.length) net.demote(off); } }, params.has('debug') && local8 ? 3000 : 45000);
+setInterval(async () => { if (acct.on && ['host', 'client'].includes(net.role)) { const all = [...net.peers.values()].filter(P => P.pid), { gone, struck, off } = await acct.check(all.map(P => P.pid), all.filter(P => P.mod).map(P => P.pid)), plain = gone.filter(p => !struck.includes(p)); if (plain.length) net.expel(plain); for (const P of all) if (struck.includes(P.pid)) smite(P.id); if (off.length) net.demote(off); } }, params.has('debug') && local8 ? 3000 : 45000);
 function mirrorOp(id, op) {
   if (op.t === 'spawn') { mirror.set(id, new Ape(asset, id, op.c, op.s)); showOp(id, op); } else if (op.t === 'remove') { showOp(id, op); mirror.delete(id); } else { const a = mirror.get(id), r = a?.apply(op); if (r) showOp(id, op, r); }
 }
@@ -195,7 +201,7 @@ function mirrorOp(id, op) {
 board = lobbyBoard(net, prefs); board.mesh.position.copy(forest.board.p).add(V(0, .12, 0)); board.mesh.lookAt(forest.spawnPoint.clone().setY(board.mesh.position.y + .12)); lobby.add(board.mesh);
 const post = new T.MeshLambertMaterial({ color: 0x5b3d26 }); for (const x of [-.42, .42]) { const m = new T.Mesh(new T.CylinderGeometry(.035, .045, 1.5, 8), post); m.position.set(x, -.38, -.05); m.receiveShadow = true; board.mesh.add(m); }
 const crowd = sign('PLAYING NOW', '', C.blood, .9); crowd.position.set(0, .52, 0); crowd.visible = false; board.mesh.add(crowd); const showCrowd = () => { const n = acct.playing; crowd.visible = !!n; if (n) crowd.write(n === 1 ? '1 PLAYER' : `${n.toLocaleString('en-US')} PLAYERS`); };
-setInterval(() => { if (input.playing) acct.here().then(showCrowd); }, 2000);
+setInterval(() => { acct.listen(input.playing || acct.smite > 0); if (input.playing) acct.here().then(showCrowd); }, 2000);
 const help = new Panel(700, 800, .62); help.draw = p => { p.title('HOW TO PLAY', 50); [['MOVE', 'PUSH OFF THINGS WITH YOUR HANDS'], ['TURN', 'RIGHT STICK. IN THE AIR IT ROLLS YOU OVER'], ['PUNCH', 'SWING AT AN APE'], ['GRAB', 'SQUEEZE GRIP'], ['HEAL', 'PRESS A OR B. YOUR OWN BODY COMES APART TOO'], ['CAMERA', 'LEFT STICK IN. FLIP IT TO FILM YOURSELF'], ['TALK', 'PRESS THE RIGHT STICK IN FOR VOICE CHAT'], ['PLAY ONLINE', 'USE THE COMPUTER NEXT TO THIS BOARD'], ['DISLOCATE', 'TWIST A LIMB, OR HOLD THE BODY AND PULL'], ['RIP OFF', 'KEEP PULLING'], ['PUT BACK', 'HOLD THE PIECE WHERE IT CAME FROM'], ['OPEN CHEST', 'GRAB THE GREY BELLY AND PULL'], ['ORGANS', 'RIBS FIRST, THEN HEART AND LUNGS'], ['GAME MODES', 'GO THROUGH THE BLUE PORTAL. PARKOUR IS THERE TOO']].forEach(([a, b], i) => { p.text(a, 50, 142 + i * 47, 26, a === 'GAME MODES' ? C.gold : C.blood, 'left', 200); p.text(b, 262, 142 + i * 47, 21, C.text, 'left', 392); }); }; help.refresh();
 help.mesh.position.copy(board.mesh.position).add(V(-.95, 0, .42)); help.mesh.lookAt(forest.spawnPoint.clone().setY(help.mesh.position.y + .1)); lobby.add(help.mesh);
 { // the keypad sits on the trunk on the handle side of the door, on a block of wood that reaches into the bark
@@ -232,7 +238,7 @@ function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(
 // the camera sees your whole body, hats and all, but not the things that only float in front of you
 film = new Camera({ renderer, scene, me, sound, say, vr: () => input.vr, cast: phys.cast, hand: () => (loco.off[0] ? (loco.off[1] ? -1 : 1) : 0), up: () => UP.clone().applyQuaternion(loco.tilt), cam: () => (myAvatar.cam?.g.visible ? myAvatar.cam : null), dress: view => {
   const undo = [], set = (o, v) => { if (o && o.visible !== v) { undo.push([o, o.visible]); o.visible = v; } }, own = views.get(SELF + net.me), monster = arena.info.monster.ph === 'play' && arena.info.monster.who === net.me && arena.area === 'monster';
-  for (const o of [hint, arena.hud, arena.veil, menu.mesh, talk.mesh, myAvatar.cam?.g]) set(o, false);
+  for (const o of [hint, arena.hud, arena.veil, storm.veil, storm.sign?.mesh, menu.mesh, talk.mesh, myAvatar.cam?.g]) set(o, false);
   if (view !== 'first' && input.playing) { if (myAvatar.bar?.userData.on) set(myAvatar.bar, true); if (monster) arena.suit?.wear(myAvatar.root.visible ? myAvatar : null, false); else if (own) { const on = own.model.connected(0); for (const [b, P] of own.parts) if (on.has(b) && own.model.body(b).part === 'Head' && !own.model.body(b).flags.smashed) { set(P.g, true); if (own.model.shape !== FLESHY) for (const o of myAvatar.outfit || []) set(o, true); } } }
   return () => { for (const [o, v] of undo) o.visible = v; if (monster) arena.suit?.wear(myAvatar.root.visible ? myAvatar : null, true); };
 } });
@@ -288,6 +294,43 @@ addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blu
 const lock = () => { try { const p = canvas.requestPointerLock(); p?.catch?.(() => {}); } catch { /* not allowed here */ } };
 document.addEventListener('pointerlockchange', () => { input.calm = performance.now() + 120; /* the first move after a click is a jump, not a look */ $('paused').hidden = document.pointerLockElement === canvas || !input.playing || input.vr; });
 
+// ---------------------------------------------------------------- the moderators' lightning
+/** Black as coal, or not any more. */
+const char = (id, on = true) => { const v = views.get(SELF + id); if (v) for (const B of [...v.model.bodies.values()]) v.own(B)?.color.setScalar(on ? .07 : 1); };
+const doomed = new Set();
+/** Whoever runs the room shows everybody the lightning. Then the one it hit has to go. */
+function smite(id) {
+  const P = net.peers.get(id), p = id === net.me ? me.head.p : players.get(id)?.ready && players.get(id).cur.head.p; if (doomed.has(id)) return; if (!p) { if (P) net.expel([P.pid]); return; }
+  doomed.add(id); sim.onfx({ k: 'smite', who: id, p: p.toArray(), s: Math.floor(Math.random() * 1e6) }); setTimeout(() => { doomed.delete(id); if (P && net.peers.get(id) === P) net.expel([P.pid]); }, (CHARGE + GONE) * 1000);
+}
+/** Somebody in your room gets smitten. */
+function struck(f) {
+  if (f.who === net.me) return; say(`${net.everyone().find(o => o.id === f.who)?.name || 'MONKE'} WAS SMITTEN`, 5); if (!near(f.p[1])) { setTimeout(() => sound.play('thunder', null, .2), CHARGE * 1000); return; }
+  let p = V(...f.p); storm.call(() => { const o = players.get(f.who); if (o?.ready) p = o.cur.head.p.clone(); return p; }, { seed: f.s, done: () => char(f.who) });
+}
+/** You get smitten: it comes down in front of you, and then your game stands still until the ban is over or lifted. */
+function callDown() {
+  const spot = () => { // where there is the most room in front of you
+    const h = me.head.p, yaw = yawOf(me.head.q), way = a => V(-Math.sin(yaw + a), 0, -Math.cos(yaw + a)); let to = 0, far = 0; for (const a of [0, .3, -.3, .6, -.6]) { const d = Math.min(...[-.17, 0, .17].map(b => phys.look(h, way(a + b), 3.2)?.d ?? 3.2)); if (d > far + .3) { far = d; to = a; } if (far > 2.8) break; }
+    const p = h.clone().addScaledVector(way(to), Math.max(.9, Math.min(2.5, far - .4))), y = floorAt(p.x, p.z, p.y); return p.setY(Math.abs(p.y - y) < 3.4 ? y : p.y - 1.5);
+  };
+  ice = { t: 0, still: false, owed: false }; storm.call(spot, { own: true, seed: Math.floor(Math.random() * 1e6), hands: me.hands, done: () => { loco.upright(local.head.p.clone().applyAxisAngle(UP, input.vr ? input.turn : 0)); char(net.me); } }); if (net.role === 'host') smite(net.me); else net.send({ t: 'smitten' });
+}
+/** Nothing moves any more. Only a headset still follows your head, because a picture that sticks to your face makes people sick. */
+function standStill(dt, xr, wait) {
+  if (!ice.still) { ice.still = true; menu.mesh.visible = talk.mesh.visible = arena.hud.visible = false; film.hide(); input.keys.clear(); if (hint) hint.visible = false; if (document.pointerLockElement) document.exitPointerLock(); $('paused').hidden = $('dot').hidden = true; }
+  const at = input.vr && xr?.getViewerPose(renderer.xr.getReferenceSpace())?.transform; if (at) { local.head.p.copy(at.position); local.head.q.copy(at.orientation); } const eye = { p: local.head.p.clone().applyQuaternion(rig.quaternion).add(rig.position), q: rig.quaternion.clone().multiply(local.head.q) };
+  storm.hold(dt, eye, { until: acct.smite, ban: acct.until, vr: input.vr }); voice.tick(dt, true); if (film.rec) { if (ice.t > CHARGE + GONE + 1) film.stop(); else film.tick(dt, wait, yawOf(eye.q)); }
+  if (net.role !== 'solo' && ice.t > CHARGE + (net.role === 'host' ? GONE : 8)) { net.leave(); net.say(acct.stop, true); } // the others have seen it
+  if (ice.t > CHARGE + 6 && sound.c?.state === 'running') sound.c.suspend(); renderer.render(scene, camera);
+}
+function thaw() {
+  const was = ice; ice = null; storm.thaw(); if (net.role !== 'solo' && (was.still || acct.smite)) net.leave(); else if (was.owed) over(); for (const id of [...players.keys()]) if (!net.everyone().some(o => o.id === id)) dropPlayer(id);
+  char(net.me, false); for (const h of loco.hands) { h.last = null; h.touching = false; } loco.lastHead = null; acc = 0; mySmooth.goal = null; hands.jumped(myHands); sound.c?.resume(); $('dot').hidden = false; if (!input.playing) return;
+  net.say(''); say('THE LIGHTNING IS OVER. PLAY ON!', 6); sound.play('heal'); if (!input.vr) $('paused').hidden = document.pointerLockElement === canvas;
+}
+for (const e of ['keydown', 'mousedown', 'mouseup', 'mousemove', 'wheel']) addEventListener(e, x => { if (ice?.still && input.playing) x.stopImmediatePropagation(); }, true);
+
 // ---------------------------------------------------------------- the door, buttons and platforms
 const knob = () => forest.hinge.userData.knob.getWorldPosition(V());
 const lookAtPoint = (p, r) => { const d = p.clone().sub(me.head.p), l = d.length(); return l < 2.4 && V(0, 0, -1).applyQuaternion(me.head.q).multiplyScalar(l).add(me.head.p).distanceTo(p) < r; };
@@ -331,6 +374,7 @@ function frame(now, xr, spare) {
   if (!spare) drawn = performance.now();
   const dt = Math.min(.1, Math.max(.001, (now - last) / 1000)); last = now; forest.time.value += dt; input.vr = renderer.xr.isPresenting;
   const wait = input.vr && renderer.xr.getSession()?.visibilityState !== 'visible'; if (!input.vr) input.away = false;
+  { const hit = acct.smite > 0 && input.playing; if (hit && !ice && !wait) callDown(); else if (!hit && ice) thaw(); if (ice && (ice.t += dt) > CHARGE + HOLD) { standStill(dt, xr, wait); return; } }
   // the Quest menu is open: friends play on, but alone everything stands still
   if (wait !== !!input.wait) { input.wait = wait; if (!wait) { for (const h of loco.hands) { h.last = null; h.touching = false; } loco.lastHead = null; } hush(); }
   if (wait && net.role === 'solo') { myAvatar.root.visible = false; const own = views.get(SELF + net.me); if (own) own.root.visible = false; film.tick(dt, true); renderer.render(scene, camera); return; }
@@ -387,7 +431,7 @@ function frame(now, xr, spare) {
   }
   for (const v of views.values()) if (v.root.visible) for (const P of v.parts.values()) P.spine?.update(dt, P.g, floorAt);
   for (const [id, v] of views) if (id < SELF) setMood(v, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
-  forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
+  forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); storm.tick(dt, me.head); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
 
   // talk
   sendPose -= dt; sendBodies -= dt; full -= dt;
@@ -421,7 +465,7 @@ const can = await seekVR(); navigator.xr?.addEventListener?.('devicechange', see
 $('desk').disabled = false; $('load').hidden = true;
 const enter = async (from = openVR) => { try { const s = await from(); if (!s) return false; begin(); $('note').textContent = ''; if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { film.stop(); film.hide(); input.playing = false; menu.mesh.visible = talk.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); return true; } catch (e) { $('note').textContent = "VR didn't start: " + e.message; return false; } };
 vr.onclick = async () => { const ok = await seekVR(), help = $('note').textContent; if (!ok && !(navigator.xr && onQuest(navigator.userAgent))) return; if (!await enter() && !ok) $('note').textContent += '. ' + help; }; // a Quest can do VR, so try even when its browser says no
-if (params.has('debug')) window.rm = { voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
+if (params.has('debug')) window.rm = { storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';
 addEventListener('hashchange', () => { if (/[#&]app=1/.test(location.hash)) location.reload(); }); // the app was opened again while the game was still there

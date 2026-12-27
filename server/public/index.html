@@ -5,6 +5,7 @@
 <button role="tab" id="t-reports" aria-controls="reports" aria-selected="true">Reports <b id="n" hidden>0</b></button>
 <button role="tab" id="t-authorizer" aria-controls="authorizer" aria-selected="false" tabindex="-1">Authorizer <b id="an" hidden>0</b></button>
 <button role="tab" id="t-gigamonk" aria-controls="gigamonk" aria-selected="false" tabindex="-1">Gigamonk</button>
+<button role="tab" id="t-smite" aria-controls="smite" aria-selected="false" tabindex="-1">Smite</button>
 </div>
 <header><h1>Ripmonke <span>Moderator Notifier</span></h1><div id="tools" hidden><button id="bell">Turn on notices</button><button id="out" class="quiet">Log out</button></div></header>
 <main>
@@ -26,10 +27,16 @@
 <details><summary>Denied</summary><ul id="no"></ul></details>
 </section>
 <section id="gigamonk" role="tabpanel" aria-labelledby="t-gigamonk" hidden>
-<div id="intro"><img src="gigamonk.webp" width="132" height="168" alt="Gigamonk, an ape with huge muscles and a big jaw"><p class="hint">Pick a player and they turn into Gigamonk. Everybody in their game sees it, and they stay Gigamonk until you change them back, even after they restart the game.</p></div>
+<div class="intro"><img src="gigamonk.webp" width="132" height="168" alt="Gigamonk, an ape with huge muscles and a big jaw"><p class="hint">Pick a player and they turn into Gigamonk. Everybody in their game sees it, and they stay Gigamonk until you change them back, even after they restart the game.</p></div>
 <h2>Gigamonks</h2><ul id="gigas"></ul>
 <div id="finder" hidden><label for="find">Find a player</label><input id="find" type="search" autocomplete="off" placeholder="Name"></div>
 <h2>Playing now</h2><ul id="here"></ul>
 <details><summary>Played in the last 7 days</summary><ul id="lately"></ul></details>
+</section>
+<section id="smite" role="tabpanel" aria-labelledby="t-smite" hidden>
+<div class="intro"><img src="smite.webp" width="132" height="168" alt="A giant lightning bolt hits an ape"><p class="hint">Search for a player and smite them. A giant lightning bolt hits them, their game freezes, and they are banned for one day. Everybody in their room sees it happen.</p></div>
+<div id="hunt"><label for="prey">Player's name</label><input id="prey" type="search" autocomplete="off" placeholder="Name"></div>
+<h2 id="found-title">Playing now</h2><ul id="found"></ul>
+<h2>Smitten</h2><ul id="smitten"></ul>
 </section>
 </div></main><script src="app.js"></script></body></html>

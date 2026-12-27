@@ -1,6 +1,6 @@
 # Ripmonke server
 
-Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu and who is Gigamonk, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
+Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu and who is Gigamonk, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
 
 ## Put it online (about ten steps, once)
 
@@ -37,9 +37,20 @@ The **Gigamonk** tab lists who is playing now and who played in the last 7 days.
 - It says nothing about what a player may do: a Gigamonk doesn't get the mod menu.
 - The player's game shows the server's signature to the others, so nobody can give themselves the body.
 
+## Smite
+
+The **Smite** tab finds players by name: whoever is playing now, and whoever played in the last 7 days. Press **Smite** twice and a giant lightning bolt hits them. Their game freezes and they are banned for one day.
+
+- It arrives within a second or two. Players who are not playing get hit when they start the game again within that day.
+- Everybody in their room is told, and everybody on the same map sees it. A few seconds later the player is out of the room. If they ran the room, it closes.
+- Starting the game again doesn't help: they get hit again and freeze again. In a headset they can still look around, because a picture that sticks to your face makes people sick.
+- **Lift ban** ends it at once, under **Smitten** in the same tab or under **Banned now** in **Reports**.
+- Names under `MODERATORS` can't be smitten. Players from the Authorizer can.
+- Browser players can get round any ban by clearing their browser data. Players with the Quest app can't.
+
 ## Active players
 
-A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk tab and no more than 30 are playing. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
+A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban or the end of either arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
 
 ## Who used the mod menu
 

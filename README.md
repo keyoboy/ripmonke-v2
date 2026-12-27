@@ -108,11 +108,13 @@ Press the left stick in to hold the camera. Pick **first person**, **over the sh
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `school.cjs`, which walks into every corner of the school, `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs`, `authorizer.cjs` and `giga.cjs` also need the server from `server/`, started fresh for each of them.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `school.cjs`, which walks into every corner of the school, `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
 
 ## Reports and bans
 
 The **REPORT A PLAYER** board in the forest lists everyone you played with in the last hour. A report bans that player from playing online for a day and shows up on the moderator website. Moderators can't be banned this way.
+
+On the moderator website, under **Smite**, a moderator can look up any player by name and hit them with a giant lightning bolt. Everybody on the same map sees it. The player's game freezes and they are banned for a day, until a moderator presses **Lift ban**. The code is in `js/storm.js`.
 
 Names from Meta, the scanner, reports and bans need the server in `server/` (see its README) and its address in `js/config.js`. Without it the game and friend codes still work, but the scanner lets nobody in.
 

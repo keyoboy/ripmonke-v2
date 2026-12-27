@@ -97,6 +97,7 @@ export class Net {
         } P.reading = false;
       }
       else if (m.t === 'clear') this.hooks.clear?.(P.id);
+      else if (m.t === 'smitten') { if (now - (P.struck || 0) > 3000) { P.struck = now; this.hooks.smitten?.(P.id); } } // the moderators' lightning is hitting them
       else if (m.t === 'go' || m.t === 'quit' || m.t === 'noise' || m.t === 'start') this.hooks.game?.(P.id, m);
     });
     const gone = () => { clearTimeout(timer); if (P && this.peers.delete(P.id)) { this.hooks.left?.(P.id); this.sendRoster(); this.say(`${P.name} LEFT`); } };
