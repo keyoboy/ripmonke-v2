@@ -9,12 +9,12 @@ import { Body, loadHound } from './hound.js';
 import { Hunt, PICK, HEAD, LONG, TRY } from './hunt.js';
 import { buildBackrooms, maze } from './backrooms.js';
 import { buildLounge } from './lounge.js';
-import { buildSchool } from './school.js';
+import { raiseSchool } from './school.js';
 import { buildParkour } from './parkour.js';
 import { Suit } from './monster.js';
 import { PAY } from './wallet.js';
 import { C, words } from './theme.js';
-const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { school: buildSchool, parkour: buildParkour, lounge: (s, p, g) => buildLounge(s, p, () => g.net.everyone().map(o => ({ name: o.name, y: (o.id === g.net.me ? g.me : g.players.get(o.id)?.cur)?.head.p.y ?? 0 }))), acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER SMASHED YOUR HEAD!', left: 'YOU LEFT THE ROUND' };
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { parkour: buildParkour, lounge: (s, p, g) => buildLounge(s, p, () => g.net.everyone().map(o => ({ name: o.name, y: (o.id === g.net.me ? g.me : g.players.get(o.id)?.cur)?.head.p.y ?? 0 }))), acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER SMASHED YOUR HEAD!', left: 'YOU LEFT THE ROUND' };
 
 export class Arena {
   /** g: { scene, monster (see monster.js), lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id) } */
@@ -33,7 +33,11 @@ export class Arena {
   name(id) { return this.g.net.everyone().find(p => p.id === id)?.name || 'MONKE'; }
   snapshot() { return MODES.map(m => this.rounds[m].info()); }
   place(a) {
-    const g = this.g; if (a === 'forest') return null; if (!this.places[a]) { this.places[a] = a === 'hub' ? buildHub(g.scene, g.phys) : BUILD[a](g.scene, g.phys, g, this); if (a === 'blackout') this.addHound(); g.phys.step(1 / 72); } return this.places[a];
+    const g = this.g; if (a === 'forest') return null; if (a === 'school') this.ahead(Infinity); if (!this.places[a]) { this.places[a] = a === 'hub' ? buildHub(g.scene, g.phys) : BUILD[a](g.scene, g.phys, g, this); if (a === 'blackout') this.addHound(); g.phys.step(1 / 72); } return this.places[a];
+  }
+  /** The school is by far the biggest place. It is built a few milliseconds at a time while a moderator has the menu open, so that going there doesn't stop the picture. */
+  ahead(ms = 3) {
+    if (this.places.school) return; const { scene, phys } = this.g, end = performance.now() + ms; this.raising ||= raiseSchool(scene, phys, this.g); do { const r = this.raising.next(); if (r.done) { this.places.school = r.value; this.raising = null; phys.step(1 / 72); return; } } while (performance.now() < end);
   }
   addHound() { if (this.hound || !this.houndAsset) return; this.hound = new Body(this.places.blackout.g, this.houndAsset); this.places.blackout.hound = this.hound; }
   /** Puts the player somewhere else, facing `yaw`. */

@@ -93,7 +93,7 @@ export class Hands {
     a.held.set(id, sim.time);
     H.t += dt;
     if (H.t < .12) return;
-    if (H.what.kind === 'part' && this.mend(h)) return;
+    if ((H.what.kind === 'part' || !a.model.connected(id).has(0)) && this.mend(h)) return; // a torn hand is so small that the grip is always on its bones: that counts too
 
     // strain: how far the hands have been pulled past what the flesh allows
     const other = this.list.find(o => o !== h && o.hold && o.hold.a === a && o.hold.id !== id && a.model.connected(id).has(o.hold.id));
@@ -134,7 +134,8 @@ export class Hands {
     const { a, id } = h.hold, sim = this.sim, m = a.model, S = m.connected(id), off = h.p.clone().sub(sim.toWorld(a, id, h.hold.rest)).clampLength(0, .3), old = t => sim.time - (t ?? -9) > 1.2, done = (op, p) => { if (!sim.op(a, op)) return false; h.hold = null; h.stress = 0; sim.onfx({ k: 'join', p: arr(p), who: h.player, h: h.i }); return true; };
     for (const j of m.joints) {
       if (j.state !== 2 || S.has(j.a) === S.has(j.b) || !a.rb.get(j.a) || !a.rb.get(j.b)) continue; const p = sim.toWorld(a, j.a, j.anchor), o = sim.toWorld(a, j.b, j.anchor), d = Math.min(p.distanceTo(o), p.distanceTo(o.add(S.has(j.b) ? off : off.clone().negate()))); // bodies bump into each other, so where the hand wants it counts too
-      if (d > .28 || old(j.at)) j.apart = j.at; if (j.apart !== j.at) continue; if (d < .13) return done({ t: 'join', j: j.i }, p);
+      if (d > .28 || old(j.at)) j.apart = j.at; if (j.apart !== j.at) continue; const w = (h.hold.way ||= {})[j.i] ||= {}; if (d > .28) w.far = true; w.near = d < .26 ? w.near ?? sim.time : undefined;
+      if ((d < .13 && w.far) || sim.time - w.near > .35) return done({ t: 'join', j: j.i }, p); // brought there from elsewhere: at once. Picked up right beside it, or an arm that bumps into the body and can't get closer: after a moment
       const L = a.rb.get(S.has(j.b) ? j.b : j.a), to = S.has(j.b) ? p.clone().sub(sim.toWorld(a, j.b, j.anchor)) : sim.toWorld(a, j.b, j.anchor).sub(p), n = to.length(); if (n < .42 && L.isDynamic()) { const u = L.linvel(), w = L.angvel(); to.multiplyScalar(Math.min(9, 2.2 / n)); L.setLinvel({ x: u.x + (to.x - u.x) * .4, y: u.y + (to.y - u.y) * .4, z: u.z + (to.z - u.z) * .4 }, true); L.setAngvel({ x: w.x * .8, y: w.y * .8, z: w.z * .8 }, true); } // the torn end is drawn to its place
     }
     for (const N of m.bodies.values()) {

@@ -15,24 +15,25 @@ export const COLORS = [null, '#d81e1e', '#ff7a12', '#ffd21c', '#2fbf3a', '#1450e
 export const cleanColor = c => (Number.isInteger(c) && c > 0 && c < COLORS.length ? c : 0);
 
 /** The bodies a player can have. What each is made of comes from models.js. */
-export const SHAPES = ['APE', 'FLESHY', 'ROBOT'], FLESHY = 1, ROBOT = 2;
+export const SHAPES = ['APE', 'FLESHY', 'ROBOT', 'GIGAMONK'], FLESHY = 1, ROBOT = 2, GIGA = 3;
 export const cleanShape = s => (Number.isInteger(s) && s > 0 && s < SHAPES.length ? s : 0);
 
 export const PARTS = ['Body', 'Head', 'UpperArmL', 'UpperArmR', 'ForearmL', 'ForearmR', 'HandL', 'HandR'];
 export const MASS = { Body: 13, Head: 4, UpperArmL: 3, UpperArmR: 3, ForearmL: 2.2, ForearmR: 2.2, HandL: .9, HandR: .9 };
-const sideJoints = (s, L) => {
-  const sh = v(.25 * s, 0, .49), el = v(.55 * s, .15, .11), wr = v(.5 * s, -.25, -.37);
+const sideJoints = (s, L, [sx, sy, sz] = [.25, 0, .49], [ex, ey, ez] = [.55, .15, .11], [oa, ob] = [-.03, .045]) => {
+  const sh = v(sx * s, sy, sz), el = v(ex * s, ey, ez), wr = v(.5 * s, -.25, -.37);
   const d = norm(sub(el, sh)), f = norm(sub(wr, el));
   return [
-    { name: 'shoulder' + L, a: 'Body', b: 'UpperArm' + L, anchor: sh, axis: d, na: norm([s, .55, 0]), oa: -.03, nb: d, ob: .045 },
+    { name: 'shoulder' + L, a: 'Body', b: 'UpperArm' + L, anchor: sh, axis: d, na: norm([s, .55, 0]), oa, nb: d, ob },
     { name: 'elbow' + L, a: 'UpperArm' + L, b: 'Forearm' + L, anchor: el, axis: f, na: d, oa: -.05, nb: f, ob: .04 },
     { name: 'wrist' + L, a: 'Forearm' + L, b: 'Hand' + L, anchor: wr, axis: f, na: f, oa: -.035, nb: f, ob: .022 },
   ];
 };
-export const JOINTS = [
-  { name: 'neck', a: 'Body', b: 'Head', anchor: v(0, .03, .61), axis: [0, 1, 0], na: [0, 1, 0], oa: -.012, nb: [0, 1, 0], ob: .010 },
-  ...sideJoints(1, 'L'), ...sideJoints(-1, 'R'),
-];
+const NECK = { name: 'neck', a: 'Body', b: 'Head', anchor: v(0, .03, .61), axis: [0, 1, 0], na: [0, 1, 0], oa: -.012, nb: [0, 1, 0], ob: .010 };
+export const JOINTS = [NECK, ...sideJoints(1, 'L'), ...sideJoints(-1, 'R')];
+/** Gigamonk is much wider at the shoulders. The same numbers are in tools/build_giga.py. */
+const GIGA_ARM = [[.3145, .0085, .4505], [.60, .10, .05], [-.03, .045]], GIGA_JOINTS = [NECK, ...sideJoints(1, 'L', ...GIGA_ARM), ...sideJoints(-1, 'R', ...GIGA_ARM)];
+export const jointsFor = shape => (shape === GIGA ? GIGA_JOINTS : JOINTS);
 
 const has = (b, n) => b.meshes.some(m => m.name === n);
 // What has to be true before a hand can reach an item.
@@ -79,10 +80,10 @@ export class Ape {
     const all = Object.values(this.shape ? asset.shapes[this.shape] : asset.meshes);
     this.bodies = new Map();
     PARTS.forEach((part, i) => {
-      const meshes = all.filter(m => m.part === part).map(m => ({ name: m.name, kind: m.kind, fur: m.fur, geo: m.geo, ...(m.hull && { hull: true }) }));
+      const meshes = all.filter(m => m.part === part).map(m => ({ name: m.name, kind: m.kind, fur: m.fur, geo: m.geo, ...(m.hull && { hull: true }), ...(m.win && { win: m.win }) }));
       this.bodies.set(i, { id: i, part, meshes, center: bounds(meshes.filter(isSkin)).center, open: false, pristine: true, flags: {}, wounds: [], mass: MASS[part] });
     });
-    this.joints = JOINTS.map((j, i) => ({ ...j, i, partA: j.a, partB: j.b, a: PARTS.indexOf(j.a), b: PARTS.indexOf(j.b), state: 0 }));
+    this.joints = jointsFor(this.shape).map((j, i) => ({ ...j, i, partA: j.a, partB: j.b, a: PARTS.indexOf(j.a), b: PARTS.indexOf(j.b), state: 0 }));
     this.next = PARTS.length;
   }
   body(id) { return this.bodies.get(id); }
@@ -243,7 +244,7 @@ export class Ape {
   /** The head bursts: jaw, eyes, brain and four pieces of skull fly off, the face is gone, and only the neck is left. */
   op_smash({ b, id }) {
     const B = this.body(b); if (!B || B.part !== 'Head' || B.gib || B.flags.smashed || this.bodies.has(id)) return null;
-    const up = [0, 1, 0], top = .386, /* just under the chin */ high = g => { let s = 0; for (let i = 1; i < g.pos.length; i += 3) s += g.pos[i]; return s / (g.pos.length / 3) > top; }, rest = [], shell = [], added = [];
+    const up = [0, 1, 0], top = this.shape === GIGA ? 0 : .386, /* just under the chin. Gigamonk's jaw goes all the way down, so nothing stays */ high = g => { let s = 0; for (let i = 1; i < g.pos.length; i += 3) s += g.pos[i]; return s / (g.pos.length / 3) > top; }, rest = [], shell = [], added = [];
     const put = (meshes, mass, item) => { if (!meshes.length) return; const N = { id: id + added.length, from: null, part: B.part, meshes, center: bounds(meshes).center, open: true, pristine: false, flags: { loose: true, smashed: true }, wounds: B.wounds.slice(), mass, gib: true, item }; this.bodies.set(N.id, N); added.push(N); };
     const loose = [];
     for (const m of B.meshes) {
@@ -269,6 +270,7 @@ export class Ape {
   }
 }
 
+const CHEST = [.16 * S, .085 * S, .5 * S, .09 * S], FACE = [.13 * S, .63 * S, .93 * S, .10 * S];
 /** Closest thing a hand at rest-space point p would take hold of in this body. */
 export function pickInside(B, p) {
   let best = null, bd = .055;
@@ -282,10 +284,10 @@ export function pickInside(B, p) {
     if (d < bd) { bd = d; best = { kind: 'item', name: m.name }; }
   }
   if (best) return best;
-  if (!B.gib && B.meshes.some(m => m.kind === 'flap')) {
-    const chest = B.part === 'Body';
-    const w = chest ? v(.16, -.09, .5) : v(.13, -.10, .93), lo = chest ? .085 * S : .63 * S;
-    if (Math.abs(p[0]) < w[0] && p[1] > lo && p[1] < w[1] && p[2] > w[2]) return { kind: 'flap', name: chest ? 'chest' : 'face' };
+  const flap = !B.gib && B.meshes.find(m => m.kind === 'flap');
+  if (flap) {
+    const chest = B.part === 'Body', [wide, lo, hi, front] = flap.win || (chest ? CHEST : FACE); // where a hand takes hold of the belly or the face
+    if (Math.abs(p[0]) < wide && p[1] > lo && p[1] < hi && p[2] > front) return { kind: 'flap', name: chest ? 'chest' : 'face' };
   }
   return { kind: 'part', name: B.part };
 }

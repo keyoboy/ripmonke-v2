@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s !== undefined) e.textContent = s; return e; };
-let last = null, lastAsk = null, key = '', sure = null; const plain = document.title;
+let last = null, lastAsk = null, key = '', sure = null, all = null, tab = 'reports', used = Date.now(), ticks = 0; const plain = document.title;
 const say = t => { $('msg').textContent = t || ''; $('msg').hidden = !t; };
 const call = async (path, body) => { const r = await fetch('/mod/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }), o = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(o.error || 'Something went wrong'), { status: r.status }); return o; };
 const when = t => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -23,17 +23,31 @@ function opened(m) {
   li.append(el('p', '', m.times === 1 ? `Opened it once, ${when(m.last)}` : `Opened it ${m.times} times. Last: ${when(m.last)}. First: ${when(m.first)}`)); const a = el('div', 'acts');
   if (m.until) a.append(act('Lift ban', 'lift', { pid: m.pid })); else if (m.mod !== 1) a.append(act('Ban for 7 days', 'ban', { pid: m.pid, days: 7 }, 'bad', 'Press again to ban for 7 days')); a.append(act("Delete this player's data", 'forget', { pid: m.pid }, 'bad', 'Press again to delete')); li.append(a); return li;
 }
+/** Somebody who can be turned into Gigamonk (or back). want and got: see the table giga on the server. */
+function giant(p) {
+  const li = el('li'), a = el('div', 'acts'); li.append(el('strong', '', p.name || 'MONKE'), el('span', p.meta ? 'tag ok' : 'tag plain', p.meta ? 'Name confirmed by Meta' : 'Browser player')); const say = t => li.append(el('p', '', t));
+  if (p.want) { say(p.got ? `Gigamonk since ${when(p.at)}. ${p.here ? 'Playing now.' : 'Not playing right now.'}` : p.here ? 'Turning into Gigamonk now. That can take up to 2 minutes.' : 'Turns into Gigamonk the next time they play.'); a.append(act('Change back', 'giga', { pid: p.pid, on: false })); }
+  else { if (p.got) say(p.here ? 'Changing back now. That can take up to 2 minutes.' : 'Is an ape again the next time they play.'); else if (p.seen) say(`Last played ${when(p.seen)}`); a.append(act(p.got ? 'Keep Gigamonk' : 'Turn into Gigamonk', 'giga', { pid: p.pid, on: true }, p.got ? 'quiet' : 'go')); }
+  li.append(a); return li;
+}
+/** The lists of the Gigamonk tab, with only the names somebody is looking for. */
+function giants() {
+  const G = all.giga || [], picked = new Set(G.map(p => p.pid)), now = (all.players || []).filter(p => !picked.has(p.pid)), was = (all.lately || []).filter(p => !picked.has(p.pid)), q = $('find').value.trim().toLowerCase(), hit = l => l.filter(p => (p.name || 'MONKE').toLowerCase().includes(q));
+  $('finder').hidden = !q && now.length + was.length < 8; fill($('gigas'), G, 'Nobody is Gigamonk yet.', giant); fill($('here'), hit(now), now.length ? 'No player with that name.' : picked.size ? 'Nobody else is playing right now.' : 'Nobody is playing right now.', giant); fill($('lately'), hit(was), was.length ? 'No player with that name.' : 'Nobody else.', giant); if (q && !hit(now).length && hit(was).length) $('lately').parentElement.open = true;
+}
+/** Is a change still on its way to a player who is playing? */
+const underway = () => tab === 'gigamonk' && (all?.giga || []).some(p => p.here && p.want !== p.got);
 async function load() {
   try {
-    const s = await call('state'), fresh = s.reports.filter(r => !r.done), all = s.access || [], asks = all.filter(a => a.state === 'ask'); key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = $('tabs').hidden = false; for (const [id, n] of [['n', fresh.length], ['an', asks.length]]) { $(id).textContent = n; $(id).hidden = !n; } $('live').firstElementChild.textContent = s.playing ?? 0; $('live').lastElementChild.textContent = s.playing === 1 ? 'player right now' : 'players right now'; document.title = (fresh.length + asks.length ? `(${fresh.length + asks.length}) ` : '') + plain;
+    const s = await call(tab === 'gigamonk' && Date.now() - used < 3e5 ? 'watch' : 'state'), fresh = s.reports.filter(r => !r.done), may = s.access || [], asks = may.filter(a => a.state === 'ask'); all = s; key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = $('tabs').hidden = false; for (const [id, n] of [['n', fresh.length], ['an', asks.length]]) { $(id).textContent = n; $(id).hidden = !n; } $('live').firstElementChild.textContent = s.playing ?? 0; $('live').lastElementChild.textContent = s.playing === 1 ? 'player right now' : 'players right now'; document.title = (fresh.length + asks.length ? `(${fresh.length + asks.length}) ` : '') + plain;
     if (sure) return; const top = s.reports[0]?.id || 0; if (last !== null && top > last) say(`New report: ${s.reports[0].name}, ${s.reports[0].reason.toLowerCase()}`); last = top; const ask = asks[0]?.at || 0; if (lastAsk !== null && ask > lastAsk) say(`${asks[0].name} asks for the mod menu. See Authorizer.`); lastAsk = Math.max(ask, lastAsk || 0);
-    fill($('asks'), asks, 'Nobody is asking.', wants); fill($('yes'), all.filter(a => a.state === 'yes'), 'Nobody yet.', wants); fill($('no'), all.filter(a => a.state === 'no'), 'Nobody.', wants); const M = s.mods || []; $('always').textContent = M.length ? `Always allowed, by Meta name: ${M.join(', ')}.` : '';
+    fill($('asks'), asks, 'Nobody is asking.', wants); fill($('yes'), may.filter(a => a.state === 'yes'), 'Nobody yet.', wants); fill($('no'), may.filter(a => a.state === 'no'), 'Nobody.', wants); giants(); const M = s.mods || []; $('always').textContent = M.length ? `Always allowed, by Meta name: ${M.join(', ')}.` : '';
     fill($('new'), fresh, 'No new reports.', report); fill($('old'), s.reports.filter(r => r.done), 'Nothing here yet.', report); fill($('menu'), s.menu || [], 'Nobody has opened it yet.', opened); fill($('bans'), s.bans, 'Nobody is banned.', b => { const li = el('li'); li.append(el('strong', '', b.name || 'Unknown player'), el('p', '', `Until ${when(b.until)}. Reason: ${b.reason.toLowerCase()}`)); const a = el('div', 'acts'); a.append(act('Lift ban', 'lift', { pid: b.pid })); li.append(a); return li; });
   } catch (e) { if (e.status === 401) { $('desk').hidden = $('tools').hidden = $('tabs').hidden = true; $('login').hidden = e.message === 'setup'; if (e.message === 'setup') say('Almost ready. Add a MOD_PASSWORD secret in Cloudflare, then reload this page.'); } else say('No connection. Trying again soon.'); }
 }
 // ---- the tabs
-const TABS = ['reports', 'authorizer'], show = t => { t = TABS.includes(t) ? t : TABS[0]; for (const k of TABS) { const on = k === t, b = $('t-' + k); $(k).hidden = !on; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } sure = null; };
-for (const t of TABS) $('t-' + t).onclick = () => { history.replaceState(null, '', '#' + t); show(t); };
+const TABS = ['reports', 'authorizer', 'gigamonk'], show = t => { t = TABS.includes(t) ? t : TABS[0]; tab = t; used = Date.now(); for (const k of TABS) { const on = k === t, b = $('t-' + k); $(k).hidden = !on; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } sure = null; };
+for (const t of TABS) $('t-' + t).onclick = () => { history.replaceState(null, '', '#' + t); show(t); if (all) load(); };
 $('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const i = TABS.findIndex(t => $('t-' + t) === document.activeElement), b = $('t-' + TABS[(i + d + TABS.length) % TABS.length]); b.focus(); b.click(); };
 addEventListener('hashchange', () => show(location.hash.slice(1))); show(location.hash.slice(1));
 navigator.serviceWorker?.addEventListener('message', e => { if (TABS.includes(e.data)) { show(e.data); load(); } }); // a notice was clicked
@@ -43,4 +57,5 @@ const bell = async () => { if (!('serviceWorker' in navigator) || !('PushManager
 $('bell').onclick = async () => {
   try { if (await Notification.requestPermission() !== 'granted') return say('Notices are blocked for this site. Allow them in your browser settings.'); const reg = await navigator.serviceWorker.ready, raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw }); await call('push', { endpoint: s.endpoint }); await bell(); say('Notices are on. You get one for every report and every request for the mod menu, even when this page is closed.'); } catch (e) { say('Notices could not be turned on: ' + e.message); }
 };
-load(); setInterval(() => { if (!document.hidden) load(); }, 15000); addEventListener('visibilitychange', () => { if (!document.hidden) load(); }); bell().catch(() => {});
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { used = Date.now(); }, { passive: true }); $('find').oninput = () => { if (all) giants(); }; // forgotten open, the page stops asking the games to hurry
+load(); setInterval(() => { if (!document.hidden && (++ticks % 3 === 0 || underway())) load(); }, 5000); addEventListener('visibilitychange', () => { if (!document.hidden) load(); }); bell().catch(() => {});

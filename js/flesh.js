@@ -2,7 +2,7 @@
 // few cords of muscle and sinew, thins into strings as the gap grows, and snaps one string at a time.
 import * as T from '../vendor/three.module.js';
 import { clipGeometry } from './slice.js';
-import { COLORS, FLESHY, ROBOT } from './ape.js';
+import { COLORS, FLESHY, ROBOT, GIGA } from './ape.js';
 import { goreMaterial } from './gore.js';
 import { MADE, WIRES } from './meat.js';
 
@@ -11,11 +11,11 @@ const R = (a = 0, b = 1) => a + Math.random() * (b - a), V = (x = 0, y = 0, z = 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 /** Where the two stumps of a joint will be: matching points around each rim, in rest space. */
-export function rims(asset, j) {
+export function rims(meshes, j) {
   const ax = V(...j.axis), u = V(0, 0, 1); if (Math.abs(ax.z) > .8) u.set(1, 0, 0);
   const side = (part, n, off) => {
     const nn = V(...n), c = V(...j.anchor).addScaledVector(nn, off), e1 = u.clone().addScaledVector(nn, -u.dot(nn)).normalize(), e2 = nn.clone().cross(e1), d = nn.dot(c), segs = [];
-    for (const m of Object.values(asset.meshes)) if (m.part === part && (m.kind === 'skin' || m.kind === 'flap')) {
+    for (const m of Object.values(meshes)) if (m.part === part && (m.kind === 'skin' || m.kind === 'flap')) {
       const cut = clipGeometry(m.geo, n, d); if (cut?.cap) for (const [a, b] of cut.cap.flat()) segs.push([a, b].map(p => { const q = V(...p).sub(c); return [q.dot(e1), q.dot(e2)]; }));
     }
     const hits = Array.from({ length: SKIN }, (_, i) => {
@@ -123,9 +123,9 @@ export class Flesh {
   find(key) { return this.list.find(t => t.on && t.key === key); }
   open(id, j, look) {
     const key = id + ':' + j.i, had = this.find(key); if (had) return had;
-    if (!this.rim.has(j.i)) { const names = { ...j, a: j.partA, b: j.partB }; this.rim.set(j.i, rims(this.asset, names)); }
+    const big = look?.shape === GIGA, k = j.i + big * 8; if (!this.rim.has(k)) this.rim.set(k, rims(big ? this.asset.shapes[GIGA] : this.asset.meshes, { ...j, a: j.partA, b: j.partB })); // the other bodies are as thick as the ape
     let t = this.list.find(x => !x.on); if (!t) { if (this.list.length < MAX) { t = new Tear(this.mat); this.list.push(t); this.scene.add(t.mesh); } else t = this.list.filter(x => x.torn).sort((x, y) => y.age - x.age)[0]; }
-    if (!t) return null; t.start(key, this.rim.get(j.i), look, look?.shape === ROBOT && !!this.asset.shapes?.[ROBOT]?.[j.partA + '_skin']?.hull); t.id = id; t.j = j; t.a = j.a; t.b = j.b; return t;
+    if (!t) return null; t.start(key, this.rim.get(k), look, look?.shape === ROBOT && !!this.asset.shapes?.[ROBOT]?.[j.partA + '_skin']?.hull); t.id = id; t.j = j; t.a = j.a; t.b = j.b; return t;
   }
   /** Something was torn off just now: from here on the strings have to give. */
   tear(id, j, look) { const t = this.open(id, j, look); if (t) { t.torn = true; t.a = j.a; t.b = j.b; } }

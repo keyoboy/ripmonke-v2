@@ -39,7 +39,7 @@ export function coolskiMenu(state, net, round, admin) {
     p.button('clear', 'CLEAR ALL APES', 50, 712, 660, 88, admin.clear, { size: 34, fill: C.kill }); p.text('UP TO 8 AT ONCE', 380, 832, 24, C.dim, 'center');
   };
   const models = () => {
-    SHAPES.forEach((s, i) => { const y = 148 + i * 222, on = admin.shape() === i; p.button('model' + i, '', 50, y, 660, 208, () => admin.become(i), { stroke: on ? C.good : undefined }); hole(p.x, 60, y + 10, 220, 188, on ? C.good : C.line); if (faces?.naturalWidth) p.x.drawImage(faces, i * 220, 6, 220, 188, 60, y + 10, 220, 188); p.text(s + (on ? ' ✓' : ''), 306, y + 84, 58, on ? C.good : C.text, 'left', 390); p.text(LOOKS[i], 306, y + 142, 23, C.dim, 'left', 390); });
+    SHAPES.slice(0, 3).forEach((s, i) => { const y = 148 + i * 222, on = admin.shape() === i; p.button('model' + i, '', 50, y, 660, 208, () => admin.become(i), { stroke: on ? C.good : undefined }); hole(p.x, 60, y + 10, 220, 188, on ? C.good : C.line); if (faces?.naturalWidth) p.x.drawImage(faces, i * 220, 6, 220, 188, 60, y + 10, 220, 188); p.text(s + (on ? ' ✓' : ''), 306, y + 84, 58, on ? C.good : C.text, 'left', 390); p.text(LOOKS[i], 306, y + 142, 23, C.dim, 'left', 390); });
     p.text('EVERYBODY SEES IT. IT STAYS WHEN YOU HEAL.', 320, 906, 23, C.dim, 'left', 390);
   };
   const flip = k => () => { state[k] = !state[k]; };

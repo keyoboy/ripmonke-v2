@@ -57,7 +57,7 @@ function grime() {
   x.putImageData(d, 0, 0); return dirt;
 }
 /** A hand that was put down wet and dragged a little. */
-function handprint() {
+export function handprint() {
   if (print) return print; print = sheet(300, 340); const x = print.getContext('2d'), R = rand(5); x.translate(150, 170); const p = paw(); for (let i = 0; i < 9; i++) { x.globalAlpha = i ? .10 : .9; x.fillStyle = '#a3130c'; x.save(); x.translate(i * 1.2, i * 6); x.scale(1.2, 1.2); x.fill(p); x.restore(); }
   x.globalCompositeOperation = 'destination-out'; x.globalAlpha = .8; x.drawImage(grime(), -170, -190, 340, 380); for (let i = 0; i < 70; i++) { x.globalAlpha = .25 + R() * .5; x.beginPath(); x.ellipse(-90 + R() * 180, -150 + R() * 290, 1 + R() * 3, 6 + R() * 26, .1, 0, 7); x.fill(); } return print;
 }

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert';
-import { Vector3, Scene, Quaternion } from '../vendor/three.module.js'; import { loadTestApe } from './util.js'; import { Ape, JOINTS } from '../js/ape.js'; import { Flesh, rims } from '../js/flesh.js'; import { makeWorld } from '../js/physics.js'; import { ApeSim, v } from '../js/apesim.js'; import { Hands } from '../js/interact.js';
+import { Vector3, Scene, Quaternion } from '../vendor/three.module.js'; import { loadTestApe, loadTestBodies } from './util.js'; import { Ape, JOINTS, GIGA, jointsFor } from '../js/ape.js'; import { Flesh, rims } from '../js/flesh.js'; import { makeWorld } from '../js/physics.js'; import { ApeSim, v } from '../js/apesim.js'; import { Hands } from '../js/interact.js';
 const asset = loadTestApe(), V = (...a) => new Vector3(...a), dt = 1 / 72;
 function setup() {
   const model = new Ape(asset, 1), move = new Map(), views = new Map([[1, { model }]]), f = new Flesh(new Scene(), asset); let snaps = 0;
@@ -7,7 +7,7 @@ function setup() {
   return { model, move, views, f, run, get snaps() { return snaps; } };
 }
 test('every joint has a matching rim on both sides', () => {
-  for (const j of JOINTS) { const r = rims(asset, j); assert.ok(r.A.r > .015 && r.A.r < .16 && r.B.r > .015 && r.B.r < .16, j.name + ' ' + r.A.r + ' ' + r.B.r); assert.ok(r.len.every(l => l < .2), j.name + ' ' + Math.max(...r.len)); }
+  for (const [M, L] of [[asset.meshes, JOINTS], [loadTestBodies().shapes[GIGA], jointsFor(GIGA)]]) for (const j of L) { const r = rims(M, j); assert.ok(r.A.r > .015 && r.A.r < .16 && r.B.r > .015 && r.B.r < .16, j.name + ' ' + r.A.r + ' ' + r.B.r); assert.ok(r.len.every(l => l < (L === JOINTS ? .2 : .25)), j.name + ' ' + Math.max(...r.len)); }
 });
 test('dislocated flesh stretches, then the strings snap one by one', () => {
   const s = setup(); s.run(2); assert.equal(s.f.list.length, 0); s.model.apply({ t: 'dis', j: 1 }); s.run(3); const t = s.f.find('1:1'); assert.equal(t.left, 20);

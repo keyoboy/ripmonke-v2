@@ -2,7 +2,7 @@
 const raw = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), bytes = s => new TextEncoder().encode(s), CURVE = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', hash: 'SHA-256' };
 const BEAT = 12e4; // a game that is being played says so this often
-const RUSH = 1e4, RUSHED = 6e5; // but every ten seconds in the ten minutes after you asked for the mod menu
+const RUSH = 1e4, RUSHED = 6e5; // but every ten seconds in the ten minutes after you asked for the mod menu, and while the server wants it that way
 const TRIES = [2, 5, 15, 30, 60]; // seconds between attempts to reach the server
 /** The Store app starts the game with #app=1 and either &meta=<user id>.<one-time code>&key=<access token> or &why=<what went wrong>. Taken out of the address at once. */
 export function launchInfo(loc = location, hist = history, pwa = typeof window !== 'undefined' && window.getDigitalGoodsService !== undefined) {
@@ -12,7 +12,7 @@ export function launchInfo(loc = location, hist = history, pwa = typeof window !
 }
 export class Account {
   /** changed(): something about you is different now. secret: a key that only the server ever gets to see, see session() in server/worker.js. */
-  constructor({ url, store, device, secret = '', name = '', login = null, why = '', changed = () => {}, fetch: f = (...a) => fetch(...a) }) { Object.assign(this, { url, store, device, secret, login, why, changed, f, typed: name, asked: '', code: '', askedAt: 0, state: url ? 'busy' : 'off', name: '', mod: false, card: '', pid: '', token: '', until: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
+  constructor({ url, store, device, secret = '', name = '', login = null, why = '', changed = () => {}, fetch: f = (...a) => fetch(...a) }) { Object.assign(this, { url, store, device, secret, login, why, changed, f, typed: name, asked: '', code: '', askedAt: 0, state: url ? 'busy' : 'off', name: '', mod: false, giga: false, card: '', pid: '', token: '', until: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
   get on() { return !!this.url; }
   async call(path, body) { const r = await this.f(this.url + '/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined), o = await r.json(); if (!r.ok) throw Object.assign(new Error(o.error || 'SERVER PROBLEM'), { told: true, status: r.status }); return o; }
   async start() {
@@ -28,7 +28,7 @@ export class Account {
   }
   take(o) {
     this.pid = o.pid; this.token = o.token; try { this.store?.setItem('rm2-token', o.token); } catch { /* private mode */ }
-    if (o.ban) this.banned(o.ban); else { Object.assign(this, { state: 'ok', name: o.name || '', mod: !!o.mod, asked: o.ask || '', code: o.code || '', card: o.card, until: 0, reason: '' }); this.timer = setTimeout(() => this.start(), 36e5); this.changed(); if (this.owed) this.opened(); } // cards last two hours
+    if (o.ban) this.banned(o.ban); else { Object.assign(this, { state: 'ok', name: o.name || '', mod: !!o.mod, giga: !!o.giga, /* a moderator turned you into Gigamonk */ asked: o.ask || '', code: o.code || '', card: o.card, until: 0, reason: '' }); this.timer = setTimeout(() => this.start(), 36e5); this.changed(); if (this.owed) this.opened(); } // cards last two hours
   }
   banned(b) { Object.assign(this, { state: 'banned', until: b.until, reason: b.reason || '', mod: false, asked: '', card: '' }); clearTimeout(this.timer); this.timer = setTimeout(() => this.start(), Math.min(6e5, Math.max(5000, b.until - Date.now() + 2000))); this.changed(); }
   /** Why you can't play online right now, or ''. */
@@ -46,8 +46,8 @@ export class Account {
   report(o, reason) { return this.call('report', { token: this.token, card: o.card, name: o.name, reason }); }
   /** Call it often while playing. Says 'still here' every two minutes, and keeps `playing`: how many people play right now, or null when nobody knows. */
   async here() {
-    const now = Date.now(), wait = this.asked === 'ask' && now - this.askedAt < RUSHED ? RUSH : BEAT; if (!this.on || this.state !== 'ok' || now - (this.beat || 0) < wait) return; this.beat = now; let n = null, o = null;
-    try { o = await this.call('here', { token: this.token }); n = o.n; } catch (e) { if (e.status === 401) this.start(); } n = Number.isInteger(n) && n > 0 ? n : null; const news = o && typeof o.mod === 'boolean' && (o.mod !== this.mod || (o.ask || '') !== this.asked); if (news) { if (o.mod !== this.mod) await this.start(); else this.asked = o.ask || ''; }
+    const now = Date.now(), wait = this.soon || this.asked === 'ask' && now - this.askedAt < RUSHED ? RUSH : BEAT; if (!this.on || this.state !== 'ok' || now - (this.beat || 0) < wait) return; this.beat = now; let n = null, o = null;
+    try { o = await this.call('here', { token: this.token }); n = o.n; } catch (e) { if (e.status === 401) this.start(); } this.soon = o?.soon === true; n = Number.isInteger(n) && n > 0 ? n : null; const other = o && typeof o.mod === 'boolean' && (o.mod !== this.mod || !!o.giga !== this.giga), news = other || o && typeof o.mod === 'boolean' && (o.ask || '') !== this.asked; if (news) { if (other) await this.start(); else this.asked = o.ask || ''; }
     if (n !== this.playing || news) { this.playing = n; this.changed(); }
   }
   /** Asks the moderators to let you use the mod menu. Resolves to yes, ask (they have to decide, `code` tells them it is you) or no. */
@@ -58,5 +58,5 @@ export class Account {
   /** Tells the server that you opened the mod menu; the moderator website lists who did. Without an account yet, it is told as soon as there is one. */
   async opened() { if (!this.on) return; const again = this.owed; this.owed = false; if (this.state !== 'ok') { this.owed = true; return; } try { await this.call('menu', { token: this.token }); } catch (e) { if (e.status === 401 && !again) { this.owed = true; this.start(); } } }
   /** Asks about yourself and the people in your room. gone: who is banned. off: who of `mods` may not use the menu any more. */
-  async check(pids, mods = []) { const none = { gone: [], off: [] }; if (this.state !== 'ok') return none; try { const o = await this.call('check', { token: this.token, pids, mods }); if (o.ban) this.banned(o.ban); return { gone: o.gone || [], off: o.off || [] }; } catch (e) { if (e.status === 401) this.start(); return none; } }
+  async check(pids, mods = []) { const none = { gone: [], off: [] }; if (this.state !== 'ok') return none; try { const o = await this.call('check', { token: this.token, pids, mods }); if (o.ban) this.banned(o.ban); else if (typeof o.giga === 'boolean' && o.giga !== this.giga) this.start(); return { gone: o.gone || [], off: o.off || [] }; } catch (e) { if (e.status === 401) this.start(); return none; } }
 }

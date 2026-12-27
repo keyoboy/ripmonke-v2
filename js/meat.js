@@ -8,7 +8,7 @@ import { loops } from './slice.js';
 export const MADE = { wall: 0, bone: 1, muscle: 2, organ: 3, lung: 4, gut: 5, brain: 6, eye: 7, heart: 8, tongue: 9, torn: 10, limb: 11, belly: 12, head: 13, marrow: 14, slab: 15, tube: 16, bundle: 17, strand: 18, thread: 19, wire: 20, scrap: 21 };
 // what a mesh is made of; what it looks like when it is cut, how thick its outer layer is then, and in what colour
 const STUFF = [
-  [/ribs|spine|cage|skull|jaw|neck|humerus|ulna|bones/, 'bone', 'marrow', .0024, [226, 204, 168]], [/bicep|flexor|pack/, 'muscle'], [/lung/, 'lung', 'slab', .001, [168, 78, 76]],
+  [/ribs|spine|cage|skull|jaw|neck|humerus|ulna|bones/, 'bone', 'marrow', .0024, [226, 204, 168]], [/bicep|flexor|pack|deltoid/, 'muscle'], [/lung/, 'lung', 'slab', .001, [168, 78, 76]],
   [/guts|stomach/, 'gut', 'tube', .0021, [214, 122, 108]], [/heart/, 'heart', 'tube', .0085, [150, 26, 24]], [/brain/, 'brain', 'slab', .003, [222, 168, 152]], [/liver|kidney/, 'organ', 'slab', .001, [104, 34, 24]], [/eye/, 'eye', 'slab', .001, [214, 206, 190]], [/tongue/, 'tongue', 'slab', .001, [190, 70, 70]],
 ];
 const stuff = name => STUFF.find(s => s[0].test(name));

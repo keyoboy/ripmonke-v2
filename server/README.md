@@ -1,6 +1,6 @@
 # Ripmonke server
 
-Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
+Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu and who is Gigamonk, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
 
 ## Put it online (about ten steps, once)
 
@@ -28,9 +28,18 @@ Players who are no moderators can ask for the mod menu: they hold a hand on the 
 
 Names from the Quest app are confirmed by Meta. Browser players type any name they like, so ask them for the code before you allow it. Their access belongs to that one browser and is lost when they clear its site data. Players in this list can still be reported and banned. Names under `MODERATORS` never have to ask and can only be removed there. Entries go away after 90 days without playing.
 
+## Gigamonk
+
+The **Gigamonk** tab lists who is playing now and who played in the last 7 days. **Turn into Gigamonk** gives a player that body, and **Change back** makes them an ape again. Everybody they play with sees it.
+
+- While the tab is open it takes about ten seconds, the first time up to two minutes. Players who are not playing get it the next time they do.
+- It stays until somebody changes it back. Entries go away after 90 days without playing.
+- It says nothing about what a player may do: a Gigamonk doesn't get the mod menu.
+- The player's game shows the server's signature to the others, so nobody can give themselves the body.
+
 ## Active players
 
-A game that is being played reports in every two minutes. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
+A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk tab and no more than 30 are playing. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
 
 ## Who used the mod menu
 

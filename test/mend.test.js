@@ -36,3 +36,21 @@ test("an ape's arm goes back on and holds, and the ape stands up on it", async (
   for (let i = 0; i < 700 && j.state; i++) { const p = s.sim.toWorld(ape, 2, j.anchor), w = s.sim.toWorld(ape, 0, j.anchor); s.inp.hands[1].p.add(w.sub(p).clampLength(0, .008)); s.run(1); } assert.equal(j.state, 0, s.ops.map(o => o.t).join());
   s.inp.hands[1].grip = false; s.inp.hands[1].p.set(-3, 2, 2); s.H.jumped(s.hs); s.run(400); assert.equal(m.connected(0).size, 8); const d = s.sim.toWorld(ape, 2, j.anchor).distanceTo(s.sim.toWorld(ape, 0, j.anchor)); assert.ok(d < .02, 'gap ' + d); assert.ok(ape.rb.get(0).translation().y > .4);
 });
+// The same dice every time, so that a bad case stays a bad case.
+const dice = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+async function torn(J, seed, own) {
+  const old = Math.random; Math.random = dice(seed); try {
+    const s = await setup(); let a = s.me; if (!own) { a = s.sim.spawn(V(3, .45, 0), 0); a.next = 1e9; } s.run(100); const m = a.model, j = m.joints[J], i = own && [3, 5, 7].includes(j.b) ? 0 : 1, H = s.inp.hands[i]; assert.ok(s.sim.op(a, { t: 'tear', j: J })); s.run(150);
+    H.p.copy(v(a.rb.get(j.b).translation())); s.H.jumped(s.hs); s.run(20); H.grip = true; s.run(12); assert.ok(s.hs[i].hold && !m.connected(j.a).has(s.hs[i].hold.id));
+    const bring = (step = .012) => { let n = 0; for (; n < 500 && j.state; n++) { const p = s.sim.toWorld(a, j.b, j.anchor); H.p.add(s.sim.toWorld(a, j.a, j.anchor).sub(p).clampLength(0, step)); s.run(1); } return n; }; return { s, a, m, j, H, hand: s.hs[i], bring };
+  } finally { Math.random = old; }
+}
+test('a torn hand goes back on, although the grip is on the bones in it', async () => {
+  for (const own of [false, true]) for (const J of [3, 6]) { const t = await torn(J, 5, own); assert.equal(t.hand.hold.what.kind, 'item'); t.bring(); assert.equal(t.j.state, 0, (own ? 'own ' : 'ape ') + J); assert.ok(t.m.connected(0).has(t.j.b)); }
+});
+test('an arm that bumps into the body goes on after being held there for a moment', async () => {
+  for (const [J, seed] of [[1, 2 * 31 + 1], [1, 3 * 31 + 1], [4, 31 + 4], [4, 6 * 31 + 4]]) { const t = await torn(J, seed); t.bring(); assert.equal(t.j.state, 0, J + ' ' + seed); }
+});
+test('a hand picked up right beside its stump can be taken away', async () => {
+  const t = await torn(3, 5); assert.equal(t.j.state, 2); for (let i = 0; i < 40; i++) { t.H.p.y += .02; t.s.run(1); } assert.equal(t.j.state, 2, 'jumped back on'); t.s.run(60); assert.equal(t.j.state, 2); t.bring(.02); assert.equal(t.j.state, 0);
+});

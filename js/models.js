@@ -1,5 +1,6 @@
-// The other bodies a player can have: the monster from Be the Monster, and the robot. Both are the ape with parts
-// added or swapped, so they come apart, bleed, heal and get sewn back together the same way.
+// The other bodies a player can have: the monster from Be the Monster, the robot and Gigamonk. The first two are the ape
+// with parts added or swapped, Gigamonk has a whole body of its own. All are made of the same named pieces, so they come
+// apart, bleed, heal and get sewn back together the same way.
 // On these parts the second picture coordinate says what a point is made of (see furMaterial in gore.js).
 import { PARTS } from './ape.js';
 
@@ -34,10 +35,23 @@ export function robot(base, { meta, buf }) {
   }
   return out;
 }
-export const robotEnd = meta => meta.meshes.reduce((n, m) => Math.max(n, m.at + m.verts * 16 + m.tris * 6), 0);
-export async function loadRobot(base = 'assets/') {
-  const [meta, buf] = await Promise.all(['robot.json', 'robot.bin'].map(async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${base + f} did not load (error ${r.status})`); return f.endsWith('json') ? r.json() : r.arrayBuffer(); }));
-  if (buf.byteLength !== robotEnd(meta)) throw new Error(base + 'robot.bin is damaged. Upload it again as a binary file'); return { meta, buf };
+/** Gigamonk's own skin, bones and organs, packed small by tools/build_giga.py: places are whole numbers across the box around each mesh. */
+export function gigamonk({ meta, buf }) {
+  const out = {};
+  for (const { name, part, kind, fur, verts: n, tris, at, lo, size } of meta.meshes) {
+    let o = at; const take = (Kind, count) => { const a = new Kind(buf, o, count); o += a.byteLength; return a; }, P = take(Uint16Array, n * 3), U = fur && take(Uint16Array, n * 2), idx = Uint32Array.from(take(Uint16Array, tris * 3)), N = take(Int8Array, n * 3), C = take(Uint8Array, n * 3);
+    const geo = { pos: new Float32Array(n * 3), nor: Float32Array.from(N, x => x / 127), uv: new Float32Array(n * 2), col: new Uint8Array(n * 4).fill(255), idx };
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { geo.pos[i * 3 + k] = lo[k] + P[i * 3 + k] / 65535 * size[k]; geo.col[i * 4 + k] = C[i * 3 + k]; } if (U) for (let k = 0; k < 2; k++) geo.uv[i * 2 + k] = U[i * 2 + k] / 65535; }
+    out[name] = { name, part, kind, fur, geo, ...(kind === 'flap' && { win: [Math.max(-lo[0], lo[0] + size[0]) + .006, lo[1] - .01, lo[1] + size[1] + .006, lo[2]] }) }; // win: see pickInside
+  }
+  return out;
 }
+export const robotEnd = meta => meta.meshes.reduce((n, m) => Math.max(n, m.at + m.verts * 16 + m.tris * 6), 0);
+export const gigaEnd = meta => meta.meshes.reduce((n, m) => { const e = m.at + m.verts * (m.fur ? 16 : 12) + m.tris * 6; return Math.max(n, e + e % 2); }, 0);
+const fetched = (name, end) => async (base = 'assets/') => {
+  const [meta, buf] = await Promise.all(['json', 'bin'].map(async k => { const f = `${base}${name}.${k}`, r = await fetch(f); if (!r.ok) throw new Error(`${f} did not load (error ${r.status})`); return k === 'json' ? r.json() : r.arrayBuffer(); }));
+  if (buf.byteLength !== end(meta)) throw new Error(`${base}${name}.bin is damaged. Upload it again as a binary file`); return { meta, buf };
+};
+export const loadRobot = fetched('robot', robotEnd), loadGiga = fetched('giga', gigaEnd);
 /** Everything a body can be made of, by shape: see SHAPES in ape.js. What did not load stays an ape. */
-export const shapes = (base, monster, metal) => [base, monster && fleshy(base, monster), metal && robot(base, metal)];
+export const shapes = (base, monster, metal, giga) => [base, monster && fleshy(base, monster), metal && robot(base, metal), giga && gigamonk(giga)];

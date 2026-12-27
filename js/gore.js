@@ -135,7 +135,7 @@ const COAT = ['', `
    float sky = .16 + .84*vMade.y; sheen = c*smoothstep(t,t+.025,x)*sky; diffuseColor.rgb = c*sky*(1. - .3*smoothstep(t,t+.025,x)); glow = vec3(.95,.22,.013)*vMade.z*(.05 + c)*3.2;
    if (made == 7.) { diffuseColor.rgb = vec3(.30,.05,.004); glow = vec3(1.,.30,.035)*1.7; sheen = vec3(0.); }
    if (!gl_FrontFacing) { diffuseColor.rgb = vec3(.030,.026,.023)*(.5 + a.r); sheen *= .1; glow = vec3(0.); }
-  } }`];
+  } }`, ''];
 // light on bare metal: the sky above, the dark ground below and the sun
 const METAL = `
  if (hard) { vec3 e = normalize(vViewPosition), u = inverseTransformDirection(reflect(-e, normal), viewMatrix), s = sheen*(1. - min(1., wet)); float fr = .5 + .5*pow(1. - min(abs(dot(e, normal)), 1.), 3.);
@@ -167,7 +167,7 @@ varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int man
  if (hurt) {
   float px = max(length(dFdx(vRest)), length(dFdy(vRest)))*48.; // noise texels under a pixel, so that it can be read inside branches
   #define N(p, f) textureLod(uN, (p)*float(f), log2(px*float(f)))
-  float slim = raw.w < 0. ? mix(.86, 1., smoothstep(.18, .30, vRest.y)) - 66.*pow(max(vRest.y - .30, 0.), 2.) : 1.; // the chest narrows towards the neck and the hips
+  float slim = raw.w < -1.5 ? 1. - 140.*pow(max(vRest.y - .285, 0.), 2.) : raw.w < 0. ? mix(.86, 1., smoothstep(.18, .30, vRest.y)) - 66.*pow(max(vRest.y - .30, 0.), 2.) : 1.; // the chest narrows towards the neck and the hips
   if (hard && !gl_FrontFacing) { } else if (!gl_FrontFacing || (raw.y > 0. && !hard && vRest.y > raw.w && length(vec2(vRest.x, vRest.z - raw.x)/(raw.yz*max(slim, .01))) < 1.)) { // the raw side of the hide: thin red skins and scraps of fat
    vec4 q = N(vRest, 24); diffuseColor.rgb = mix(mix(vec3(.40,.022,.022), vec3(.13,.003,.006), q.r), vec3(.66,.32,.18)*(.6+.5*q.g), smoothstep(.62,.86,q.b*.4+q.r*.6)*.75); wet = .9; high = q.r*.0006;
   } else {
@@ -197,7 +197,7 @@ varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int man
  }
  wet = max(wet, slick);`).replace('#include <normal_fragment_maps>', BUMP.replace('{', 'if (hurt) {')).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n if (wet > 0.) {${SHINE(true, 'totalEmissiveRadiance')}\n }${shape === 2 ? METAL : ''}${coat && '\n totalEmissiveRadiance += glow*(1. - min(1., max(0., wet - slick)));'}`);
   };
-  m.customProgramCacheKey = () => 'fur5' + shape; return m;
+  m.customProgramCacheKey = () => 'fur6' + (coat && shape); return m;
 }
 /** list: [x, y, z, radius], newest last. A radius below 0 is a bruise. */
 export function setWounds(m, list) {

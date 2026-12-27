@@ -14,8 +14,8 @@ import { launch, scene, renderer, camera, openVR, early } from './stage.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
-import { Ape, COLORS, FLESHY, cleanColor, cleanShape, isHull } from './ape.js';
-import { shapes, loadRobot } from './models.js';
+import { Ape, COLORS, FLESHY, GIGA, cleanColor, cleanShape, isHull } from './ape.js';
+import { shapes, loadRobot, loadGiga } from './models.js';
 import { loadMonster } from './monster.js';
 import { initApeView, ApeView, Avatar, nameTag } from './apeview.js';
 import { buildForest, height } from './forest.js';
@@ -43,7 +43,7 @@ const rig = new T.Group(); rig.add(camera); scene.add(rig);
 const size = () => { if (renderer.xr.isPresenting) return; renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
 const soft = p => p.catch(e => { console.warn(e); return null; }); // the game goes on without it
-const [asset, phys, , monster, metal] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadMonster()), soft(loadRobot())]); asset.shapes = shapes(asset.meshes, monster, metal);
+const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadMonster()), soft(loadRobot()), soft(loadGiga())]); asset.shapes = shapes(asset.meshes, monster, ...bodies);
 const lobby = new T.Group(); scene.add(lobby); // everything that belongs to the forest
 const forest = buildForest(scene, phys, lobby); let arena = null; const floorAt = (x, z) => arena ? arena.floor(x, z) : height(x, z);
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
@@ -101,13 +101,15 @@ function admin(id, m) {
 /** Gives a player another body: see SHAPES. */
 const reshape = (id, s) => { const a = sim.selves.get(SELF + id), p = id === net.me ? me.head.p : players.get(id)?.cur.head.p; if (!a || !p || a.model.shape === cleanShape(s)) return; sim.addSelf(id, cleanShape(s)); sim.onfx({ k: 'morph', p: p.clone().add(V(0, -.38, 0)).toArray(), who: id, h: 1 }); };
 const shapeOf = id => model(SELF + id)?.shape || 0;
+/** What a player is without having picked a body in the mod menu: whoever the moderators turned into Gigamonk on their website, is one. */
+const born = id => ((id === net.me ? acct?.giga : net.peers.get(id)?.giga) ? GIGA : 0), mine = () => state.shape ?? born(net.me);
 const order = m => { net.role === 'client' ? net.send({ t: 'admin', ...m }) : admin(net.me, m); };
 function gift(g, mine = false) { const text = wallet.gift(g); if (!text) return text; shop.panel.refresh(); sound.play('coin'); if (!mine) say(`A MODERATOR GAVE YOU: ${text}`.replace('GAVE YOU: NO MORE', 'TOOK AWAY YOUR'), 4); return text; }
 const wantSpawn = () => { net.role === 'client' ? net.send({ t: 'spawn' }) : spawnFor(me.head); }, clearAll = () => { sim.clear(); fx.clear(); flesh.clear(); net.cast({ t: 'fx', f: { k: 'clear' } }); }, wantClear = () => { net.role === 'client' ? net.send({ t: 'clear' }) : clearAll(); };
 
 // ---------------------------------------------------------------- players
 const pose0 = () => ({ p: V(0, 1, 0), q: new T.Quaternion() });
-const me = { head: pose0(), hands: [pose0(), pose0()] }, state = { platforms: false, speed: false, longArms: false, superPunch: false, headSmash: false, blades: false, spear: false, hurt: false, unlocked: false, shape: 0 };
+const me = { head: pose0(), hands: [pose0(), pose0()] }, state = { platforms: false, speed: false, longArms: false, superPunch: false, headSmash: false, blades: false, spear: false, hurt: false, unlocked: false, shape: null /* the body picked in the mod menu */ };
 let myAvatar = new Avatar(scene, asset, { local: true, bare: true });
 const players = new Map();
 class Smooth { // spreads each new sample over the time until the next one
@@ -117,11 +119,11 @@ class Smooth { // spreads each new sample over the time until the next one
   step(dt) { if (!this.goal) return; const k = this.left <= dt ? 1 : dt / this.left; this.left -= dt; this.each(this.goal, (a, b) => { a.p.lerp(b.p, k); a.q.slerp(b.q, k); }); }
 }
 const mySmooth = new Smooth(), myHands = hands.add(0);
-const addPlayer = (id, name) => { if (players.has(id)) return; players.set(id, { id, avatar: new Avatar(scene, asset, { name, bare: true }), cur: new Smooth(), flags: {}, ready: false, hs: net.role === 'client' ? null : hands.add(id) }); players.get(id).avatar.root.visible = false; if (net.role === 'host') sim.addSelf(id); };
+const addPlayer = (id, name) => { if (players.has(id)) return; players.set(id, { id, avatar: new Avatar(scene, asset, { name, bare: true }), cur: new Smooth(), flags: {}, ready: false, hs: net.role === 'client' ? null : hands.add(id) }); players.get(id).avatar.root.visible = false; if (net.role === 'host') sim.addSelf(id, born(id)); };
 const dropPlayer = id => { arena?.gone(id); const p = players.get(id); if (!p) return; p.avatar.dispose(); hands.drop(id); players.delete(id); sim.remove(SELF + id); };
 const avatarOf = owner => (owner === net.me ? myAvatar : players.get(owner)?.avatar);
 /** Clothes and fur colour of a player. */
-const furs = new Map(), look = (owner, w) => { const av = avatarOf(owner); if (!av) return; dress(av, w & 255, asset); furs.set(owner, cleanColor(w >> 8)); paint(owner); };
+const furs = new Map(), look = (owner, w) => { const av = avatarOf(owner); if (!av) return; dress(av, av.mask = w & 255, asset); furs.set(owner, cleanColor(w >> 8)); paint(owner); };
 const paint = owner => views.get(SELF + owner)?.dye(furs.get(owner) || 0);
 const broken = owner => { const m = model(SELF + owner), on = m?.connected(0); return { gone: [!!on && !on.has(6), !!on && !on.has(7)], dis: m?.joints.map(j => j.state) }; };
 const healFor = id => { const p = id ? players.get(id)?.cur.head.p : me.head.p; if (!p || !sim.selves.get(SELF + id)?.model.ops.length) return; sim.addSelf(id); sim.onfx({ k: 'heal', p: p.toArray(), who: id, h: 1 }); };
@@ -134,15 +136,15 @@ const device = (() => { let d = store?.getItem('rm2-device'); if (!d) { d = Arra
 const secret = (() => { let k = ''; try { k = store?.getItem('rm2-key') || ''; if (!k) store?.setItem('rm2-key', k = Array.from(crypto.getRandomValues(new Uint32Array(6)), x => x.toString(36).padStart(7, '0')).join('')); } catch { /* private mode */ } return k; })();
 const prefs = { name: store?.getItem('rm2-name') || 'MONKE' + (100 + Math.floor(Math.random() * 900)), setName(n) { this.name = net.name = n; try { store?.setItem('rm2-name', n); } catch { /* full */ } } };
 const broker = params.get('broker'), options = broker ? { host: broker.split(':')[0], port: +broker.split(':')[1], path: '/' } : {};
-let film = null, voice = null, talk, desktop, board, menu, pad, reports, ready = false, asking = false; /* the moderators have yet to say whether you may use the menu */ const door = { goal: null, held: -1, was: [false, false], shown: 0 };
+let film = null, voice = null, talk, desktop, board, menu, pad, reports, ready = false, asking = false, /* the moderators have yet to say whether you may use the menu */ suited = false; /* you are Gigamonk */ const door = { goal: null, held: -1, was: [false, false], shown: 0 };
 const wipe = () => { sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); flesh.clear(); };
 const net = new Net({
   changed: () => { if (ready) meet(); board?.refresh(); menu?.refresh(); arena?.places.monster?.pc.refresh(); desktop?.refresh(); talk?.refresh(); }, call: c => { if (voice) voice.ring(c); else c.close(); }, joined: (id, name) => addPlayer(id, name), left: dropPlayer, pose: setPose, wear: look,
   heal: healFor, game: (id, m) => arena.asked(id, m),
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
-  admin, demoted: id => reshape(id, 0), state: () => ({ still: sim.still, games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
-  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); furs.clear(); look(net.me, wallet.look); if (state.shape) order({ do: 'model', s: state.shape }); },
-  ended: () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0, state.shape); furs.clear(); look(0, wallet.look); arena.reset(); },
+  admin, demoted: id => reshape(id, born(id)), suited: id => reshape(id, born(id)), state: () => ({ still: sim.still, games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
+  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); furs.clear(); look(net.me, wallet.look); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
+  ended: () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0, mine()); furs.clear(); look(0, wallet.look); arena.reset(); },
   msg: m => {
     if (m.t === 'op') mirrorOp(m.a, m.o);
     else if (m.t === 'ai') { sim.still = m.still === true; if (menu.shown()) menu.refresh(); }
@@ -159,13 +161,14 @@ sim.addSelf(0); net.worn = wallet.look; look(0, wallet.look);
 // who you are, according to the server
 const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.hostname), acct = new Account({ url: local8 ? params.get('server') || '' : SERVER, store, device, secret, name: prefs.name, login: launch.login, why: launch.why, changed: () => {
   prefs.locked = !!acct.name; net.name = acct.name || prefs.name; if (net.role === 'client' && acct.card && acct.card !== net.card) net.send({ t: 'card', card: acct.card }); net.card = acct.card; net.pid = acct.pid; if (acct.state === 'banned' && net.role !== 'solo') { net.leave(); net.say(acct.stop, true); say('YOU WERE REPORTED AND BANNED', 6); } else if (acct.state === 'banned') net.say(acct.stop, true); if (['ok', 'banned'].includes(acct.state) && !acct.mod) { if (state.unlocked && door.goal !== null) say('THE MODERATORS TOOK THE MENU BACK', 6); shutMenu(); door.goal = door.goal ? 0 : door.goal; }
+  if (suited !== acct.giga && acct.state === 'ok') { suited = acct.giga; state.shape = null; if (net.role !== 'client') reshape(net.me, mine()); if (input.playing) say(suited ? 'A MODERATOR TURNED YOU INTO GIGAMONK!' : 'YOU ARE AN APE AGAIN', 5); } // a room hears it from your card
   if (asking && acct.mod) letIn(); else if (asking && acct.asked === 'no') { say('THE MODERATORS SAID NO', 6); sound.play('deny'); } asking = acct.asked === 'ask' && !acct.mod; board?.refresh(); reports?.refresh(); pad?.refresh();
 } });
 // a card that somebody copied opens nothing, and an old one may say more than its owner may still do
 if (acct.on) { net.gate = async (c, ask) => { const o = await acct.read(c); if (!o) return null; const { gone, off } = await acct.check([o.p], o.m ? [o.p] : []); if (gone.includes(o.p) || (o.pub && !await acct.owns(o, ask, net.peer?.id))) return null; return o.pub && !off.includes(o.p) ? o : { ...o, m: 0 }; }; net.prove = (n, room) => acct.sign(`${n} ${room}`); net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
 /** The moderators said yes on their website while you were waiting. */
 const letIn = () => { door.goal = 1.9; door.wait = .9; sound.play('unlock'); state.unlocked = true; say(`A MODERATOR LET YOU IN! PRESS ${input.vr ? 'Y' : 'M'} FOR THE MENU`, 9); };
-const shutMenu = () => { state.unlocked = false; if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'speed', 'longArms', 'superPunch', 'headSmash', 'blades', 'spear', 'hurt']) state[k] = false; if (state.shape) become(0); };
+const shutMenu = () => { state.unlocked = false; if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'speed', 'longArms', 'superPunch', 'headSmash', 'blades', 'spear', 'hurt']) state[k] = false; if (state.shape !== null) { state.shape = null; order({ do: 'model', s: born(net.me) }); } };
 const become = s => { state.shape = s; order({ do: 'model', s }); };
 const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.refresh(); };
 const pidOf = c => { try { return JSON.parse(atob(c.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).p; } catch { return ''; } };
@@ -210,7 +213,7 @@ const yawTo = (yaw, p) => { if (input.vr) input.turn = yaw - yawOf(local.head.q)
 function buzz(h, power, ms) { const a = input.pads[h]?.hapticActuators?.[0]; try { a?.pulse?.(Math.min(1, power), ms); } catch { /* no rumble */ } }
 const local = { head: { p: HEAD.clone(), q: new T.Quaternion() }, hands: [pose0(), pose0()] };
 
-arena = new Arena({ scene, monster, lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
+arena = new Arena({ scene, asset, monster, lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
 function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
 // the camera sees your whole body, hats and all, but not the things that only float in front of you
 film = new Camera({ renderer, scene, me, sound, say, vr: () => input.vr, cast: phys.cast, dress: view => {
@@ -328,7 +331,7 @@ function frame(now, xr, spare) {
   }
   input.grip.forEach((g, i) => { if (!g) input.holding[i] = false; });
   if ((state.blades || state.spear) !== blades) { blades = state.blades || state.spear; if (blades) sound.play('blades', me.hands[1].p); }
-  arena.tick(dt); arena.hud.visible = !!arena.hud.was && !menu.mesh.visible; if (arena.area === 'forest') { useDoor(dt); shop.tick(dt); } pressButtons(dt); platforms();
+  arena.tick(dt); arena.hud.visible = !!arena.hud.was && !menu.mesh.visible; if (menu.mesh.visible && !arena.playing) arena.ahead(); if (arena.area === 'forest') { useDoor(dt); shop.tick(dt); } pressButtons(dt); platforms();
   myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(me.head, me.hands, { blades: state.blades, spear: state.spear, tilt: loco.tilt, ...mine }, dt); if (!input.vr) deskFeel(); myAvatar.curl = myAvatar.curl.map((c, i) => ease(c, gesture({ ...input.feel[i], flat: loco.hands[i].touching }), dt)); clap(dt);
   // menus ride on the left hand in VR
   if (input.vr) for (const { mesh } of [menu, talk]) if (mesh.visible) { mesh.position.copy(me.hands[0].p).add(V(0, .27, 0)); mesh.lookAt(me.head.p); }
@@ -354,6 +357,7 @@ function frame(now, xr, spare) {
   for (const p of players.values()) if (p.ready) { p.avatar.pose(p.cur.head, p.cur.hands, { ...p.flags, ...broken(p.id) }, dt); p.avatar.curl = p.avatar.curl.map((c, i) => ease(c, gesture({ squeeze: +(i ? p.flags.fistR : p.flags.fistL), trigger: +(i ? p.flags.trigR : p.flags.trigL), point: i ? p.flags.pointR : p.flags.pointL, thumb: i ? p.flags.thumbR : p.flags.thumbL }), dt)); const near = areaAt(p.cur.head.p.y) === arena.area; p.avatar.root.visible = near; if (p.avatar.tag) { p.avatar.tag.visible = arena.area !== 'blackout'; p.avatar.tag.material.color.set(voice.talking(p.id) ? 0x8dff5a : 0xffffff); } if (near) below(p.cur.head.p, .7); [p.flags.platL, p.flags.platR].forEach((on, i) => { const m = p.avatar.plat[i]; if (on && !m.visible) m.position.copy(p.cur.hands[i].p).add(V(0, -.075, 0)); m.visible = !!on; }); }
   // whoever is the monster wears its body instead of their own
   const beast = arena.info.monster.ph === 'play' ? arena.info.monster.who : -1; { const av = beast >= 0 && arena.area === 'monster' ? avatarOf(beast) : null; arena.suit?.wear(av?.root.visible ? av : null, beast === net.me); }
+  for (const [id, v] of views) { const av = id >= SELF && avatarOf(id - SELF); if (av && av.fit(beast === id - SELF ? 0 : v.model.shape)) dress(av, av.mask, asset); } // the monster's suit was made for the ape's arms
   const hatted = id => { const m = model(SELF + id), B = m?.body(1); return !m || (!!B && !B.flags.smashed && m.connected(0).has(1)); };
   const plain = id => beast !== id && shapeOf(id) !== FLESHY; // horns and hats do not go together
   showOutfit(myAvatar, plain(net.me), dt, hatted(net.me)); for (const p of players.values()) showOutfit(p.avatar, plain(p.id), dt, hatted(p.id));

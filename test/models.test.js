@@ -1,11 +1,11 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { Ape, PARTS, JOINTS, SHAPES, FLESHY, ROBOT, cleanShape, isHull } from '../js/ape.js'; import { MADE } from '../js/meat.js'; import { loadTestBodies } from './util.js'; import { robotEnd } from '../js/models.js'; import { readFileSync } from 'node:fs';
+import { Ape, PARTS, JOINTS, SHAPES, FLESHY, ROBOT, GIGA, S, jointsFor, cleanShape, isHull, pickInside } from '../js/ape.js'; import { MADE } from '../js/meat.js'; import { loadTestBodies } from './util.js'; import { robotEnd, gigaEnd } from '../js/models.js'; import { pieces } from '../js/fingers.js'; import { readFileSync } from 'node:fs';
 const asset = loadTestBodies(), all = SHAPES.map((_, i) => i), box = B => { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const m of B.meshes) if (m.fur) for (let i = 0; i < m.geo.pos.length; i++) { lo[i % 3] = Math.min(lo[i % 3], m.geo.pos[i]); hi[i % 3] = Math.max(hi[i % 3], m.geo.pos[i]); } return { lo, hi, size: hi.map((v, k) => v - lo[k]) }; };
 const sane = a => { for (const B of a.bodies.values()) for (const m of B.meshes) { const { pos, nor, uv, col, idx } = m.geo, n = pos.length / 3; assert.equal(nor.length, n * 3); assert.equal(uv.length, n * 2); assert.equal(col.length, n * 4); assert.ok(idx.length % 3 === 0 && idx.every(i => i < n), m.name); assert.ok(pos.every(Number.isFinite) && nor.every(Number.isFinite) && uv.every(Number.isFinite), m.name); } };
 const same = (a, b) => { assert.deepEqual([...a.bodies.keys()], [...b.bodies.keys()]); for (const [k, B] of a.bodies) { const C = b.bodies.get(k); assert.deepEqual(B.meshes.map(m => [m.name, m.kind, m.geo.idx.length]), C.meshes.map(m => [m.name, m.kind, m.geo.idx.length])); } };
 
-test('three bodies, and anything else is an ape', () => {
-  assert.deepEqual(SHAPES, ['APE', 'FLESHY', 'ROBOT']); for (const x of [-1, 3, 1.5, '1', null, undefined, NaN, {}, 1e9]) assert.equal(cleanShape(x), 0); assert.equal(cleanShape(2), 2);
+test('four bodies, and anything else is an ape', () => {
+  assert.deepEqual(SHAPES, ['APE', 'FLESHY', 'ROBOT', 'GIGAMONK']); for (const x of [-1, 4, 1.5, '1', null, undefined, NaN, {}, 1e9]) assert.equal(cleanShape(x), 0); assert.equal(cleanShape(2), 2);
   for (const s of all) { const a = new Ape(asset, 1, 0, s); assert.equal(a.shape, s); assert.equal(a.bodies.size, PARTS.length); sane(a); } assert.equal(new Ape({ ...asset, shapes: [asset.meshes, null, undefined] }, 1, 0, 1).shape, 0, 'did not load'); assert.equal(new Ape({ ...asset, shapes: undefined }, 1, 0, 2).shape, 0);
 });
 test('Fleshy is the ape with more on it, the robot has metal where the ape had an arm and hands', () => {
@@ -33,4 +33,22 @@ test('everybody builds the same body from the same orders', () => {
   const ops = [{ t: 'tear', j: 5 }, { t: 'slice', b: 0, n: [0, 1, 0], d: .2, id: 100 }, { t: 'flap', b: 1, id: 101 }, { t: 'tear', j: 0 }, { t: 'slice', b: 4, n: [1, 0, 0], d: asset.meshes && new Ape(asset, 1, 0, ROBOT).body(4).center[0], id: 102 }, { t: 'join', j: 5 }];
   for (const s of all) { const a = new Ape(asset, 9, 0, s), b = new Ape(asset, 9, 0, s); for (const o of ops) { a.apply(o); } for (const o of JSON.parse(JSON.stringify(a.ops))) b.apply(o); same(a, b); }
 });
-test('the robot file is whole', () => { const m = JSON.parse(readFileSync('assets/robot.json')); assert.equal(robotEnd(m), readFileSync('assets/robot.bin').length); });
+test('Gigamonk has everything the ape has inside, under the same names', () => {
+  const G = asset.shapes[GIGA], A = asset.meshes; for (const n of Object.keys(A)) { assert.ok(G[n], 'no ' + n); assert.equal(G[n].kind, A[n].kind, n); assert.equal(G[n].part, A[n].part, n); }
+  assert.deepEqual(Object.keys(G).filter(n => !A[n]).sort(), ['deltoidL', 'deltoidR']); let n = 0; for (const m of Object.values(G)) if (m.fur) n += m.geo.idx.length / 3; assert.ok(n > 8000 && n < 16000, 'skin: ' + n + ' triangles');
+});
+test('Gigamonk is wide at the shoulders, but its head and hands are where the ape has them', () => {
+  const [a, g] = [0, GIGA].map(s => new Ape(asset, 1, 0, s)), at = (m, n) => m.joints.find(j => j.name === n).anchor; assert.equal(jointsFor(0), JOINTS); assert.equal(jointsFor(ROBOT), JOINTS);
+  for (const n of ['neck', 'wristL', 'wristR']) assert.deepEqual(at(g, n), at(a, n)); assert.ok(at(g, 'shoulderL')[0] > at(a, 'shoulderL')[0] * 1.2); assert.ok(Math.abs(at(g, 'shoulderL')[0] + at(g, 'shoulderR')[0]) < 1e-9);
+  const A = box(a.body(0)), G = box(g.body(0)); assert.ok(G.size[0] > A.size[0] * 1.25); const h = box(g.body(1)), b = box(a.body(1)); for (let k = 0; k < 3; k++) { assert.ok(Math.abs(h.lo[k] - b.lo[k]) < .022 && Math.abs(h.hi[k] - b.hi[k]) < .022, 'head ' + k); }
+  for (const j of g.joints) for (const [id, n, off] of [[j.a, j.na, j.oa], [j.b, j.nb.map(x => -x), -j.ob]]) { const B = box(g.body(id)), p = j.anchor.map((x, k) => x + n[k] * off); for (let k = 0; k < 3; k++) assert.ok(p[k] > B.lo[k] - .02 && p[k] < B.hi[k] + .02, j.name + ' is outside of ' + g.body(id).part); }
+});
+test('a hand finds the face and the chest of Gigamonk all over its pecs', () => {
+  const g = new Ape(asset, 1, 0, GIGA), a = new Ape(asset, 1), pec = [.28 * S, .42 * S, .24 * S]; assert.deepEqual(pickInside(g.body(0), pec), { kind: 'flap', name: 'chest' }); assert.equal(pickInside(a.body(0), pec).kind, 'part');
+  assert.equal(pickInside(g.body(0), [0, .3 * S, -.2 * S]).kind, 'part', 'its back'); assert.equal(pickInside(g.body(1), [0, .8 * S, .22 * S]).name, 'face'); assert.equal(pickInside(g.body(1), [0, .8 * S, -.1 * S]).kind, 'part'); assert.equal(pickInside(a.body(0), [0, .3 * S, .2 * S]).name, 'chest'); assert.equal(pickInside(a.body(0), [0, .3 * S, 0]).kind, 'part');
+});
+test('a smashed Gigamonk has no jaw left standing on its neck', () => { const g = new Ape(asset, 7, 0, GIGA), r = g.apply({ t: 'smash', b: 1, d: [0, 0, 1], id: 100 }); assert.ok(r.added.length >= 7); assert.ok(!g.connected(0).has(1)); assert.ok(g.body(0).meshes.some(m => m.name === 'stump')); assert.ok(g.connected(0).has(6), 'the arms stay'); });
+test('its fingers come with their numbers, and the bones in them bend at the same places', () => {
+  for (const [n, side] of [['HandL', 1], ['HandR', -1]]) { const { geo } = asset.shapes[GIGA][n + '_skin'], c = new Set(); for (let i = 0; i < geo.col.length; i += 4) c.add(geo.col[i]); assert.deepEqual([...c].sort(), [0, 1, 4, 5, 7, 8]); const b = asset.shapes[GIGA]['handbones' + n.at(-1)].geo, p = pieces(b.pos, b.idx, side, { whole: true, size: 1.3 }), k = new Set(p); for (const x of [0, 1, 4, 5, 7, 8]) assert.ok(k.has(x), n + ' has no bone in piece ' + x); }
+});
+test('the files of the bodies are whole', () => { for (const [n, end] of [['robot', robotEnd], ['giga', gigaEnd]]) assert.equal(end(JSON.parse(readFileSync(`assets/${n}.json`))), readFileSync(`assets/${n}.bin`).length, n); });

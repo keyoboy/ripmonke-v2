@@ -1,26 +1,28 @@
 // Draws apes (whole, open and in pieces) and player avatars.
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometry } from './slice.js';
-import { PARTS, JOINTS, S, COLORS, ROBOT } from './ape.js';
+import { PARTS, jointsFor, S, COLORS, ROBOT, GIGA } from './ape.js';
 import { basis } from './anim.js';
 import { Spine } from './spine.js';
 import { goreMaterial, furMaterial, setWounds, bloodied } from './gore.js';
 import { madeOf } from './meat.js';
-import { Fingers } from './fingers.js';
+import { Fingers, GIGA_HAND } from './fingers.js';
 import { C, FONT, words, smear, ink } from './theme.js';
 
 // The arms reach into the chest and the shoulders into the head: [middle z, half width, half depth, from this height up]
-const IN_CHEST = [.010, .158, .127, -1], IN_HEAD = [.026, .097, .092, .374];
+const IN_CHEST = [.010, .158, .127, -1], IN_HEAD = [.026, .097, .092, .374], GIGA_CHEST = [.012, .170, .124, -2], GIGA_HEAD = [.030, .104, .096, .370];
 
-let tex, tin, baseFurs, wornFurs, others, goreMat; const cache = new Map();
-const hide = (wounds, color, shape) => furMaterial(shape === ROBOT ? tin : tex, wounds, shape ? 0 : color, shape); // only the ape's own fur can be dyed
+let tex, tin, chad, goreMat; const cache = new Map(), furs = new Map(), wornFurs = [];
+const dyed = shape => !shape || shape === GIGA; // the other two have no purple fur to dye
+const hide = (wounds, color, shape) => furMaterial(shape === ROBOT ? tin : shape === GIGA ? chad : tex, wounds, dyed(shape) ? color : 0, shape);
+/** The fur of everybody who looks like that. worn: on a player, who must not look out through their own skin. */
+const shared = (color, shape, worn) => { const k = [dyed(shape) ? color : 0, shape, +worn].join(); if (!furs.has(k)) { const m = hide([], color, shape); if (worn) m.side = THREE.FrontSide; furs.set(k, m); } return furs.get(k); };
 
 export async function initApeView(base = 'assets/') {
   const load = async f => { const t = await new THREE.TextureLoader().loadAsync(base + f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.magFilter = THREE.LinearFilter; return t; };
-  [tex, tin] = await Promise.all([load('ape.png'), load('robot.webp').catch(e => { console.warn('robot.webp', e); return null; })]); tin ||= tex;
-  baseFurs = COLORS.map((_, i) => furMaterial(tex, [], i));
-  wornFurs = COLORS.map((_, i) => { const m = furMaterial(tex, [], i); m.side = THREE.FrontSide; return m; });
-  others = [1, 2].map(s => [hide([], 0, s), hide([], 0, s)]); for (const o of others) o[1].side = THREE.FrontSide; // [apes, worn by players]
+  const soft = f => load(f).catch(e => { console.warn(f, e); return null; });
+  [tex, tin, chad] = await Promise.all([load('ape.png'), soft('robot.webp'), soft('giga.webp')]); tin ||= tex; chad ||= tex;
+  COLORS.forEach((_, i) => { shared(i, 0, false); wornFurs[i] = shared(i, 0, true); });
   goreMat = goreMaterial();
 }
 
@@ -55,7 +57,7 @@ export class ApeView {
       const o = new THREE.Mesh(geo, mat); o.position.set(-B.center[0], -B.center[1], -B.center[2]); o.receiveShadow = true; P.g.add(o); return o;
     };
     const fur = B.meshes.filter(m => m.fur), loose = B.flags.spine ? B.meshes.find(m => m.name === 'spine') : null, gore = B.open ? B.meshes.filter(m => !m.fur && m !== loose) : [];
-    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = hide(B.wounds, this.model.color, this.model.shape)) : this.model.shape ? others[this.model.shape - 1][+this.worn] : this.worn ? wornFurs[this.model.color] : baseFurs[this.model.color]));
+    if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = hide(B.wounds, this.model.color, this.model.shape)) : shared(this.model.color, this.model.shape, this.worn)));
     if (gore.length) P.gore = mk(gore, goreMat);
     if (P.mat) { setWounds(P.mat, B.wounds); this.sides(P, B); }
     const old = P.spine; if (old) { this.root.remove(old.mesh); old.dispose(); P.spine = null; }
@@ -68,7 +70,7 @@ export class ApeView {
   /** Once a body is open, whatever sticks into it from outside looks like flesh in there. */
   raws() {
     const all = [...this.model.bodies.values()], open = (part, flag) => all.some(B => B.part === part && B.flags[flag]), chest = open('Body', 'chest'), face = open('Head', 'face');
-    if (chest || face) for (const B of all) { const r = chest && B.part[0] === 'U' ? IN_CHEST : face && B.part === 'Body' ? IN_HEAD : null; if (r && !B.item && !B.flags.flap) this.own(B)?.userData.raw.value.set(...r); }
+    if (chest || face) for (const B of all) { const big = this.model.shape === GIGA, r = chest && B.part[0] === 'U' ? (big ? GIGA_CHEST : IN_CHEST) : face && B.part === 'Body' ? (big ? GIGA_HEAD : IN_HEAD) : null; if (r && !B.item && !B.flags.flap) this.own(B)?.userData.raw.value.set(...r); }
   }
   /** Blood on a hand. It creeps up the arm the more you do. Healing gives a fresh body, so it washes off. */
   soak(h, more) {
@@ -86,39 +88,41 @@ export class ApeView {
   }
   /** Bends the fingers of a hand that is part of a player. curl: see fingers.js. */
   fingers(P, part, curl) {
-    for (const k of ['fur', 'gore']) { const o = P[k]; if (!o) continue; if (!o.userData.fingers) { if (!P.own.includes(o.geometry)) P.own.push(o.geometry = o.geometry.clone()); const uv = o.geometry.attributes.uv.array, tin = this.model.shape === ROBOT && k === 'fur'; o.userData.fingers = new Fingers(o.geometry, part === 'HandL' ? 1 : -1, { whole: k === 'gore', part: tin ? Uint8Array.from({ length: uv.length / 2 }, (_, i) => uv[i * 2]) : null }); } o.userData.fingers.set(curl); }
+    for (const k of ['fur', 'gore']) { const o = P[k]; if (!o) continue; if (!o.userData.fingers) { if (!P.own.includes(o.geometry)) P.own.push(o.geometry = o.geometry.clone()); const { uv, color } = o.geometry.attributes, s = this.model.shape, big = s === GIGA, told = k !== 'fur' ? null : s === ROBOT ? [uv.array, 2] : big ? [color.array, 4] : null; /* these two come with the numbers of their fingers */ o.userData.fingers = new Fingers(o.geometry, part === 'HandL' ? 1 : -1, { whole: k === 'gore', part: told && Uint8Array.from({ length: uv.count }, (_, i) => told[0][i * told[1]]), ...(big && GIGA_HAND) }); } o.userData.fingers.set(curl); }
   }
   /** Another fur colour. */
-  dye(c) { if (this.model.color === c) return; this.model.color = c; if (this.model.shape) return; for (const [id, P] of this.parts) { P.mat?.dispose(); P.mat = null; const B = this.model.body(id); if (B) this.sync(B); } this.raws(); if (this.stain) for (const h of [0, 1]) this.soak(h, 0); }
+  dye(c) { if (this.model.color === c) return; this.model.color = c; if (!dyed(this.model.shape)) return; for (const [id, P] of this.parts) { P.mat?.dispose(); P.mat = null; const B = this.model.body(id); if (B) this.sync(B); } this.raws(); if (this.stain) for (const h of [0, 1]) this.soak(h, 0); }
   drop(id) { const P = this.parts.get(id); if (!P) return; this.root.remove(P.g); if (P.spine) { this.root.remove(P.spine.mesh); P.spine.dispose(); } P.own.forEach(o => o.dispose()); P.mat?.dispose(); this.parts.delete(id); }
   dispose() { for (const id of [...this.parts.keys()]) this.drop(id); this.scene.remove(this.root); }
 }
 
 // ---------------------------------------------------------------- player avatars
 const V = (...a) => new THREE.Vector3(...a);
-const J = n => JOINTS.find(j => j.name === n);
 
 export class Avatar {
   constructor(scene, asset, { local = false, name = '', bare = false } = {}) {
     this.root = new THREE.Group(); scene.add(this.root); this.parts = {}; this.local = local; this.yaw = null;
     const hand = Object.values(asset.meshes);
     for (const p of PARTS) {
-      const pivot = p === 'Body' ? [0, .61 * S, 0] : p === 'Head' ? [0, .80 * S, .02] : J({ U: 'shoulder', F: 'elbow', H: 'wrist' }[p[0]] + p.slice(-1)).anchor;
-      if (bare) { const g = new THREE.Group(); g.userData.pivot = V(...pivot); this.root.add(g); this.parts[p] = g; continue; }
-      const geo = cache.get(p) || (cache.set(p, toBuffer(mergeGeometry(hand.filter(m => m.part === p && m.fur).map(m => m.geo)))), cache.get(p));
-      const g = new THREE.Group(), o = new THREE.Mesh(geo, wornFurs[0]); g.userData.pivot = V(...pivot); o.position.set(-pivot[0], -pivot[1], -pivot[2]); o.receiveShadow = true; o.frustumCulled = false; g.add(o); this.root.add(g); this.parts[p] = g;
+      const g = this.parts[p] = new THREE.Group(); g.userData.pivot = V(...(p === 'Body' ? [0, .61 * S, 0] : [0, .80 * S, .02])); this.root.add(g); if (bare) continue;
+      const geo = cache.get(p) || (cache.set(p, toBuffer(mergeGeometry(hand.filter(m => m.part === p && m.fur).map(m => m.geo)))), cache.get(p)), o = new THREE.Mesh(geo, wornFurs[0]); o.receiveShadow = true; o.frustumCulled = false; g.add(o);
     }
-    this.arm = ['L', 'R'].map(s => {
-      const sh = V(...J('shoulder' + s).anchor), el = V(...J('elbow' + s).anchor), wr = V(...J('wrist' + s).anchor);
-      const d = el.clone().sub(sh), f = wr.clone().sub(el), pole = el.clone().sub(sh.clone().add(wr).multiplyScalar(.5));
-      return { s, sh: sh.clone().sub(V(0, .61 * S, 0)), l1: d.length(), l2: f.length(), r1: basis(d.normalize(), pole).invert(), r2: basis(f.normalize(), pole).invert() };
-    });
+    this.fit(0); if (!bare) for (const g of Object.values(this.parts)) g.children[0].position.copy(g.userData.pivot).negate();
     // rest hand: fingers point down and forward. Holding a controller, the fingers point along its -Z, the palms face each other and the thumbs are up
     this.handRest = basis(V(0, -.76, .65).normalize(), V(0, .65, .76)).invert();
-    this.grasp = [0, 1].map(i => basis(V(0, 0, -1), V(i ? 1 : -1, 0, 0)).multiply(this.handRest)); this.curl = [[0, .16, .16], [0, .16, .16]]; this.roll = [0, 0]; this.fore = ['L', 'R'].map(s => V(...J('wrist' + s).anchor).sub(V(...J('elbow' + s).anchor)).normalize());
+    this.grasp = [0, 1].map(i => basis(V(0, 0, -1), V(i ? 1 : -1, 0, 0)).multiply(this.handRest)); this.curl = [[0, .16, .16], [0, .16, .16]]; this.roll = [0, 0];
     this.blades = [0, 1].map(() => { const b = makeBlade(); b.visible = false; this.root.add(b); return b; }); this.spears = [0, 1].map(() => { const b = makeSpikes(); b.visible = false; this.root.add(b); return b; }); this.tilt = new THREE.Quaternion();
     this.plat = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), new THREE.MeshBasicMaterial({ color: 0x18b4ff, transparent: true, opacity: .75 })); m.visible = false; scene.add(m); return m; });
     if (name) this.root.add(this.tag = nameTag(name));
+  }
+  /** Takes on the joints of a body: see SHAPES. Says whether that changed anything. */
+  fit(shape) {
+    if (this.shape === shape) return false; this.shape = shape; const L = jointsFor(shape), at = n => V(...L.find(j => j.name === n).anchor);
+    for (const p of PARTS) if (p !== 'Body' && p !== 'Head') this.parts[p].userData.pivot.copy(at({ U: 'shoulder', F: 'elbow', H: 'wrist' }[p[0]] + p.slice(-1)));
+    this.arm = ['L', 'R'].map(s => {
+      const sh = at('shoulder' + s), el = at('elbow' + s), wr = at('wrist' + s), d = el.clone().sub(sh), f = wr.clone().sub(el), pole = el.clone().sub(sh.clone().add(wr).multiplyScalar(.5));
+      return { s, sh: sh.clone().sub(V(0, .61 * S, 0)), l1: d.length(), l2: f.length(), r1: basis(d.normalize(), pole).invert(), r2: basis(f.normalize(), pole).invert(), f };
+    }); return true;
   }
   dye(c) { for (const g of Object.values(this.parts)) for (const o of g.children) if (wornFurs.includes(o.material)) o.material = wornFurs[c] || wornFurs[0]; }
   stainBlade(i) { for (const L of [this.blades, this.spears]) if (L[i].visible) { const b = L[i].userData.blood; b.value = Math.min(1, b.value + .3); } }
@@ -149,7 +153,7 @@ export class Avatar {
       F.position.copy(el); F.quaternion.copy(basis(wrist.clone().sub(el).normalize(), pole)).multiply(A.r2); F.scale.setScalar(k);
       G.position.copy(wrist); G.quaternion.copy(hq).multiply(this.grasp[i]);
       // the forearm turns along with the wrist, like real arm bones do
-      { const r = F.quaternion.clone().invert().multiply(G.quaternion), f = this.fore[i]; let a = 2 * Math.atan2(r.x * f.x + r.y * f.y + r.z * f.z, r.w); while (a - this.roll[i] > Math.PI) a -= 2 * Math.PI; while (a - this.roll[i] < -Math.PI) a += 2 * Math.PI; if (Math.abs(a) > 4.4) a -= Math.sign(a) * 2 * Math.PI; this.roll[i] = a; F.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(f, a * .55)); }
+      { const r = F.quaternion.clone().invert().multiply(G.quaternion), f = A.f; let a = 2 * Math.atan2(r.x * f.x + r.y * f.y + r.z * f.z, r.w); while (a - this.roll[i] > Math.PI) a -= 2 * Math.PI; while (a - this.roll[i] < -Math.PI) a += 2 * Math.PI; if (Math.abs(a) > 4.4) a -= Math.sign(a) * 2 * Math.PI; this.roll[i] = a; F.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(f, a * .55)); }
       const b = this.blades[i]; b.visible = !!opt.blades && !opt.gone?.[i]; if (!opt.blades) b.userData.blood.value = 0; const r = this.spears[i]; r.visible = !!opt.spear && !opt.gone?.[i]; if (!opt.spear) r.userData.blood.value = 0; r.position.copy(H.p); r.quaternion.copy(hq);
       const dis = opt.dis; if (dis) { const n = 1 + i * 3, a = dis[n] === 1 ? .045 : 0, e = dis[n + 1] === 1 ? .05 : 0, w = dis[n + 2] === 1 ? .035 : 0; U.position.y -= a; F.position.y -= a * .6 + e; G.position.y -= e * .4 + w; } b.position.copy(H.p); b.quaternion.copy(hq);
     });

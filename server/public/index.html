@@ -4,6 +4,7 @@
 <div id="tabs" role="tablist" aria-label="Pages" hidden>
 <button role="tab" id="t-reports" aria-controls="reports" aria-selected="true">Reports <b id="n" hidden>0</b></button>
 <button role="tab" id="t-authorizer" aria-controls="authorizer" aria-selected="false" tabindex="-1">Authorizer <b id="an" hidden>0</b></button>
+<button role="tab" id="t-gigamonk" aria-controls="gigamonk" aria-selected="false" tabindex="-1">Gigamonk</button>
 </div>
 <header><h1>Ripmonke <span>Moderator Notifier</span></h1><div id="tools" hidden><button id="bell">Turn on notices</button><button id="out" class="quiet">Log out</button></div></header>
 <main>
@@ -23,5 +24,12 @@
 <h2>Allowed</h2><ul id="yes"></ul>
 <p id="always" class="hint"></p>
 <details><summary>Denied</summary><ul id="no"></ul></details>
+</section>
+<section id="gigamonk" role="tabpanel" aria-labelledby="t-gigamonk" hidden>
+<div id="intro"><img src="gigamonk.webp" width="132" height="168" alt="Gigamonk, an ape with huge muscles and a big jaw"><p class="hint">Pick a player and they turn into Gigamonk. Everybody in their game sees it, and they stay Gigamonk until you change them back, even after they restart the game.</p></div>
+<h2>Gigamonks</h2><ul id="gigas"></ul>
+<div id="finder" hidden><label for="find">Find a player</label><input id="find" type="search" autocomplete="off" placeholder="Name"></div>
+<h2>Playing now</h2><ul id="here"></ul>
+<details><summary>Played in the last 7 days</summary><ul id="lately"></ul></details>
 </section>
 </div></main><script src="app.js"></script></body></html>
