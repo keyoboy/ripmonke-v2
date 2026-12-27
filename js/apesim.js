@@ -3,6 +3,7 @@ import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { Ape, JOINTS, COLORS } from './ape.js';
 import { Animator, ACTS } from './anim.js';
 import { RAPIER, GROUP, groups } from './physics.js';
+import { AREA, areaAt } from './areas.js';
 
 const UP = new V3(0, 1, 0), REST = new Q4();
 const v3 = a => new V3(a[0], a[1], a[2]);
@@ -12,6 +13,7 @@ export const GIVE = .17;           // how far dislocated flesh can stretch, in m
 export const STRETCH = .42;        // seconds of hard pulling until it is stretched out
 export const SELF = 2000;           // ids of player bodies start here
 export const MAX_APES = 8, MAX_GIBS = 70;
+const RANGE = 10;                   // how far an ape strays from where it appeared, outside the forest
 
 export class ApeSim {
   constructor(phys, asset) {
@@ -20,14 +22,14 @@ export class ApeSim {
     this.byCollider = new Map(); this.onop = () => {}; this.onfx = () => {}; this.players = () => [];
   }
 
-  /** A random colour that no ape in the forest has yet, as long as there are some left. */
+  /** A random colour that no ape has yet, as long as there are some left. */
   color() { const used = new Set([...this.apes.values()].map(a => a.model.color)), free = COLORS.map((_, i) => i).filter(i => !used.has(i)); return free[Math.floor(Math.random() * free.length)] ?? 0; }
   spawn(p, yaw, id = this.nextId++, color = this.color()) {
     if (this.apes.size >= MAX_APES) {
       const L = [...this.apes.values()]; this.remove((L.find(a => !a.model.alive) || L[0]).model.id);
     }
     const model = new Ape(this.asset, id, color);
-    const a = { model, rb: new Map(), joints: [], stun: 0, blood: 100, bleed: 0, yaw, walk: 0, rise: 1, anim: new Animator(yaw), next: 1 + Math.random() * 3, fear: 0, born: this.time, gibs: [], held: new Map() };
+    const a = { model, rb: new Map(), joints: [], stun: 0, blood: 100, bleed: 0, yaw, walk: 0, rise: 1, anim: new Animator(yaw), next: 1 + Math.random() * 3, fear: 0, born: this.time, gibs: [], held: new Map(), area: areaAt(p.y), home: p.clone() };
     this.apes.set(id, a);
     const q = new Q4().setFromAxisAngle(UP, yaw);
     for (const B of model.bodies.values()) this.makeBody(a, B, v3(B.center).applyQuaternion(q).add(p), q);
@@ -191,7 +193,17 @@ export class ApeSim {
     for (const a of this.selves.values()) while (a.gibs.length > 24) this.op(a, { t: 'gone', b: a.gibs[0] });
     for (const a of this.apes.values()) {
       while (gibs > MAX_GIBS && a.gibs.length) { this.op(a, { t: 'gone', b: a.gibs[0] }); gibs--; }
-      const c = a.rb.get(0); if (!c || c.translation().y < -25 || !Number.isFinite(c.translation().y)) this.remove(a.model.id);
+      const c = a.rb.get(0); if (!c || this.fell(a, c)) { this.remove(a.model.id); continue; }
+      if ((a.sweep = (a.sweep || 0) - dt) < 0) { a.sweep = .5; const on = a.model.connected(0); for (const [id, rb] of a.rb) if (!on.has(id) && this.fell(a, rb)) this.op(a, { t: 'gone', b: id }); }
+    }
+  }
+  /** Out of the map it belongs to: every map has its own heights, with nothing in between. */
+  fell(a, rb) { const y = rb.translation().y; return !(areaAt(y) === a.area && y > AREA.monster - 20); }
+  /** The acid stands this high. Apes die in it, and a moment later nothing is left of them. */
+  flood(y, dt) {
+    for (const a of this.apes.values()) {
+      const rb = a.area === 'acid' && a.rb.get(0); if (!rb || rb.translation().y - .3 > y) { a.wet = 0; continue; }
+      if (!a.wet) { this.onfx({ k: 'melt', p: arr(rb.translation()) }); this.op(a, { t: 'die' }); } a.wet += dt; if (a.wet > 2.5) this.remove(a.model.id);
     }
   }
 
@@ -213,18 +225,18 @@ export class ApeSim {
       if (a.next < 0 && !this.still) { if (scared) a.next = .3; else this.decide(a, near && nd < 2.6, whole); }
       if (scared) { a.yaw = Math.atan2(bp.x - near.x, bp.z - near.z); a.walk = 1.6; a.ran = true; } else if (a.ran) { a.ran = false; a.walk = 0; }
       else if (near && nd < 1.7) { a.yaw = Math.atan2(near.x - bp.x, near.z - bp.z); a.walk = 0; }
-      if (!this.still && Math.hypot(bp.x, bp.z) > 24) a.yaw = Math.atan2(-bp.x, -bp.z);
+      if (!this.still && a.area === 'forest' && Math.hypot(bp.x, bp.z) > 24) a.yaw = Math.atan2(-bp.x, -bp.z);
       // look where you are going: turn away from trees and rocks
-      a.scan = (a.scan || 0) - dt; if (a.walk && a.scan < 0) { a.scan = .2; const f = new V3(Math.sin(a.anim.yaw), .12, Math.cos(a.anim.yaw)), hit = this.phys.cast(bp, f.multiplyScalar(.55 + a.walk * .4), .14); a.dodge = hit && hit.n.y < .6 ? a.dodge || (hit.n.x * Math.cos(a.anim.yaw) - hit.n.z * Math.sin(a.anim.yaw) > 0 ? 1.5 : -1.5) : 0; if (a.dodge && !scared) { a.yaw += a.dodge * .4; } }
+      a.scan = (a.scan || 0) - dt; if (a.walk && a.scan < 0) { a.scan = .2; const f = new V3(Math.sin(a.anim.yaw), .12, Math.cos(a.anim.yaw)), hit = this.phys.cast(bp, f.multiplyScalar(.55 + a.walk * .4), .14); a.dodge = hit && hit.n.y < .6 ? a.dodge || (hit.n.x * Math.cos(a.anim.yaw) - hit.n.z * Math.sin(a.anim.yaw) > 0 ? 1.5 : -1.5) : 0; if (a.dodge && !scared) { a.yaw += a.dodge * .4; } if (a.area !== 'forest') this.brink(a, bp, scared); }
       const grip = [2, 4, 6, 3, 5, 7].find(i => a.held.get(i) > this.time - .1 && linked.has(i));
       const lost = [1, 4].map(i => m.joints[i]).find(j => j.state === 2);
-      pose = a.anim.update(dt, { bp, bq, centre: v3(m.body(0).center), yaw: a.yaw + (scared ? a.dodge || 0 : 0), walk: a.walk * (a.stun > 0 ? 0 : 1), scared, near, usable: whole, stump: lost ? v3(lost.anchor) : null,
+      pose = a.anim.update(dt, { bp, bq, centre: v3(m.body(0).center), yaw: a.yaw + (scared ? (a.dodge || 0) + (a.veer || 0) : 0), walk: a.walk * (a.stun > 0 || a.halt ? 0 : 1), scared, near, usable: whole, stump: lost ? v3(lost.anchor) : null,
         floor: p => { const o = p.clone(); o.y = Math.max(p.y, bp.y) + .05; const d = this.phys.ground(o, 1.6); return d === null ? null : o.y - d; },
         grabbed: grip ? { arm: grip % 2, p: v(a.rb.get(grip).translation()) } : null, thump: p => this.onfx({ k: 'thump', p: p.toArray() }) });
       const h = HOVER + m.body(0).center[1];
       if (dist !== null && dist < h * 1.2 + .25) {
         a.standing = a.stun <= 0;
-        const lv = body.linvel(), M = 27, k = arms === 2 ? 1 : .72, f = Math.max(0, (h * pose.tall - dist) * 120 - lv.y * 14 + 9.8) * k * might, sp = pose.sp * might;
+        const lv = body.linvel(), M = 27, k = arms === 2 ? 1 : .72, f = Math.max(0, (h * pose.tall - dist) * 120 - lv.y * 14 + 9.8) * k * might, sp = a.halt ? 0 : pose.sp * might;
         const c = x => Math.max(-9, Math.min(9, x));
         body.applyImpulse({ x: c((pose.fwd.x * sp - lv.x) * 7) * M * dt * .6, y: Math.min(f, 32) * M * dt, z: c((pose.fwd.z * sp - lv.z) * 7) * M * dt * .6 }, true);
       }
@@ -249,13 +261,18 @@ export class ApeSim {
       else if (ang > lim) this.steer(rb, qb, qb.clone().slerp(target, 1 - lim / ang), .3, 10);
     }
   }
+  /** Other maps have edges to walk off. An ape stops there and turns to where the ground goes on, or stays where it is when it doesn't. */
+  brink(a, p, scared) {
+    const firm = (y, r) => this.phys.ground({ x: p.x + Math.sin(y) * r, y: p.y, z: p.z + Math.cos(y) * r }, 1.5) !== null, open = y => firm(y, .3) && firm(y, .5 + a.walk * .45), want = a.yaw + (scared ? a.dodge || 0 : 0), u = a.rb.get(0).linvel(), sp = Math.hypot(u.x, u.z); if (scared) a.scan = .1;
+    const turn = [0, .6, -.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, Math.PI].find(d => open(want + d)); a.halt = turn === undefined || !open(a.anim.yaw) || (sp > .3 && !firm(Math.atan2(u.x, u.z), .3 + sp * .4)); /* it can still slide towards an edge that it no longer looks at */ a.veer = turn || 0; if (!scared) { a.yaw = want + a.veer; if (turn === undefined) a.walk = 0; }
+  }
   /** What a calm ape does next. */
   decide(a, company, whole) {
     const r = Math.random(), act = n => { a.walk = 0; a.anim.play(n, whole[0] ? (whole[1] ? undefined : 0) : 1); a.next = ACTS[n] + .4 + Math.random() * 2; };
     if (a.pain > 1) { act('cry'); a.next = ACTS.cry + .1; return; }
     if (!(whole[0] && whole[1]) && r < .45) return act('clutch');
     if (company) return act(r < .34 ? 'wave' : r < .6 ? 'beat' : r < .8 ? 'scratch' : 'look');
-    if (r < .6) { a.walk = .45 + Math.random() * .35; a.yaw += (Math.random() - .5) * 2.4; a.next = 2 + Math.random() * 4; return; }
+    if (r < .6) { a.walk = .45 + Math.random() * .35; a.yaw += (Math.random() - .5) * 2.4; const p = a.rb.get(0).translation(), dx = a.home.x - p.x, dz = a.home.z - p.z; if (a.area !== 'forest' && Math.hypot(dx, dz) > RANGE) a.yaw = Math.atan2(dx, dz) + Math.random() - .5; a.next = 2 + Math.random() * 4; return; }
     act(r < .7 ? 'scratch' : r < .8 ? 'sniff' : r < .92 ? 'look' : 'beat');
   }
   /** Turns a body towards `goal` like a muscle would. */

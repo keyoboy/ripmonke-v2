@@ -14,6 +14,7 @@ export async function makeWorld() {
   const balls = new Map();
   const ball = r => { if (!balls.has(r)) balls.set(r, new RAPIER.Ball(r)); return balls.get(r); };
   const onlyWorld = groups(7, GROUP.WORLD);
+  const wake = c => world.contactPairsWith(c, o => o.parent()?.wakeUp()); // whatever sleeps on something has to notice when that goes
   return {
     RAPIER, world, ball,
     addBox: (p, h, q = ID) => solid(RAPIER.ColliderDesc.cuboid(...h).setTranslation(p.x, p.y, p.z).setRotation(q)),
@@ -22,7 +23,9 @@ export async function makeWorld() {
     addCapsule: (p, hh, r, q = ID) => solid(RAPIER.ColliderDesc.capsule(hh, r).setTranslation(p.x, p.y, p.z).setRotation(q)),
     addHull: pts => { const d = RAPIER.ColliderDesc.convexHull(pts); return d && solid(d); },
     addMesh: (pos, idx) => solid(RAPIER.ColliderDesc.trimesh(pos, idx)),
-    remove: c => world.removeCollider(c, false),
+    remove: c => { wake(c); world.removeCollider(c, false); },
+    /** Takes a piece of ground away for a while: setEnabled(true) brings it back. */
+    drop: c => { wake(c); c.setEnabled(false); },
     step(dt) { world.timestep = dt; world.step(); },
     cast(from, delta, r) {
       const h = world.castShape(from, ID, delta, ball(r), 0, 1, true, undefined, onlyWorld);

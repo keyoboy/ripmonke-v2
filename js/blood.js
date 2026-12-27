@@ -48,8 +48,8 @@ export class Marks {
   }
   /** s: metres across. n: the way the surface faces (the ground there if left out). along: which way it was flying. grow: seconds it keeps spreading. */
   add(p, s, { n = null, along = null, cell = Math.floor(R(0, 3)), grow = 0, lasts = 240, wide = 1 } = {}) {
-    const wall = !!n, e = .12, h = this.height; let y = p.y;
-    if (wall) Y.copy(n); else { y = h(p.x, p.z); if (!Number.isFinite(y)) return; Y.set(h(p.x - e, p.z) - h(p.x + e, p.z), 2 * e, h(p.x, p.z - e) - h(p.x, p.z + e)); if (!(Y.lengthSq() < 9)) Y.set(0, 1, 0); Y.normalize(); }
+    const wall = !!n, e = .12, h = (x, z) => this.height(x, z, p.y, true); let y = p.y;
+    if (wall) Y.copy(n); else { y = h(p.x, p.z); if (!(y > -1e6)) return; /* over a drop there is nothing to land on */ Y.set(h(p.x - e, p.z) - h(p.x + e, p.z), 2 * e, h(p.x, p.z - e) - h(p.x, p.z + e)); if (!(Y.lengthSq() < 9)) Y.set(0, 1, 0); Y.normalize(); }
     if (wall && cell === 7) Z.set(0, -1, 0); else if (along && along.lengthSq() > 1e-6) { Z.crossVectors(along, Y); } else { const a = R(0, 6.28); Z.set(Math.cos(a), wall ? Math.sin(a) : 0, wall ? .3 : Math.sin(a)); }
     Z.addScaledVector(Y, -Z.dot(Y)); if (Z.lengthSq() < 1e-6) Z.set(1, 0, 0).addScaledVector(Y, -Y.x); Z.normalize(); X.crossVectors(Y, Z);
     const i = this.n % this.max; M.makeBasis(X, Y, Z).scale(S.set(s, 1, s * wide)); const up = .006 + (this.n % 9) * .0008; M.setPosition(p.x + Y.x * up, (wall ? p.y : y) + Y.y * up, p.z + Y.z * up);
@@ -92,7 +92,7 @@ export class Bits {
     this.p.forEach((o, i) => {
       if (o.t > 40) return; this.live = true; o.t += dt; if (o.down && o.t < 38) return; // lying still
       if (!o.down) {
-        o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); o.q.premultiply(Q.set(o.w.x * dt / 2, o.w.y * dt / 2, o.w.z * dt / 2, 1).normalize()); const y = this.height(o.p.x, o.p.z) + .006;
+        o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); o.q.premultiply(Q.set(o.w.x * dt / 2, o.w.y * dt / 2, o.w.z * dt / 2, 1).normalize()); const y = this.height(o.p.x, o.p.z, o.p.y) + .006;
         if (o.p.y < y) { o.p.y = y; if (o.v.y < -1.1) { landed?.(o.p, o.v); o.v.set(o.v.x * .45, -o.v.y * .22, o.v.z * .45); o.w.multiplyScalar(.5); } else o.down = true; }
       }
       this.mesh.setMatrixAt(i, M.compose(o.p, o.q, S.copy(o.s).multiplyScalar(Math.min(1, Math.max(0, (40 - o.t) / 2))))); this.mesh.instanceMatrix.needsUpdate = true;
@@ -118,7 +118,7 @@ export class Guts {
     for (let k = 0; k < 9; k++) {
       N[0].p.copy(a); if (b) N[NODES - 1].p.copy(b);
       for (let i = 0; i < NODES - 1; i++) { const p = N[i].p, q = N[i + 1].p; X.subVectors(q, p); const d = X.length() || 1e-5; if (d > seg) { X.multiplyScalar((d - seg) / d); const wp = i === 0 ? 0 : i + 2 === NODES && b ? 1 : .5; p.addScaledVector(X, wp); q.addScaledVector(X, wp - 1); } }
-      for (const o of N) { const y = this.height(o.p.x, o.p.z) + .014; if (o.p.y < y) { o.p.y = y; o.o.x += (o.p.x - o.o.x) * .35; o.o.z += (o.p.z - o.o.z) * .35; } }
+      for (const o of N) { const y = this.height(o.p.x, o.p.z, o.p.y) + .014; if (o.p.y < y) { o.p.y = y; o.o.x += (o.p.x - o.o.x) * .35; o.o.z += (o.p.z - o.o.z) * .35; } }
     } N[0].p.copy(a); if (b) N[NODES - 1].p.copy(b);
   }
   draw(ropes) {

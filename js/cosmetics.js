@@ -2,6 +2,7 @@
 import * as T from '../vendor/three.module.js';
 import { ITEMS } from './wallet.js';
 import { GIGA } from './ape.js';
+import { ink, words } from './theme.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), phong = (color, o = {}) => new T.MeshPhongMaterial({ color, shininess: 60, specular: 0x666666, ...o });
 const gold = () => phong(0xe2a010, { specular: 0xffe9a0, shininess: 110, emissive: 0x3d2600 });
 const put = (g, geo, m, p, r) => { const o = new T.Mesh(geo, m); o.position.set(...p); if (r) o.rotation.set(...r); g.add(o); return o; }, box = (...a) => new T.BoxGeometry(...a);
@@ -29,6 +30,18 @@ export function model(i, asset, shape = 0) { const g = new T.Group(), id = ITEMS
 export function dress(av, mask, asset) {
   const shape = av.shape === GIGA ? GIGA : 0, key = mask + shape * 256; if (av.worn === key) return; av.worn = key; for (const o of av.outfit || []) o.parent?.remove(o); av.outfit = []; av.cape = null;
   ITEMS.forEach((it, i) => { if (!(mask >> i & 1)) return; const back = it.slot === 'back', o = model(i, asset, shape); if (back && shape) { o.children[0].position.z = -.044; o.scale.x = 1.4; } /* a wider back, and further out */ o.userData.mine = !back && av.local; /* only for the camera: you would see it from the inside */ const part = av.parts[back ? 'Body' : 'Head']; o.position.copy(part.userData.pivot).negate(); part.add(o); av.outfit.push(o); if (back) av.cape = o.userData.cape; });
+}
+let mod = null; const label = () => mod ||= (() => { const c = document.createElement('canvas'), x = c.getContext('2d'), t = new T.CanvasTexture(c); c.width = 512; c.height = 132; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; ink(() => { x.fillStyle = '#000'; x.fillRect(0, 0, 512, 132); x.letterSpacing = '18px'; words(x, 'MOD', 265, 67, 112, '#fff'); t.needsUpdate = true; }); return t; })();
+/** The black bar moderators can wear over their eyes: MOD on the front, plain black around the sides. M: the meshes of the body it has to fit. */
+export function censorBar(M) {
+  const P = (M.Head_face || M.eyeL).geo.pos; let lo = 9, hi = -9, z = 0; for (let i = 1; i < P.length; i += 3) { lo = Math.min(lo, P[i]); hi = Math.max(hi, P[i]); } const eye = (lo + hi) / 2; // the monster has one big eye
+  for (const m of Object.values(M)) if (m.part === 'Head') for (let P = m.geo.pos, i = 0; i < P.length; i += 3) if (Math.abs(P[i]) < .11 && Math.abs(P[i + 1] - eye) < .036) z = Math.max(z, P[i + 2]);
+  const g = box(.27, .07, .075), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) if (i < 16 || i > 19) uv.setXY(i, .004, .02); /* only the front has the word on it */ const o = new T.Mesh(g, new T.MeshBasicMaterial({ map: label(), toneMapped: false })); o.position.set(0, eye, z + .020 - .0375); return o;
+}
+/** Puts the bar on a player or takes it off. Your own is only there for cameras. */
+export function blindfold(av, on, asset) {
+  if (on && av.bar?.userData.shape !== av.shape) { av.bar?.parent.remove(av.bar); const o = av.bar = censorBar(asset.shapes?.[av.shape] || asset.meshes); o.userData.shape = av.shape; o.position.sub(av.parts.Head.userData.pivot); av.parts.Head.add(o); }
+  if (av.bar) { av.bar.userData.on = on; av.bar.visible = on && !av.local; }
 }
 /** head: false when there is none left to wear a hat on. */
 export function showOutfit(av, on, dt, head = true) { for (const o of av.outfit || []) o.visible = on && !o.userData.mine && (head || o.parent !== av.parts.Head); if (on && av.cape && av.root.visible) av.cape.tick(dt); }

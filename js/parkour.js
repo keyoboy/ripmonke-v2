@@ -43,7 +43,7 @@ export function buildParkour(scene, phys) {
   const paint = () => flags.forEach((F, l) => F.forEach((m, i) => { if (m && !LEVELS[l][i].end) m.material.color.set(l === R.level && i <= R.stop ? 0x4dff5a : 0x8a8294); }));
   const start = l => { Object.assign(R, { level: l, t: 0, stop: 0, falls: 0, done: false, going: false }); paint(); }, spot = () => { if (R.level < 0) return { p: at((Math.random() - .5) * 2, S.y + 1, S.z + .6), yaw: 0 }; const o = LEVELS[R.level][R.stop]; return { p: at(o.x + (Math.random() - .5) * .3, o.y + 1, o.z + (R.stop ? 0 : .3)), yaw: 0 }; };
   return {
-    g, floor: -1e9, bg: 0x140a1e, fog: .013, run: R, portals: P, ends, spawn: () => { start(-1); return spot(); },
+    g, floor: -1e9, rough: true, bg: 0x140a1e, fog: .013, run: R, portals: P, ends, spawn: () => { start(-1); return spot(); },
     /** Every frame while you are here. goto(spot): put the player there. Returns the line over your head; leave() goes back to the game modes room. */
     play(dt, p, { goto, leave, say, sound }) {
       const enter = l => { start(l); sound.play('portal'); goto(spot()); };

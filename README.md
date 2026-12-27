@@ -27,7 +27,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 | Finger gun | Grip, index finger and thumb both up | |
 | Roll over in the air | Right stick, once you are off the ground | Arrow keys |
 | Voice chat | Press the right stick in | T |
-| Camera | Press the left stick in | C (V changes the view, B records) |
+| Camera | Press the left stick in | C (V changes the view, X flips it, B records) |
 | COOLSKI MENU | Y or X on the left hand | M |
 
 - **Dislocate** by twisting a limb, or hold the body with one hand and pull with the other. **Keep pulling** to rip it off.
@@ -42,7 +42,8 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
 - **SPEAR** (mod menu, BECOME MONSTER): steel spikes out of both fists instead of blades. Thrust them into an ape and it sticks; lift it, stack up to three, and pull back fast to drop them (mouse: hold the button to keep it on the spike). A hard thrust into another player takes the limb along.
 - **HURT PLAYERS** (same page): grab, rip, slice and smash other players like apes, organs included. The host only allows it for moderators; the player heals as usual.
-- **Menu tabs for moderators:** TELEPORT moves you, one player or everybody to any map without starting a round. It is also the only way into the **moderator den**, a hidden room with a board of who is where, and the **secret school** (`js/school.js`, pictures in `js/schoolart.js`): a hall, a classroom, a library, a gym and a canteen at night, with the light of every lamp painted on. It is built in the background while the menu is open. A portal leads back to the forest. APES spawns an ape in the colour you pick and switches ape AI on or off for the whole room (apes only live in the forest). COINS gives anybody in the room, or yourself, an amount or infinite coins. In somebody else's room the host checks the moderator's signed card (`net.js`, `admin`), and whoever gets coins checks it again.
+- **Menu tabs for moderators:** TELEPORT moves you, one player or everybody to any map without starting a round. It is also the only way into the **moderator den**, a hidden room with a board of who is where, and the **secret school** (`js/school.js`, pictures in `js/schoolart.js`): a hall, a classroom, a library, a gym and a canteen at night, with the light of every lamp painted on. It is built in the background while the menu is open. A portal leads back to the forest. APES spawns an ape in the colour you pick right where you are, on every map, and switches ape AI on or off for the whole room. Apes stop at edges, die in the acid and are gone once they fall out of a map; you only see the ones on your own map. COINS gives anybody in the room, or yourself, an amount or infinite coins. In somebody else's room the host checks the moderator's signed card (`net.js`, `admin`), and whoever gets coins checks it again.
+- **MOD CENSOR BAR** (mod menu, OTHER): a black bar over your eyes that says MOD. Everybody sees it, and so do your videos, but it never blocks your own view. The host only allows it for moderators.
 - **PLAYER MODELS** (mod menu): turn into **FLESHY**, the monster from Be the Monster, or the **ROBOT** (`source/Robot.blend`, converted by `tools/build_robot.py`). Everybody sees it, and both come apart like apes. Metal parts have cables and sparks instead of blood. The model stays on until you pick APE or lose the menu.
 - **GIGAMONK** (`source/GigaChad.blend`, converted by `tools/build_giga.py`): only moderators can hand it out, on the moderator website under **Gigamonk**. It has the same insides as an ape, bent to fit, and keeps the player's own fur colour. It stays until a moderator changes the player back.
 - **The menu** is behind the door in the big tree. Hold your hand on the scanner beside it (or click it). The door opens for Meta names listed under `MODERATORS` in `wrangler.toml`; the name comes from Meta through the Store app, so typing it doesn't help. For everybody else the scan asks the moderators: the scanner shows a code, and on the moderator website they allow or deny it under **Authorizer**. After a yes the door opens by itself. Shutting it locks it again.
@@ -92,9 +93,11 @@ Press the right stick in (or T) for the voice panel: **MY MIC**, **HEAR OTHERS**
 
 ## Camera
 
-Press the left stick in to hold the camera. Pick **first person** or **over the shoulder**, press **RECORD**, and put the camera away with the stick if you like: a small red light shows it is still recording. Videos are 1280×720 with the game's sound, up to 5 minutes each, and never leave the device by themselves.
+Press the left stick in to hold the camera. Pick **first person**, **over the shoulder** or **in my hand**, press **RECORD**, and put the camera away with the stick if you like: a small red light shows it is still recording. Videos are 1280×720 with the game's sound, up to 5 minutes each, and never leave the device by themselves.
 
-**SAVE** puts a video in the Downloads folder. Every video is also listed on the title screen, with Save, Share (where the browser can) and Delete. They are MP4 where the browser can make one, otherwise WebM. The code is in `js/film.js` and `js/camera.js`.
+**In my hand** puts the camera on a stick in your left hand (the right one when the left is gone). Pull the trigger of that hand, or press FLIP, and it turns around to film you: it finds your face, keeps the picture level, and its screen always faces you. That hand still walks, but doesn't grab or punch. Friends see the camera too, where it looks, and its red light while you record.
+
+**SAVE** puts a video in the Downloads folder. Every video is also listed on the title screen, with Save, Share (where the browser can) and Delete. They are MP4 where the browser can make one, otherwise WebM. The code is in `js/film.js`, `js/camera.js` and `js/vlog.js`.
 
 ## Changing things
 
@@ -105,7 +108,7 @@ Press the left stick in to hold the camera. Pick **first person** or **over the 
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` with three (the player models), `school.cjs`, which walks into every corner of the school, `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs`, `authorizer.cjs` and `giga.cjs` also need the server from `server/`, started fresh for each of them.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `school.cjs`, which walks into every corner of the school, `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs`, `authorizer.cjs` and `giga.cjs` also need the server from `server/`, started fresh for each of them.
 
 ## Reports and bans
 

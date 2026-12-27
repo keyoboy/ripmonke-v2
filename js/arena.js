@@ -17,10 +17,10 @@ import { C, words } from './theme.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { parkour: buildParkour, lounge: (s, p, g) => buildLounge(s, p, () => g.net.everyone().map(o => ({ name: o.name, y: (o.id === g.net.me ? g.me : g.players.get(o.id)?.cur)?.head.p.y ?? 0 }))), acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER SMASHED YOUR HEAD!', left: 'YOU LEFT THE ROUND' };
 
 export class Arena {
-  /** g: { scene, monster (see monster.js), lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id) } */
+  /** g: { scene, monster (see monster.js), lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, turnTo(yaw), names(id), apes() -> what the apes in this map are made of (see ApeView.blobs), flood(y, dt): the acid stands that high } */
   constructor(g) {
     this.g = g; const home = V(-4.35, g.height(-4.35, -.1) - .02, -.1); this.gate = portal(g.lobby, 'forest', home, V(0, 0, 1)); for (let k = 0; k < 9; k++) g.phys.addBox(home.clone().applyMatrix4(new T.Matrix4()).add(V(0, .93 + Math.sin(k / 8 * Math.PI) * 1.02, 0).add(V(Math.cos(k / 8 * Math.PI) * 1.02, 0, 0).applyQuaternion(this.gate.g.quaternion))), [.12, .12, .12], this.gate.g.quaternion);
-    this.places = {}; this.area = 'forest'; this.mine = null; this.cool = 1; this.plan = null; this.info = Object.fromEntries(MODES.map(m => [m, { m, ph: 'idle', time: 0, ids: [], last: '' }])); this.sky = { bg: g.scene.background, fog: g.scene.fog }; this.charge = 1; this.home = null; this.count = null; this.touring = false; this.deaf = 0;
+    this.places = {}; this.area = 'forest'; this.mine = null; this.cool = 1; this.plan = null; this.info = Object.fromEntries(MODES.map(m => [m, { m, ph: 'idle', time: 0, ids: [], last: '' }])); this.sky = { bg: g.scene.background, fog: g.scene.fog }; this.charge = 1; this.home = null; this.count = null; this.touring = false; this.deaf = 0; this.heights = new Map();
     this.hud = this.makeHud(); g.scene.add(this.hud); this.veil = new T.Mesh(new T.SphereGeometry(.3, 16, 12), new T.MeshBasicMaterial({ color: 0xffffff, side: T.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); this.veil.renderOrder = 50; this.veil.visible = false; g.scene.add(this.veil);
     loadHound().then(a => { this.houndAsset = a; if (this.places.blackout) this.addHound(); }).catch(e => console.warn(e)); this.suit = g.monster ? new Suit(g.scene, g.monster) : null; this.reset();
   }
@@ -35,6 +35,11 @@ export class Arena {
   place(a) {
     const g = this.g; if (a === 'forest') return null; if (a === 'school') this.ahead(Infinity); if (!this.places[a]) { this.places[a] = a === 'hub' ? buildHub(g.scene, g.phys) : BUILD[a](g.scene, g.phys, g, this); if (a === 'blackout') this.addHound(); g.phys.step(1 / 72); } return this.places[a];
   }
+  /** Gets a place ready for apes, which need its ground even when whoever runs the room has never been there. False while it is still being built. */
+  ready(a) {
+    if (a === 'forest') return true; if (!this.places[a]) { if (a === 'school') this.ahead(6); else this.place(a); const P = this.places[a]; if (!P) return false; P.g.visible = a === this.area; if (a === 'hex' && this.info.hex.ph === 'play') for (const i of this.rounds.hex.tiles.keys()) P.drop(i); }
+    if (a === 'hex' && this.places.hex.going.size && !['play', 'over'].includes(this.info.hex.ph)) this.places.hex.reset(); return true;
+  }
   /** The school is by far the biggest place. It is built a few milliseconds at a time while a moderator has the menu open, so that going there doesn't stop the picture. */
   ahead(ms = 3) {
     if (this.places.school) return; const { scene, phys } = this.g, end = performance.now() + ms; this.raising ||= raiseSchool(scene, phys, this.g); do { const r = this.raising.next(); if (r.done) { this.places.school = r.value; this.raising = null; phys.step(1 / 72); return; } } while (performance.now() < end);
@@ -43,10 +48,14 @@ export class Arena {
   /** Puts the player somewhere else, facing `yaw`. */
   to(a, slot = 0) {
     const g = this.g, P = this.place(a), was = this.area, s = P ? P.spawn(slot) : { p: this.gate.at.clone().add(V(0, 1, 0)).addScaledVector(V(0, 0, 1).applyQuaternion(this.gate.g.quaternion), 1.3), yaw: Math.PI + Math.atan2(V(0, 0, 1).applyQuaternion(this.gate.g.quaternion).x, V(0, 0, 1).applyQuaternion(this.gate.g.quaternion).z) };
-    if (a !== was) this.touring = false; this.area = a; this.cool = 1.2; g.turnTo(s.yaw, s.p); g.lobby.visible = a === 'forest'; for (const [k, p] of Object.entries(this.places)) p.g.visible = k === a;
+    if (a !== was) { this.touring = false; g.fx.moved(); this.heights.clear(); } this.area = a; this.cool = 1.2; g.turnTo(s.yaw, s.p); g.lobby.visible = a === 'forest'; for (const [k, p] of Object.entries(this.places)) p.g.visible = k === a;
     g.scene.background = P ? new T.Color(P.bg) : this.sky.bg; g.scene.fog = P ? (P.fog ? new T.FogExp2(P.bg, P.fog) : null) : this.sky.fog; this.veil.material.color.set(a === 'blackout' ? 0 : 0xffffff); this.veil.material.opacity = 1; if (was !== a) { g.sound.play('portal'); g.buzz(0, .7, 140); g.buzz(1, .7, 140); } this.quitAt = 0; g.moved();
   }
-  floor(x, z) { const P = this.places[this.area]; return P ? P.floor : this.g.height(x, z); }
+  /** The height of the ground below a point. The forest and the flat places simply know it. In the others a ray looks for it, once for every quarter of a metre unless it has to be exact. */
+  floor(x, z, y, exact) {
+    const P = this.places[this.area]; if (!P) return this.g.height(x, z); if (!P.rough || !(y > -1e6)) return P.floor; const find = (x, z, y) => { const d = this.g.phys.ground({ x, y, z }, 40); return d === null ? P.floor : y - d; }; if (exact) return find(x, z, y + .5);
+    if (this.seen !== P.changed || this.heights.size > 2e4) { this.heights.clear(); this.seen = P.changed; } const i = Math.round(x * 4), k = Math.round(z * 4), l = Math.floor(y * 2), key = ((i + 4096) * 8192 + k + 4096) * 4096 + l + 2048; let h = this.heights.get(key); if (h === undefined) this.heights.set(key, h = find(i / 4, k / 4, l / 2 + .8)); return h;
+  }
   /** The ground below, for blob shadows; null over a drop. */
   under(p) { if (areaAt(p.y) === 'forest') return this.g.height(p.x, p.z); const d = this.g.phys.ground(p, 3); return d === null ? null : p.y - d; }
   get playing() { return MODES.includes(this.area); }
@@ -101,7 +110,7 @@ export class Arena {
   on(m) {
     const { net, say, sound, loco, me, fx, buzz } = this.g, own = m.id === net.me, here = m.m === this.area;
     if (m.t === 'g') {
-      const I = this.info[m.m]; if (!I) return; const was = I.ph; Object.assign(I, m); if (this.touring && here && was !== m.ph) { if (m.m === 'hex' && m.ph === 'play') this.places.hex.reset(); if (m.m === 'blackout') { this.hound?.show(m.ph === 'play'); this.fresh = true; } } if (this.deaf > 0) return; if (m.m === 'monster') return this.hunt(m, was); const s = m.ids.find(x => x[0] === net.me);
+      const I = this.info[m.m]; if (!I) return; const was = I.ph; Object.assign(I, m); if (m.m === 'hex' && was !== m.ph && m.ph === 'play' && (this.touring || !here)) this.places.hex?.reset(); if (this.touring && here && was !== m.ph) { if (m.m === 'blackout') { this.hound?.show(m.ph === 'play'); this.fresh = true; } } if (this.deaf > 0) return; if (m.m === 'monster') return this.hunt(m, was); const s = m.ids.find(x => x[0] === net.me);
       if (s && s[1] && this.mine !== m.m && (m.ph === 'wait' || m.ph === 'play')) { this.mine = m.m; this.to(m.m, m.ids.findIndex(x => x[0] === net.me)); if (m.m === 'hex') this.places.hex.reset(); if (m.m === 'blackout') { this.places.blackout.reset(); this.hound?.show(false); const vr = this.g.input.vr; Dots.px.value = vr ? 1.7 : 1.1; say(vr ? 'HOLD RIGHT TRIGGER TO SCAN' : 'HOLD LEFT CLICK TO SCAN', 4); this.next = [4, vr ? 'A OR B: BIG SCAN' : 'RIGHT CLICK: BIG SCAN', 3, 'IT CAN HEAR BIG SCANS']; } if (m.m === 'acid') say('CLIMB! PUNCH THE OTHERS OFF!', 6); if (m.m === 'hex') say("KEEP MOVING! TILES DROP BEHIND YOU", 6); }
       if (this.mine === m.m && was !== m.ph) { if (m.ph === 'play') { this.purse = this.got = 0; say('GO!', 1.5); sound.play('go'); if (m.m === 'blackout') this.hound?.show(true), this.fresh = true; } if (m.ph === 'idle') { this.mine = null; if (this.area === m.m) this.home = .01; } }
       return;
@@ -118,14 +127,14 @@ export class Arena {
     if (m.t === 'hound') { if (this.area === 'blackout' && this.hound && !(this.hound.scare > 0)) { this.hound.aim(m.d[0], m.d[1], m.d[2], m.s, this.fresh); this.fresh = false; } return; }
     if (m.t === 'roar' && here && this.hound) sound.play('roar', this.hound.p.clone().setY(AREA.blackout + 2));
   }
-  simulate(dt) { for (const [id, t] of this.whole) if (t > dt) this.whole.set(id, t - dt); else { this.whole.delete(id); this.g.renew(id); } if (this.rounds) for (const m of MODES) this.rounds[m].step(dt); }
+  simulate(dt) { const A = this.info.acid; if (A.ph === 'play' || A.ph === 'over') this.g.flood(AREA.acid + acidAt(A.time), dt); for (const [id, t] of this.whole) if (t > dt) this.whole.set(id, t - dt); else { this.whole.delete(id); this.g.renew(id); } if (this.rounds) for (const m of MODES) this.rounds[m].step(dt); }
   // ---- lidar
   others() { const L = []; for (const p of this.g.players.values()) if (p.ready && areaAt(p.cur.head.p.y) === 'blackout') L.push(p.cur.head.p); return L; }
   burst() { if (this.area !== 'blackout') return false; if (this.charge < 1) { this.g.sound.play('deny'); return true; } this.charge = 0; this.bang = 9; this.g.sound.play('ping'); this.g.buzz(1, 1, 220); this.ask('noise'); return true; }
   lidar(dt) {
     const { me, input, sound, buzz } = this.g, F = this.places.blackout, H = me.hands[1], vr = input.vr, o = vr ? H.p.clone() : me.head.p.clone(), d = V(0, 0, -1).applyQuaternion(vr ? H.q : me.head.q); this.charge = Math.min(1, this.charge + dt / 5); F.hound = this.hound;
-    const on = input.playing && !(this.hound?.scare > 0) && (vr ? input.trig[1] : input.scan); if (on) { F.scan(o, d, .30, Math.min(60, Math.ceil(dt * 2600)), this.others()); this.hiss = (this.hiss || 0) - dt; if (this.hiss < 0) { this.hiss = .13; sound.play('scan', null, .5); buzz(1, .15, 20); } }
-    if (this.bang > 0) { this.bang--; F.scan(me.head.p.clone(), V(0, 0, -1).applyQuaternion(me.head.q), 1.15, 260, this.others()); }
+    const on = input.playing && !(this.hound?.scare > 0) && (vr ? input.trig[1] : input.scan); if (on) { F.scan(o, d, .30, Math.min(60, Math.ceil(dt * 2600)), this.others(), this.g.apes()); this.hiss = (this.hiss || 0) - dt; if (this.hiss < 0) { this.hiss = .13; sound.play('scan', null, .5); buzz(1, .15, 20); } }
+    if (this.bang > 0) { this.bang--; F.scan(me.head.p.clone(), V(0, 0, -1).applyQuaternion(me.head.q), 1.15, 260, this.others(), this.g.apes()); }
   }
   // ---- every frame
   tick(dt) {
@@ -133,7 +142,7 @@ export class Arena {
     if (this.home !== null && (this.home -= dt) <= 0) { this.home = null; this.hound?.show(false); if (this.area === 'monster') this.warp(0); else if (this.playing) { this.to('hub'); if (this.got) { say(`+${this.got} COINS`, 3); this.got = 0; } } }
     const p = me.head.p; if (g.input.playing && this.cool < 0) { if (this.area === 'forest' && this.gate.through(p)) this.to('hub'); else if (this.area === 'lounge' || this.area === 'school') { if (this.places[this.area].back.through(p)) this.to('forest'); else if (areaAt(p.y) !== this.area) this.to(this.area); } else if (this.area === 'hub') { const P = this.places.hub.portals; for (const [k, o] of Object.entries(P)) if (o.through(p)) { this.cool = 1; if (k === 'back') this.to('forest'); else if (k === 'parkour') this.to('parkour'); else { const I = this.info[k]; if (k === 'monster' || I.ph === 'idle' || (I.ph === 'wait' && I.time < WAIT - 1.6)) this.ask('go', { m: k }); else { sound.play('deny'); say('WAIT FOR THIS ROUND TO END', 2.5); this.cool = 2; } } break; } } }
     const alive = I => I.ids.filter(x => x[1]).length; if (this.area === 'hub') this.places.hub.portals.parkour.label.write('3 LEVELS OVER THE VOID'); if (this.area === 'hub') for (const m of MODES) { const I = this.info[m], L = this.places.hub.portals[m].label; L.write(m === 'monster' ? (I.ph === 'play' ? `ROUND ON, ${I.ids.length} INSIDE` : I.ids.length ? `${I.ids.length} INSIDE` : 'WALK IN TO PLAY') : I.ph === 'wait' ? `STARTS IN ${Math.max(0, Math.ceil(WAIT - I.time))}` : I.ph === 'play' ? `${alive(I)} LEFT` : I.last || 'WALK IN TO PLAY'); }
-    const P = this.places[this.area]; if (P?.tick) P.tick(dt, this.info[this.area]); let text = ''; this.pay(dt); if (this.area === 'hub') text = `${g.wallet.purse} COINS`;
+    const P = this.places[this.area]; if (P?.tick) P.tick(dt, this.info[this.area]); if (this.area !== 'hex') this.places.hex?.tick(dt); /* apes may be standing on those tiles */ let text = ''; this.pay(dt); if (this.area === 'hub') text = `${g.wallet.purse} COINS`;
     if (this.area === 'parkour' && g.input.playing && this.cool < .9) text = P.play(dt, p, { goto: s => { this.cool = 1.2; g.turnTo(s.yaw, s.p); this.veil.material.color.set(0xffffff); this.veil.material.opacity = .8; g.moved(); }, leave: () => this.to('hub'), say, sound });
     if (this.area === 'monster' && !this.touring) text = this.hunted(dt, this.info.monster, p);
     else if (this.playing) {

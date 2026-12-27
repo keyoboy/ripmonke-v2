@@ -47,5 +47,5 @@ export function buildCanyon(scene, phys) {
   void main(){ vec2 p=w.xz; float a=n(p*.7+vec2(uT*.25,-uT*.2))*.6+n(p*2.1-vec2(uT*.5,uT*.3))*.4; vec2 c=floor(p*1.4),q=fract(p*1.4)-.5; float k=h(c),b=fract(uT*.45+k); float ring=smoothstep(.05,.0,abs(length(q-(vec2(h(c+3.),h(c+7.))-.5)*.4)-b*.26))*(1.-b)*step(.55,k); vec3 col=mix(vec3(.10,.42,.02),vec3(.62,1.,.08),smoothstep(.3,.75,a)); col+=ring*vec3(.8,1.,.4); gl_FragColor=vec4(col,.93);
   #include <colorspace_fragment>
   }` })); acid.position.copy(O).setY(AREA.acid - 1.2); g.add(acid);
-  return { g, acid, spawn: acidSpawn, floor: AREA.acid - .12, bg: 0xf3b27a, fog: .0075, tick(dt, round) { acid.position.y = AREA.acid + (round.ph === 'play' || round.ph === 'over' ? acidAt(round.time) : -1.2); } };
+  return { g, acid, spawn: acidSpawn, floor: AREA.acid - .12, rough: true, bg: 0xf3b27a, fog: .0075, tick(dt, round) { acid.position.y = AREA.acid + (round.ph === 'play' || round.ph === 'over' ? acidAt(round.time) : -1.2); } };
 }

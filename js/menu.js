@@ -32,11 +32,11 @@ export function coolskiMenu(state, net, round, admin) {
     p.text('INFINITE COINS', 50, 582, 28, C.dim); p.button('inf', 'GIVE', 50, 610, 324, 96, give({ inf: true }), { size: 38, col: C.gold }); p.button('noinf', 'TAKE AWAY', 386, 610, 324, 96, give({ inf: false }), { size: 38 }); p.text(note, 380, 770, 28, C.good, 'center', 660);
   };
   const apes = () => {
-    const can = admin.area() === 'forest'; p.text(can ? 'TAP A COLOUR TO SPAWN AN APE' : 'APES ONLY LIVE IN THE FOREST. TELEPORT THERE FIRST', 380, 150, 27, can ? C.dim : C.bad, 'center', 660);
-    COLORS.forEach((c, i) => p.button('c' + i, DYES[i], 50 + (i % 4) * 168, 184 + Math.floor(i / 4) * 116, 156, 104, () => admin.spawn(i), { fill: c || '#8b2be2', col: [3, 6, 9].includes(i) ? '#111' : '#fff', stroke: '#0008', size: 25, disabled: !can }));
-    p.button('any', 'RANDOM', 50 + 3 * 168, 184 + 2 * 116, 156, 104, () => admin.spawn(-1), { size: 25, disabled: !can });
+    p.text('TAP A COLOUR TO SPAWN AN APE WHERE YOU ARE', 380, 150, 27, C.dim, 'center', 660);
+    COLORS.forEach((c, i) => p.button('c' + i, DYES[i], 50 + (i % 4) * 168, 184 + Math.floor(i / 4) * 116, 156, 104, () => admin.spawn(i), { fill: c || '#8b2be2', col: [3, 6, 9].includes(i) ? '#111' : '#fff', stroke: '#0008', size: 25 }));
+    p.button('any', 'RANDOM', 50 + 3 * 168, 184 + 2 * 116, 156, 104, () => admin.spawn(-1), { size: 25 });
     p.toggle('ai', 'APE AI', 556, !admin.still(), () => admin.setStill(!admin.still())); p.text(admin.still() ? 'APES STAND STILL. YOU CAN STILL HIT AND RIP THEM.' : 'APES WALK, WAVE AND RUN AWAY.', 380, 676, 24, C.dim, 'center', 660);
-    p.button('clear', 'CLEAR ALL APES', 50, 712, 660, 88, admin.clear, { size: 34, fill: C.kill }); p.text('UP TO 8 AT ONCE', 380, 832, 24, C.dim, 'center');
+    p.button('clear', 'CLEAR ALL APES', 50, 712, 660, 88, admin.clear, { size: 34, fill: C.kill }); p.text('IT WORKS IN EVERY MAP. UP TO 8 AT ONCE.', 380, 832, 24, C.dim, 'center', 660);
   };
   const models = () => {
     SHAPES.slice(0, 3).forEach((s, i) => { const y = 148 + i * 222, on = admin.shape() === i; p.button('model' + i, '', 50, y, 660, 208, () => admin.become(i), { stroke: on ? C.good : undefined }); hole(p.x, 60, y + 10, 220, 188, on ? C.good : C.line); if (faces?.naturalWidth) p.x.drawImage(faces, i * 220, 6, 220, 188, 60, y + 10, 220, 188); p.text(s + (on ? ' ✓' : ''), 306, y + 84, 58, on ? C.good : C.text, 'left', 390); p.text(LOOKS[i], 306, y + 142, 23, C.dim, 'left', 390); });
@@ -58,7 +58,7 @@ export function coolskiMenu(state, net, round, admin) {
     if (page === 'apes') { p.title('APES'); apes(); back(); }
     if (page === 'coins') { p.title('COINS'); coins(); back(); }
     if (page === 'models') { p.title('PLAYER MODELS'); models(); back(); }
-    if (page === 'other') { p.title('OTHER'); p.toggle('plat', 'PLATFORMS', 160, state.platforms, flip('platforms')); p.toggle('speed', 'SPEED BOOST', 274, state.speed, flip('speed')); p.toggle('arms', 'LONG ARMS', 388, state.longArms, flip('longArms')); p.toggle('punch', 'SUPER PUNCH', 502, state.superPunch, flip('superPunch')); p.toggle('smash', 'HEAD SMASH FIST', 616, state.headSmash, flip('headSmash')); p.text('ONE PUNCH BURSTS AN APE HEAD, OR A PLAYER IN ACID AND HEXAGONS', 380, 744, 22, C.dim, 'center', 680); p.text('PLATFORMS: SQUEEZE GRIP IN MID-AIR', 380, 784, 25, C.dim, 'center'); back(); }
+    if (page === 'other') { p.title('OTHER'); p.toggle('plat', 'PLATFORMS', 140, state.platforms, flip('platforms')); p.toggle('speed', 'SPEED BOOST', 240, state.speed, flip('speed')); p.toggle('arms', 'LONG ARMS', 340, state.longArms, flip('longArms')); p.toggle('punch', 'SUPER PUNCH', 440, state.superPunch, flip('superPunch')); p.toggle('smash', 'HEAD SMASH FIST', 540, state.headSmash, flip('headSmash')); p.toggle('bar', 'MOD CENSOR BAR', 640, state.bar, flip('bar')); p.text('PLATFORMS: SQUEEZE GRIP IN MID-AIR', 380, 764, 22, C.dim, 'center', 680); p.text('HEAD SMASH: ONE PUNCH BURSTS AN APE, OR A PLAYER IN ACID AND HEXAGONS', 380, 798, 22, C.dim, 'center', 680); p.text('CENSOR BAR: OTHERS AND YOUR CAMERA SEE IT OVER YOUR EYES', 380, 832, 22, C.dim, 'center', 680); back(); }
     if (page === 'monster') { lurker(p.x, 380, 762, 78); p.title('BECOME MONSTER'); p.toggle('blades', 'BECOME BLADES', 146, state.blades, swap('blades', 'spear')); p.text('SWING TO SLICE. HOLD TRIGGER TO CUT YOURSELF TOO.', 380, 262, 24, C.dim, 'center', 660); p.toggle('spear', 'SPEAR', 296, state.spear, swap('spear', 'blades')); p.text('STAB TO SKEWER APES AND PLAYERS. PULL BACK FAST TO DROP.', 380, 412, 24, C.dim, 'center', 670); p.toggle('hurt', 'HURT PLAYERS', 446, state.hurt, flip('hurt')); p.text('RIP LIMBS, HEADS AND ORGANS OUT OF OTHER PLAYERS,', 380, 562, 24, C.dim, 'center', 660); p.text('THE SAME WAY AS APES. THEY CAN HEAL THEMSELVES.', 380, 596, 24, C.dim, 'center', 660); back(); }
   };
   if (faces) faces.onload = () => p.refresh(); p.home = go('home'); return p;

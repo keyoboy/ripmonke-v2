@@ -13,7 +13,7 @@ class Sparks {
   burst(p, d, n, speed) { while (n-- > 0) { const o = this.list[this.i = (this.i + 1) % 180]; o.on = true; o.p.copy(p); o.v.set(R(-1, 1), R(-.5, 1.1), R(-1, 1)).add(d).multiplyScalar(speed * R(.3, 1.2)); o.t = 0; o.life = R(.18, .75); o.s = R(.0012, .0028); } }
   update(dt) {
     let k = 0; for (const o of this.list) {
-      if (!o.on) continue; o.t += dt; if (o.t > o.life) { o.on = false; continue; } o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); const y = this.height(o.p.x, o.p.z) + .004; if (o.p.y < y) { o.p.y = y; o.v.set(o.v.x * .6, Math.abs(o.v.y) * .45, o.v.z * .6); }
+      if (!o.on) continue; o.t += dt; if (o.t > o.life) { o.on = false; continue; } o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); const y = this.height(o.p.x, o.p.z, o.p.y) + .004; if (o.p.y < y) { o.p.y = y; o.v.set(o.v.x * .6, Math.abs(o.v.y) * .45, o.v.z * .6); }
       const u = o.t / o.life, sp = o.v.length(), w = o.s * (1 - u * .6); Q.setFromUnitVectors(UP, S.copy(o.v).divideScalar(sp || 1)); this.mesh.setColorAt(k, this.c.setRGB(1, .92 - .68 * u, .62 * (1 - u) ** 2)); this.mesh.setMatrixAt(k++, M.compose(o.p, Q, S.set(w, w + sp * .012, w)));
     }
     this.mesh.count = k; if (k) this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true;
@@ -21,6 +21,7 @@ class Sparks {
 }
 
 export class Fx {
+  /** height(x, z, y, exact): the ground below that point. */
   constructor(scene, height, sound) {
     this.height = height; this.sound = sound; this.look = null; /* a ray test against the world, so that walls and trees get bloody too */ this.later = []; this.at = () => null; this.spots = Array.from({ length: 16 }, () => V(0, 0, 1e9)); this.spot = 0; this.wide = Array.from({ length: 12 }, () => V(0, 0, 1e9)); this.big = 0;
     this.marks = new Marks(scene, height); this.mist = new Mist(scene); this.bits = new Bits(scene, height); this.guts = new Guts(scene, height);
@@ -49,19 +50,23 @@ export class Fx {
     }
   }
   /** Blood that keeps coming where something bleeds close to the ground. */
-  pool(a, b, r, s) { const q = this.at(a, b, r); if (q && q.y - this.height(q.x, q.z) < .42) { this.marks.add(q, s, { cell: 6, grow: R(8, 14), lasts: 320 }); this.wide[this.big = (this.big + 1) % 12].set(q.x, (s * .27) ** 2, q.z); } }
+  pool(a, b, r, s) { const q = this.at(a, b, r); if (q && q.y - this.height(q.x, q.z, q.y) < .42) { this.marks.add(q, s, { cell: 6, grow: R(8, 14), lasts: 320 }); this.wide[this.big = (this.big + 1) % 12].set(q.x, (s * .27) ** 2, q.z); } }
   /** Tears well up at the eyes, roll down the cheeks and drip off. */
   cryStep(dt, bodyAt) {
-    for (const [a, w] of this.weep) { w.t -= dt; w.acc += dt * 11; if (w.t < 0 || !bodyAt(a, 1, [0, 0, 0])) { this.weep.delete(a); continue; } while (w.acc > 1) { w.acc--; const o = this.tears[this.tn = (this.tn + 1) % 90], e = this.eyes[Math.random() < .5 ? 0 : 1]; if (!e) break; Object.assign(o, { on: true, t: 0, a, r: [e[0] + R(-.008, .008), e[1], e[2]], s: R(.0045, .0075), roll: R(.22, .4) }); } }
+    for (const [a, w] of this.weep) { w.t -= dt; w.acc += dt * 11; if (w.t < 0) { this.weep.delete(a); continue; } if (!bodyAt(a, 1, [0, 0, 0])) { w.acc = 0; continue; } /* no head left, or too far away to see */ while (w.acc > 1) { w.acc--; const o = this.tears[this.tn = (this.tn + 1) % 90], e = this.eyes[Math.random() < .5 ? 0 : 1]; if (!e) break; Object.assign(o, { on: true, t: 0, a, r: [e[0] + R(-.008, .008), e[1], e[2]], s: R(.0045, .0075), roll: R(.22, .4) }); } }
     this.tears.forEach((o, i) => {
       if (!o.on) return; o.t += dt; const was = o.p.clone(), roll = o.t < o.roll && bodyAt(o.a, 1, [o.r[0] * (1 + o.t * .5), o.r[1] - o.t * .24, o.r[2] + o.t * .02]);
       if (roll) { o.p.copy(roll); if (o.t > dt) o.v.copy(roll).sub(was).divideScalar(dt).clampLength(0, 3); } else { o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); }
-      if (o.t > 2.5 || o.p.y < this.height(o.p.x, o.p.z)) { o.on = false; this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); return; }
+      if (o.t > 2.5 || o.p.y < this.height(o.p.x, o.p.z, o.p.y)) { o.on = false; this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); return; }
       this.wet.setMatrixAt(i, M.compose(o.p, Q.identity(), S.set(o.s, o.s * (roll ? 1.9 : 1.4), o.s)));
     }); this.wet.instanceMatrix.needsUpdate = true;
   }
   clear() { this.weep.clear(); this.frozen.clear(); this.spurts.length = this.ropes.length = this.later.length = this.arcs.length = 0; this.marks.clear(); this.mist.clear(); this.bits.clear(); for (const p of [...this.spots, ...this.wide]) p.set(0, 0, 1e9); }
-  /** bodyAt(ape, body, rest) -> world point or null */
+  /** You are somewhere else now. What was still in the air there must not land here. */
+  moved() { this.spurts.length = this.ropes.length = this.later.length = this.arcs.length = 0; for (const o of [...this.p, ...this.tears]) o.on = false; for (let i = 0; i < this.tears.length; i++) this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); this.mist.clear(); this.bits.clear(); for (const p of [...this.spots, ...this.wide]) p.set(0, 0, 1e9); }
+  /** News from another map: nothing to see or hear, but the faces there still have to be right when you come by. */
+  far(f) { if (f.k === 'voice') this.weep.set(f.a, { t: 3, mood: f.v === 'scream' || f.v === 'yelp' ? 'scream' : 'cry', acc: 0 }); if (f.k === 'die') { if (this.weep.has(f.a)) this.frozen.set(f.a, this.weep.get(f.a).mood); this.weep.delete(f.a); } }
+  /** bodyAt(ape, body, rest) -> world point, or null when it is gone or in another map */
   update(dt, bodyAt) {
     this.at = bodyAt; this.cryStep(dt, bodyAt); const due = this.later.filter(l => (l.t -= dt) <= 0); if (due.length) { this.later = this.later.filter(l => l.t > 0); for (const l of due) l.go(); }
     for (const s of this.spurts) { s.t += dt; const beat = Math.max(0, Math.sin(s.t * 9)) * Math.exp(-s.t * .35); s.acc += dt * (150 * beat + 3.5 * Math.exp(-s.t * .11)); // it spurts with the heart, then only drips
@@ -70,7 +75,7 @@ export class Fx {
     for (const o of this.arcs) { o.t += dt; if ((o.next -= dt) > 0) continue; o.next = R(.05, .7) * (1 + o.t * .25); const p = bodyAt(o.a, o.b, o.r); if (!p) { o.t = 99; continue; } this.sparks.burst(p, V(0, .15, 0), Math.round(R(3, 11)), 1.7); this.sound.play('zap', p, R(.25, .6)); } this.arcs = this.arcs.filter(o => o.t < 11); this.sparks.update(dt);
     let k = 0; for (const o of this.p) {
       if (!o.on) continue; o.t += dt; o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt);
-      if (o.p.y < this.height(o.p.x, o.p.z) || o.t > 3) { o.on = false; if (o.t <= 3 && (o.s > .0045 || Math.random() < .3)) this.land(o); continue; }
+      if (o.p.y < this.height(o.p.x, o.p.z, o.p.y) || o.t > 3) { o.on = false; if (o.t <= 3 && (o.s > .0045 || Math.random() < .3)) this.land(o); continue; }
       const sp = o.v.length(); Q.setFromUnitVectors(UP, S.copy(o.v).divideScalar(sp || 1)); this.drops.setMatrixAt(k++, M.compose(o.p, Q, S.set(o.s, o.s * Math.min(5, 1 + sp * .0028 / Math.max(.002, o.s)), o.s)));
     } this.drops.count = k; if (k) this.drops.instanceMatrix.needsUpdate = true;
     this.mist.update(dt); this.bits.update(dt, (p, v) => this.marks.add(p, R(.05, .13), { along: S.set(v.x, 0, v.z).clone(), cell: 3 }));
@@ -95,7 +100,7 @@ export class Fx {
       if (f.b && f.r && f.k !== 'squelch') for (const b of f.b) { if (tin.includes(b)) continue; const c = centre(f.a, b); if (c) this.spurts.push({ a: f.a, b, r: f.r, c, t: 0, acc: 0 }); } if (this.spurts.length > 12) this.spurts.splice(0, this.spurts.length - 12);
     }
     if (f.k === 'voice') { s.voice(f.a, f.v, p); this.weep.set(f.a, { t: 3, mood: f.v === 'scream' || f.v === 'yelp' ? 'scream' : 'cry', acc: this.weep.get(f.a)?.acc || 0 }); }
-    if (f.k === 'die') { s.quiet(f.a); if (this.weep.has(f.a)) this.frozen.set(f.a, this.weep.get(f.a).mood); this.weep.delete(f.a); this.wait(1.8, () => this.pool(f.a, 0, [0, .18, 0], R(.7, 1))); if (f.p) s.play('die', p); } if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'heal') s.play('heal', p); if (f.k === 'morph') { s.play('morph', p); this.mist.puff(p, V(0, .5, 0), 7, .22); this.burst(p, V(0, .4, 0), 26, 2.2); this.sparks.burst(p, V(0, .3, 0), 24, 2.4); } if (f.k === 'join') { s.play('squelch', p, .7); s.play('unlock', p, .35); this.burst(p, V(0, .3, 0), 5, 1); } if (f.k === 'thump') s.play('thump', p, .8); if (f.k === 'grab') s.play('grab', p, .5);
+    if (f.k === 'die') { s.quiet(f.a); if (this.weep.has(f.a)) this.frozen.set(f.a, this.weep.get(f.a).mood); this.weep.delete(f.a); this.wait(1.8, () => this.pool(f.a, 0, [0, .18, 0], R(.7, 1))); if (f.p) s.play('die', p); } if (f.k === 'spawn') s.play('spawn', p); if (f.k === 'melt') { s.play('sizzle', p); this.mist.puff(p, V(0, .6, 0), 4, .2); } if (f.k === 'heal') s.play('heal', p); if (f.k === 'morph') { s.play('morph', p); this.mist.puff(p, V(0, .5, 0), 7, .22); this.burst(p, V(0, .4, 0), 26, 2.2); this.sparks.burst(p, V(0, .3, 0), 24, 2.4); } if (f.k === 'join') { s.play('squelch', p, .7); s.play('unlock', p, .35); this.burst(p, V(0, .3, 0), 5, 1); } if (f.k === 'thump') s.play('thump', p, .8); if (f.k === 'grab') s.play('grab', p, .5);
   }
 }
 

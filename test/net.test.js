@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert';
-import { Net, BanList, makeCode, cleanCode, packPose, readPose, packBodies, readBodies } from '../js/net.js';
+import { Net, BanList, makeCode, cleanCode, packPose, readPose, packPoses, readPoses, packBodies, readBodies } from '../js/net.js';
 const store = () => { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; };
 // in-memory stand-in for PeerJS
 function fakePeers() { const reg = new Map(); class E { constructor() { this.h = {}; } on(k, f) { (this.h[k] ??= []).push(f); } emit(k, v) { (this.h[k] || []).forEach(f => f(v)); } }
@@ -43,4 +43,13 @@ test('every new card counts, even when two come right after each other, and one 
   const Peer = fakePeers(), suited = [], seen = [], h = mk(Peer, 'hosthost1', { suited: id => suited.push(h.peers.get(id).giga) }); h.patience = 60; h.gate = async card => { seen.push(card); if (card === 'E') await wait(40); return { p: 'p1', n: 'ANNA', g: /G/.test(card) ? 1 : 0 }; }; h.host(); await wait();
   const c = mk(Peer, 'friend001'); c.card = 'A'; c.join(h.code); await wait(); const P = [...h.peers.values()][0]; assert.equal(P.giga, false); c.send({ t: 'card', card: 'BG' }); c.send({ t: 'card', card: 'C' }); c.send({ t: 'card', card: 'DG' }); await wait(2300); assert.equal(P.card, 'DG'); assert.deepEqual(suited, [true]); assert.deepEqual(seen, ['A', 'BG', 'DG'], 'only the newest one'); assert.ok(P.giga);
   const d = mk(Peer, 'friend002'); d.card = 'E'; d.join(h.code); while (!seen.includes('E')) await wait(2); d.card = 'FG'; await wait(120); assert.ok([...h.peers.values()].some(p => p.card === 'FG' && p.giga));
+});
+const still = { p: { x: 1, y: 1, z: 1 }, q: { x: 0, y: 0, z: 0, w: 1 } };
+test('the camera in a hand and the MOD bar travel with the pose, in both kinds of packet', () => {
+  for (const f of [{ cam: -1 }, { cam: 0 }, { cam: 1, flip: true, rec: true }, { cam: 0, flip: true, bar: true, spear: true, hurt: true }, { bar: true }]) { const a = packPose(still, [still, still], f); for (const d of [a, readPoses(packPoses([[3, a]]))[0][1]]) { const r = readPose(d); assert.deepEqual([r.cam, r.flip, r.rec, r.bar, r.spear, r.hurt], [f.cam ?? -1, !!f.flip, !!f.rec, !!f.bar, !!f.spear, !!f.hurt], JSON.stringify(f)); } }
+  assert.equal(readPose([...packPose(still, [still, still], {})].map((x, i) => (i > 21 ? 0 : x))).cam, -1, 'nothing said, nothing held');
+});
+test('only moderators wear the MOD bar', async () => {
+  const Peer = fakePeers(), seen = [], h = mk(Peer, 'hosthost1', { pose: (id, p) => seen.push(p) }); h.host(); await wait(); const c = mk(Peer, 'friend001'); c.join(h.code); await wait(); const P = h.peers.get(c.me), say = async () => { c.send({ t: 'pose', d: packPose(still, [still, still], { bar: true, cam: 1, spear: true }) }); await wait(); return [seen.at(-1).bar, readPose(P.pose).bar, seen.at(-1).cam, readPose(P.pose).spear]; };
+  P.mod = false; assert.deepEqual(await say(), [false, false, 1, true]); P.mod = true; assert.deepEqual(await say(), [true, true, 1, true]); h.leave(); await wait();
 });

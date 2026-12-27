@@ -17,19 +17,19 @@ export class Spine {
     this.mesh.bind(new T.Skeleton(this.bones, this.rest.map(p => new T.Matrix4().makeTranslation(-p.x, -p.y, -p.z))), new T.Matrix4());
     this.p = old?.p || null; this.was = old?.was || null;
   }
-  /** g is where the head is; floor(x, z) is the ground height. */
+  /** g is where the head is; floor(x, z, y) is the height of the ground below that point. */
   update(dt, g, floor) {
     const world = p => p.clone().sub(this.centre).applyQuaternion(g.quaternion).add(g.position);
     if (!this.p || this.p[0].distanceTo(world(this.rest[0])) > 1.5) { this.p = this.rest.map(world); this.was = this.p.map(p => p.clone()); }
     const n = Math.max(1, Math.min(4, Math.round(dt / .008))), h = Math.min(dt, .04) / n, r0 = this.p[0].clone(), r1 = world(this.rest[0]), first = a.copy(this.rest[1]).sub(this.rest[0]).applyQuaternion(g.quaternion).clone();
     for (let s = 1; s <= n; s++) {
-      for (let i = 1; i < K; i++) { const p = this.p[i], w = this.was[i], low = p.y < floor(p.x, p.z) + .022; a.copy(p).sub(w).multiplyScalar(low ? .70 : .986); w.copy(p); p.add(a); p.y -= 9.8 * h * h; }
+      for (let i = 1; i < K; i++) { const p = this.p[i], w = this.was[i], low = p.y < floor(p.x, p.z, p.y) + .022; a.copy(p).sub(w).multiplyScalar(low ? .70 : .986); w.copy(p); p.add(a); p.y -= 9.8 * h * h; }
       this.p[0].lerpVectors(r0, r1, s / n);
       for (let it = 0; it < 9; it++) {
         a.copy(this.p[0]).add(first); this.p[1].lerp(a, .22); // stiff where it leaves the skull
         for (let i = 2; i < K; i++) { b.subVectors(this.p[i], this.p[i - 2]); const d = b.length() || 1e-6, m = (this.len[i - 1] + this.len[i - 2]) * .94; if (d < m) { const c = (m - d) / d * .2; this.p[i].addScaledVector(b, c); this.p[i - 2].addScaledVector(b, -c); } } // vertebrae resist folding
         for (let i = 1; i < K; i++) { b.subVectors(this.p[i], this.p[i - 1]); const d = b.length() || 1e-6, c = (d - this.len[i - 1]) / d; if (i === 1) this.p[1].addScaledVector(b, -c); else { this.p[i].addScaledVector(b, -c * .5); this.p[i - 1].addScaledVector(b, c * .5); } this.p[0].copy(a.lerpVectors(r0, r1, s / n)); }
-        for (let i = 1; i < K; i++) { const y = floor(this.p[i].x, this.p[i].z) + .018; if (this.p[i].y < y) { this.p[i].y = y; this.was[i].y = y; } }
+        for (let i = 1; i < K; i++) { const y = floor(this.p[i].x, this.p[i].z, this.p[i].y) + .018; if (this.p[i].y < y) { this.p[i].y = y; this.was[i].y = y; } }
       }
     }
     const q = g.quaternion.clone();

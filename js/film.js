@@ -1,23 +1,26 @@
 // The camera's insides: where it stands, a flat picture of the game, and turning that into a video file.
 // Nothing here is sent anywhere. Videos stay in this browser's own storage until the player saves or deletes them.
 import * as T from '../vendor/three.module.js';
+import { aimCam, lensOf } from './vlog.js';
 
 export const W = 1280, H = 720, FPS = 30, LONGEST = 300; // seconds
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0);
 
-/** Where the camera wants to be. cast(from, delta, radius) says how far along delta something is in the way ({ t: 0..1 }) or null. */
-export function stand(view, head, cast) {
+/** Where the camera wants to be. cast(from, delta, radius) says how far along delta something is in the way ({ t: 0..1 }) or null. held: { hand, side, turned, up } for the one in your hand, see aimCam. */
+export function stand(view, head, cast, held) {
+  if (view === 'hand' && held) return lensOf(aimCam(held.hand, held.side, held.turned, head, held.up), held.hand, cast);
   const f = V(0, 0, -1).applyQuaternion(head.q); if (view !== 'shoulder') return { p: head.p.clone().addScaledVector(f, .02), q: head.q.clone() };
   const flat = Math.hypot(f.x, f.z) > .08 ? f : V(0, 1, 0).applyQuaternion(head.q).multiplyScalar(-Math.sign(f.y) || 1), yaw = Math.atan2(-flat.x, -flat.z), pitch = Math.asin(Math.max(-1, Math.min(1, f.y))) * .7;
   const q = new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, 0, 'YXZ')), from = head.p.clone().add(V(0, .08, 0)), go = V(.42, .16, 1.45).applyEuler(new T.Euler(pitch * .6, yaw, 0, 'YXZ')), hit = cast?.(from, go, .1);
   return { p: from.addScaledVector(go, hit ? Math.max(.12, hit.t * .97) : 1), q };
 }
+const SOFT = { first: [30, 14], shoulder: [9, 7], hand: [24, 13] }; // how closely it follows: place, direction
 /** Follows a goal softly, and jumps when the player was moved somewhere else. */
 export class Follow {
   constructor() { this.p = null; this.q = new T.Quaternion(); this.view = ''; }
   step(view, goal, dt) {
     if (!this.p || this.view !== view || this.p.distanceTo(goal.p) > 2.5) { this.p = goal.p.clone(); this.q.copy(goal.q); this.view = view; return this; }
-    this.p.lerp(goal.p, 1 - Math.exp(-dt * (view === 'shoulder' ? 9 : 30))); this.q.slerp(goal.q, 1 - Math.exp(-dt * (view === 'shoulder' ? 7 : 14))); return this;
+    const [a, b] = SOFT[view] || SOFT.first; this.p.lerp(goal.p, 1 - Math.exp(-dt * a)); this.q.slerp(goal.q, 1 - Math.exp(-dt * b)); return this;
   }
 }
 export const clockText = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

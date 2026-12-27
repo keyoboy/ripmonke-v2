@@ -8,6 +8,7 @@ import { goreMaterial, furMaterial, setWounds, bloodied } from './gore.js';
 import { madeOf } from './meat.js';
 import { Fingers, GIGA_HAND } from './fingers.js';
 import { C, FONT, words, smear, ink } from './theme.js';
+import { Cam } from './vlog.js';
 
 // The arms reach into the chest and the shoulders into the head: [middle z, half width, half depth, from this height up]
 const IN_CHEST = [.010, .158, .127, -1], IN_HEAD = [.026, .097, .092, .374], GIGA_CHEST = [.012, .170, .124, -2], GIGA_HEAD = [.030, .104, .096, .370];
@@ -64,6 +65,8 @@ export class ApeView {
     if (loose) { P.spine = new Spine(loose.geo, toBuffer(tagged(loose, B)), goreMat, B.center, old); this.root.add(P.spine.mesh); }
     P.center = B.center;
   }
+  /** Roughly the shape it has right now: a stretched ball { p, q, h } for every piece. */
+  blobs() { const L = []; for (const P of this.parts.values()) { const G = (P.fur || P.gore)?.geometry; if (!G) continue; if (!G.boundingBox) G.computeBoundingBox(); const b = G.boundingBox; L.push({ p: b.getCenter(new THREE.Vector3()).sub(new THREE.Vector3(...P.center)).applyQuaternion(P.g.quaternion).add(P.g.position), q: P.g.quaternion, h: b.getSize(new THREE.Vector3()).multiplyScalar(.5).addScalar(.004) }); } return L; }
   /** This piece's own fur, for when it no longer looks like everyone else's. */
   own(B) { const P = this.parts.get(B.id); if (!P) return null; if (!P.mat) { P.mat = hide(B.wounds, this.model.color, this.model.shape); if (P.fur) P.fur.material = P.mat; } this.sides(P, B); return P.mat; }
   wound(B) { const m = this.own(B); if (m) setWounds(m, B.wounds); }
@@ -113,7 +116,7 @@ export class Avatar {
     this.grasp = [0, 1].map(i => basis(V(0, 0, -1), V(i ? 1 : -1, 0, 0)).multiply(this.handRest)); this.curl = [[0, .16, .16], [0, .16, .16]]; this.roll = [0, 0];
     this.blades = [0, 1].map(() => { const b = makeBlade(); b.visible = false; this.root.add(b); return b; }); this.spears = [0, 1].map(() => { const b = makeSpikes(); b.visible = false; this.root.add(b); return b; }); this.tilt = new THREE.Quaternion();
     this.plat = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), new THREE.MeshBasicMaterial({ color: 0x18b4ff, transparent: true, opacity: .75 })); m.visible = false; scene.add(m); return m; });
-    if (name) this.root.add(this.tag = nameTag(name));
+    if (name) this.root.add(this.tag = nameTag(name)); this.cam = null; this.lens = null; // a camera in the hand; lens: what its screen shows
   }
   /** Takes on the joints of a body: see SHAPES. Says whether that changed anything. */
   fit(shape) {
@@ -158,6 +161,7 @@ export class Avatar {
       const dis = opt.dis; if (dis) { const n = 1 + i * 3, a = dis[n] === 1 ? .045 : 0, e = dis[n + 1] === 1 ? .05 : 0, w = dis[n + 2] === 1 ? .035 : 0; U.position.y -= a; F.position.y -= a * .6 + e; G.position.y -= e * .4 + w; } b.position.copy(H.p); b.quaternion.copy(hq);
     });
     if (this.tag) this.tag.position.copy(head.p).add(V(0, .3, 0));
+    const c = opt.cam >= 0 && !opt.gone?.[opt.cam] ? opt.cam : -1; if (c >= 0) (this.cam ||= new Cam(this.root, this.lens)).pose(hands[c], c ? 1 : -1, opt.flip, head, V(0, 1, 0).applyQuaternion(this.tilt), opt.rec, dt); else if (this.cam) this.cam.g.visible = false;
   }
   dispose() { this.root.parent?.remove(this.root); this.plat.forEach(p => p.parent?.remove(p)); }
 }

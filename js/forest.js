@@ -204,7 +204,7 @@ export function buildForest(scene, phys, lobby = scene) {
     const g = new T.PlaneGeometry(1, 1), L = [], sd = sun.position.clone().normalize(); for (let i = 0; i < 18; i++) { const a = i * 2.4, d = 3 + (i % 6) * 2.6, x = Math.cos(a) * d, z = Math.sin(a) * d, w = rr(.7, 1.9); for (const t of [0, 1.57]) { const q = axisQ(sd).multiply(new T.Quaternion().setFromAxisAngle(V(0, 1, 0), t)); L.push([V(x, height(x, z) + 4.6, z), q, V(w, 11, 1), 0xffffff]); } } const m = inst(g, mat, L); m.frustumCulled = false; m.receiveShadow = false; m.renderOrder = 5; }
   const flies = new T.BufferGeometry(); { const p = []; for (let i = 0; i < 130; i++) p.push(rr(-14, 14), rr(.3, 4), rr(-14, 14)); flies.setAttribute('position', new T.Float32BufferAttribute(p, 3)); lobby.add(new T.Points(flies, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uT: time }, vertexShader: 'uniform float uT; varying float a; void main(){ vec3 p=position; float s=p.x*7.+p.z*3.; p+=vec3(sin(uT*.4+s),sin(uT*.6+s*2.)*.5,cos(uT*.33+s))*.8; a=.35+.65*max(0.,sin(uT*1.5+s*5.)); vec4 e=modelViewMatrix*vec4(p,1.); gl_PointSize=clamp(26./-e.z,1.5,14.); gl_Position=projectionMatrix*e; }', fragmentShader: 'varying float a; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vec3(1.,.92,.5)*a*pow(max(0.,1.-d),2.),1.); }' }))); }
   const blob = canvas(64, (x, n) => { const g = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, n, n); });
-  const shade = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 24); shade.frustumCulled = false; shade.count = 0; scene.add(shade);
+  const shade = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 32); shade.frustumCulled = false; shade.count = 0; scene.add(shade);
 
   // --- things you can use
   const hinge = new T.Group(); hinge.rotation.order = 'YXZ'; const w = Math.sin(gap) * door.r * 1.2, f = V(Math.cos(face), 0, Math.sin(face)), s = V(-f.z, 0, f.x);
@@ -221,6 +221,6 @@ export function buildForest(scene, phys, lobby = scene) {
   return {
     time, sun, shadeMesh: shade, spawnBtn, clearBtn, hinge, placeDoor, doorAt: D, doorFace: f, spawnPoint: V(0, height(0, 1.5) + 1, 1.5), height,
     board: { p: V(.1, height(.1, -3.5) + .82, -3.5), look: V(.2, .8, .2) },
-    shade(list) { const M = new T.Matrix4(), q = new T.Quaternion(); shade.count = Math.min(24, list.length); for (let i = 0; i < shade.count; i++) { const [p, y, r] = list[i], k = r * (1 + Math.max(0, p.y - y) * .4); shade.setMatrixAt(i, M.compose(V(p.x, y + .02, p.z), q, V(k, 1, k))); } shade.instanceMatrix.needsUpdate = true; },
+    shade(list) { const M = new T.Matrix4(), q = new T.Quaternion(); shade.count = Math.min(32, list.length); for (let i = 0; i < shade.count; i++) { const [p, y, r] = list[i], k = r * (1 + Math.max(0, p.y - y) * .4); shade.setMatrixAt(i, M.compose(V(p.x, y + .02, p.z), q, V(k, 1, k))); } shade.instanceMatrix.needsUpdate = true; },
   };
 }

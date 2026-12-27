@@ -101,7 +101,7 @@ class Tear {
         out.copy(live(ctl.copy((z ? B : A).pts[i]).add(n))).sub(root).normalize();
         if (!e.t) e.len = Math.max(e.rest, root.distanceTo(e.p)); e.t += dt; const st = Math.min(dt, .03);
         e.len += (e.rest - e.len) * (1 - Math.exp(-st * 13)); e.v.y -= 7 * st; e.v.addScaledVector(ctl.copy(root).addScaledVector(out, e.len).sub(e.p), st * 60); e.v.multiplyScalar(Math.exp(-st * 5)); e.p.addScaledVector(e.v, st);
-        tan.subVectors(e.p, root); const L = tan.length(); if (L > e.len) { e.p.copy(root).addScaledVector(tan, e.len / L); } e.p.y = Math.max(e.p.y, floor(e.p.x, e.p.z) + .004);
+        tan.subVectors(e.p, root); const L = tan.length(); if (L > e.len) { e.p.copy(root).addScaledVector(tan, e.len / L); } e.p.y = Math.max(e.p.y, floor(e.p.x, e.p.z, e.p.y) + .004);
         ctl.copy(root).addScaledVector(out, e.len * .5); const w = s.w * .62 * this.fade;
         for (let r = 0; r < HALF; r++) {
           const q = r / (HALF - 1), t = z ? 1 - q : q; // both halves are laid out from side A to side B
