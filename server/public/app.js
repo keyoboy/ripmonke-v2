@@ -13,9 +13,9 @@ function report(r) {
 /** Somebody who wants the mod menu, or got it, or didn't. */
 function wants(m) {
   const li = el('li'), a = el('div', 'acts'), on = when(m.at); li.append(el('strong', '', m.name), el('span', m.meta ? 'tag ok' : 'tag plain', m.meta ? 'Name confirmed by Meta' : 'Browser player')); if (m.until) li.append(el('span', 'tag', 'Banned until ' + when(m.until)));
-  if (m.state === 'ask') { const p = el('p', '', `Asked ${on}. Their scanner shows the code `); p.append(el('b', '', m.code), m.meta ? '.' : '. They typed this name themselves, so ask them for the code before you allow it.'); li.append(p); a.append(act('Allow', 'allow', { aid: m.aid }, 'go'), act('Deny', 'deny', { aid: m.aid }, 'bad')); }
+  if (m.state === 'ask') { const p = el('p', '', `Asked ${on}. Their scanner shows the code `); p.append(el('b', '', m.code), (m.again ? '. This is their second and last request' : '') + (m.meta ? '.' : '. They typed this name themselves, so ask them for the code before you allow it.')); li.append(p); a.append(act('Allow', 'allow', { aid: m.aid }, 'go'), act('Deny', 'deny', { aid: m.aid }, 'bad')); }
   else if (m.state === 'yes') { li.append(el('p', '', `Allowed ${on}`)); a.append(act('Remove access', 'deny', { aid: m.aid }, 'bad', 'Press again to remove access')); }
-  else { li.append(el('p', '', `Denied ${on}. They can ask again a day later.`)); a.append(act('Allow', 'allow', { aid: m.aid })); }
+  else { li.append(el('p', '', `Denied ${on}. ${m.again ? "That was their last request, so they can't ask again. You can still allow them." : 'They can ask one more time.'}`)); a.append(act('Allow', 'allow', { aid: m.aid })); }
   li.append(a); return li;
 }
 function opened(m) {

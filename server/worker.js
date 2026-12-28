@@ -37,6 +37,7 @@ export class Book extends DurableObject {
     this.q('CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, name TEXT, by TEXT, byName TEXT, reason TEXT, done INTEGER DEFAULT 0)'); this.q('CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, at INTEGER)');
     this.q('CREATE TABLE IF NOT EXISTS menu (pid TEXT PRIMARY KEY, name TEXT, mod INTEGER, times INTEGER, first INTEGER, last INTEGER)'); this.q('CREATE TABLE IF NOT EXISTS here (pid TEXT PRIMARY KEY, at INTEGER)');
     this.q('CREATE TABLE IF NOT EXISTS access (aid TEXT PRIMARY KEY, pid TEXT, name TEXT, meta INTEGER, state TEXT, at INTEGER, seen INTEGER)'); // who asked for the mod menu. state: ask, yes or no
+    if (!this.q('PRAGMA table_info(access)').some(c => c.name === 'again')) this.q('ALTER TABLE access ADD COLUMN again INTEGER DEFAULT 0'); // 1: they were told no and used their one more request
     this.q('CREATE TABLE IF NOT EXISTS giga (pid TEXT PRIMARY KEY, want INTEGER, got INTEGER, at INTEGER)'); // who the moderators turned into Gigamonk. want: what they chose, got: what the player's game was told last
     this.q('CREATE TABLE IF NOT EXISTS ward (pid TEXT PRIMARY KEY, want INTEGER, got INTEGER, at INTEGER)'); // who the moderators made invincible, in the same way
     this.q('CREATE TABLE IF NOT EXISTS smites (pid TEXT PRIMARY KEY, at INTEGER, until INTEGER, hit INTEGER)'); // whose game the moderators' lightning froze, next to their ban. hit: when their game heard of it
@@ -59,7 +60,9 @@ export class Book extends DurableObject {
   mods() { return String(this.env.MODERATORS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean); }
   /** May this player use the mod menu? 1: their Meta name is on the list, 2: let in with the Authorizer, 0: no. aid: see session(). */
   rank(pid, aid) { const p = this.q('SELECT name, meta FROM players WHERE pid = ?', pid)[0]; return p?.meta && p.name && this.mods().includes(p.name.toLowerCase()) ? 1 : aid && this.asked(aid)?.state === 'yes' ? 2 : 0; }
-  asked(aid) { return this.q('SELECT state, at FROM access WHERE aid = ?', aid)[0]; }
+  asked(aid) { return this.q('SELECT state, at, again FROM access WHERE aid = ?', aid)[0]; }
+  /** Were they told no, with no request left? */
+  last(aid) { const a = this.asked(aid); return a?.state === 'no' && !!a.again; }
   /** Did the moderators turn this player into Gigamonk? */
   giga(pid) { return !!this.q('SELECT want FROM giga WHERE pid = ?', pid)[0]?.want; }
   ward(pid) { return !!this.q('SELECT want FROM ward WHERE pid = ?', pid)[0]?.want; }
@@ -112,7 +115,7 @@ export class Book extends DurableObject {
     const now = Date.now(), called = meta ? name : text(b.name, 12); this.q('INSERT INTO players VALUES (?, ?, ?, ?) ON CONFLICT(pid) DO UPDATE SET name = excluded.name, seen = excluded.seen', pid, called, meta ? 1 : 0, now); this.q('UPDATE access SET seen = ?, name = ?, pid = ? WHERE aid = ?', now, called, pid, aid);
     const token = await this.sign('token', { p: pid, a: aid, m: meta ? 1 : 0, e: meta && old && !b.meta ? old.e : now + TOKEN }), ban = this.verdict(pid), mod = !!this.rank(pid, aid);
     if (ban) return { pid, token, ban }; const giga = this.got('giga', pid), ward = this.got('ward', pid);
-    return { pid, token, name: meta ? name : '', mod, giga, ward, ask: this.asked(aid)?.state || '', code: this.asked(aid)?.state === 'ask' ? this.code(aid) : '', card: await this.sign('card', { p: pid, n: meta ? name : '', m: mod ? 1 : 0, g: giga ? 1 : 0, i: ward ? 1 : 0, pub: typeof b.pub === 'string' && /^[\w-]{87}$/.test(b.pub) ? b.pub : '', e: now + CARD }) };
+    return { pid, token, name: meta ? name : '', mod, giga, ward, ask: this.asked(aid)?.state || '', last: this.last(aid), code: this.asked(aid)?.state === 'ask' ? this.code(aid) : '', card: await this.sign('card', { p: pid, n: meta ? name : '', m: mod ? 1 : 0, g: giga ? 1 : 0, i: ward ? 1 : 0, pub: typeof b.pub === 'string' && /^[\w-]{87}$/.test(b.pub) ? b.pub : '', e: now + CARD }) };
   }
   // ---- the line. A game that is being played keeps it open, so that a ban, lightning or the end of either arrives at once. It costs next to nothing: Cloudflare puts this object to sleep and keeps the lines open meanwhile
   /** The first message has to be the player's token. After that only the server talks, one word at a time: free, banned or smitten, or news when a moderator changed something else. The game then asks for the details with session(). */
@@ -130,16 +133,16 @@ export class Book extends DurableObject {
   /** Which row of the Authorizer belongs to this login. */
   aid(me) { return me.a || (me.m ? me.p : ''); }
   /** A game that is being played says so every two minutes, and hears how many others do and what the moderators decided about it. soon: ask again in ten seconds, because a moderator is looking. */
-  async here(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; if (!this.ban(me.p) && !this.many('h' + me.p, 500, 36e5)) this.q('INSERT INTO here VALUES (?, ?) ON CONFLICT(pid) DO UPDATE SET at = excluded.at WHERE excluded.at - here.at > 60000', me.p, Date.now()); const n = this.playing(); return { n, ban: this.verdict(me.p), giga: this.giga(me.p), ward: this.ward(me.p), soon: n <= CROWD && Date.now() - (this.looked || 0) < WATCHED, mod: !this.ban(me.p) && !!this.rank(me.p, this.aid(me)), ask: this.asked(this.aid(me))?.state || '' }; }
+  async here(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'START THE GAME AGAIN' } }; if (!this.ban(me.p) && !this.many('h' + me.p, 500, 36e5)) this.q('INSERT INTO here VALUES (?, ?) ON CONFLICT(pid) DO UPDATE SET at = excluded.at WHERE excluded.at - here.at > 60000', me.p, Date.now()); const n = this.playing(); return { n, ban: this.verdict(me.p), giga: this.giga(me.p), ward: this.ward(me.p), soon: n <= CROWD && Date.now() - (this.looked || 0) < WATCHED, mod: !this.ban(me.p) && !!this.rank(me.p, this.aid(me)), ask: this.asked(this.aid(me))?.state || '', last: this.last(this.aid(me)) }; }
   /** Whoever was not heard from for five minutes has left, and is forgotten here. */
   playing() { this.q('DELETE FROM here WHERE at < ?', Date.now() - HERE); return this.q('SELECT COUNT(*) n FROM here')[0].n; }
-  /** Somebody who is no moderator put a hand on the scanner. The moderators decide on the website, under Authorizer. After a no, they can ask again a day later. */
+  /** Somebody who is no moderator put a hand on the scanner. The moderators decide on the website, under Authorizer. After a no they can ask one more time, whenever they like. A second no is final, unless a moderator changes their mind. */
   async access(b, ip, origin) {
     const me = await this.read('token', b.token), aid = me && this.aid(me), p = aid && this.q('SELECT name, meta FROM players WHERE pid = ?', me.p)[0]; if (!p) return { status: 401, body: { error: 'START THE GAME AGAIN' } };
     if (this.ban(me.p)) return { status: 403, body: { error: 'YOU ARE BANNED' } }; if (this.rank(me.p, aid)) return { state: 'yes' };
-    const now = Date.now(), was = this.asked(aid), code = this.code(aid); if (was?.state === 'ask') return { state: 'ask', code }; if (was && now - was.at < DAY) return { state: 'no' };
+    const now = Date.now(), was = this.asked(aid), code = this.code(aid); if (was?.state === 'ask') return { state: 'ask', code }; if (was?.state === 'no' && was.again) return { state: 'no' };
     if (this.many('a' + ip, 5, 36e5) || this.q("SELECT COUNT(*) n FROM access WHERE state = 'ask'")[0].n >= 200) return { status: 429, body: { error: 'TOO MANY REQUESTS. TRY AGAIN LATER' } };
-    this.q("INSERT INTO access VALUES (?, ?, ?, ?, 'ask', ?, ?) ON CONFLICT(aid) DO UPDATE SET pid = excluded.pid, name = excluded.name, state = 'ask', at = excluded.at, seen = excluded.seen", aid, me.p, p.name || 'MONKE', p.meta, now, now); this.ctx.waitUntil(this.notify(origin)); return { state: 'ask', code };
+    this.q("INSERT INTO access (aid, pid, name, meta, state, at, seen, again) VALUES (?, ?, ?, ?, 'ask', ?, ?, 0) ON CONFLICT(aid) DO UPDATE SET pid = excluded.pid, name = excluded.name, state = 'ask', at = excluded.at, seen = excluded.seen, again = 1", aid, me.p, p.name || 'MONKE', p.meta, now, now); this.ctx.waitUntil(this.notify(origin)); return { state: 'ask', code };
   }
   /** Somebody opened the mod menu. Whether they are a moderator is decided here, not by the game. */
   async opened(b) {
@@ -167,8 +170,8 @@ export class Book extends DurableObject {
   moderate(path, b) {
     const pid = typeof b.pid === 'string' ? b.pid.slice(0, 40) : '', aid = typeof b.aid === 'string' ? b.aid.slice(0, 40) : '';
     if (path === 'GET /mod/state' || path === 'GET /mod/watch') { const now = Date.now(); if (path === 'GET /mod/watch') this.looked = now; return { body: { push: this.keys.push.pub, playing: this.playing(), players: this.q('SELECT h.pid, p.name, p.meta FROM here h JOIN players p ON p.pid = h.pid ORDER BY p.name COLLATE NOCASE LIMIT 300'), lately: this.q('SELECT pid, name, meta, seen FROM players WHERE seen > ? AND pid NOT IN (SELECT pid FROM here) ORDER BY seen DESC LIMIT 200', now - 7 * DAY), giga: this.chosen('giga'), ward: this.chosen('ward'), reports: this.q('SELECT r.*, b.until FROM reports r LEFT JOIN bans b ON b.pid = r.target AND b.until > ? ORDER BY r.id DESC LIMIT 200', now), menu: this.q('SELECT m.*, b.until FROM menu m LEFT JOIN bans b ON b.pid = m.pid AND b.until > ? ORDER BY m.last DESC LIMIT 200', now), smites: this.q('SELECT s.*, p.name, p.meta, b.until ban FROM smites s JOIN players p ON p.pid = s.pid LEFT JOIN bans b ON b.pid = s.pid WHERE s.until > ? ORDER BY s.at DESC LIMIT 200', now), bans: this.q('SELECT b.*, p.name FROM bans b LEFT JOIN players p ON p.pid = b.pid WHERE b.until > ? ORDER BY b.until DESC LIMIT 200', now),
-      access: this.q('SELECT a.aid, a.pid, a.name, a.meta, a.state, a.at, b.until FROM access a LEFT JOIN bans b ON b.pid = a.pid AND b.until > ? ORDER BY a.at DESC LIMIT 400', now).map(a => ({ ...a, code: this.code(a.aid) })), mods: String(this.env.MODERATORS || '').split(',').map(s => s.trim()).filter(Boolean) } }; }
-    if ((path === 'POST /mod/allow' || path === 'POST /mod/deny') && aid) { this.q('UPDATE access SET state = ?, at = ? WHERE aid = ?', path === 'POST /mod/allow' ? 'yes' : 'no', Date.now(), aid); return { body: { ok: true } }; }
+      access: this.q('SELECT a.aid, a.pid, a.name, a.meta, a.state, a.at, a.again, b.until FROM access a LEFT JOIN bans b ON b.pid = a.pid AND b.until > ? ORDER BY a.at DESC LIMIT 400', now).map(a => ({ ...a, code: this.code(a.aid) })), mods: String(this.env.MODERATORS || '').split(',').map(s => s.trim()).filter(Boolean) } }; }
+    if ((path === 'POST /mod/allow' || path === 'POST /mod/deny') && aid) { if (path === 'POST /mod/allow') this.q("UPDATE access SET state = 'yes', at = ?, again = 0 WHERE aid = ?", Date.now(), aid); else this.q("UPDATE access SET state = 'no', at = ? WHERE aid = ?", Date.now(), aid); return { body: { ok: true } }; }
     if ((path === 'POST /mod/giga' || path === 'POST /mod/ward') && pid) return this.choose(path.slice(10), pid, b.on);
     if (path === 'POST /mod/done') { this.q('UPDATE reports SET done = 1 WHERE id = ?', b.id | 0); return { body: { ok: true } }; }
     if (path === 'POST /mod/smite' && pid) return this.smite(pid);

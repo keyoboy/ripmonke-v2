@@ -13,7 +13,7 @@ export function launchInfo(loc = location, hist = history, pwa = typeof window !
 }
 export class Account {
   /** changed(): something about you is different now. secret: a key that only the server ever gets to see, see session() in server/worker.js. */
-  constructor({ url, store, device, secret = '', name = '', login = null, why = '', changed = () => {}, fetch: f = (...a) => fetch(...a), Socket = globalThis.WebSocket }) { Object.assign(this, { url, store, device, secret, login, why, changed, f, Socket, line: null, drops: 0, typed: name, asked: '', code: '', askedAt: 0, state: url ? 'busy' : 'off', name: '', mod: false, giga: false, ward: false, card: '', pid: '', token: '', until: 0, smite: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
+  constructor({ url, store, device, secret = '', name = '', login = null, why = '', changed = () => {}, fetch: f = (...a) => fetch(...a), Socket = globalThis.WebSocket }) { Object.assign(this, { url, store, device, secret, login, why, changed, f, Socket, line: null, drops: 0, typed: name, asked: '', last: false, /* they said no, and you can't ask again */ code: '', askedAt: 0, state: url ? 'busy' : 'off', name: '', mod: false, giga: false, ward: false, card: '', pid: '', token: '', until: 0, smite: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
   get on() { return !!this.url; }
   async call(path, body) { const r = await this.f(this.url + '/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined), o = await r.json(); if (!r.ok) throw Object.assign(new Error(o.error || 'SERVER PROBLEM'), { told: true, status: r.status }); return o; }
   async start() {
@@ -29,7 +29,7 @@ export class Account {
   }
   take(o) {
     this.pid = o.pid; this.token = o.token; try { this.store?.setItem('rm2-token', o.token); } catch { /* private mode */ }
-    if (o.ban) this.banned(o.ban); else { Object.assign(this, { state: 'ok', name: o.name || '', mod: !!o.mod, giga: !!o.giga, /* a moderator turned you into Gigamonk */ ward: !!o.ward, /* and made you invincible */ asked: o.ask || '', code: o.code || '', card: o.card, until: 0, smite: 0, reason: '' }); this.timer = setTimeout(() => this.start(), 36e5); this.changed(); if (this.owed) this.opened(); } // cards last two hours
+    if (o.ban) this.banned(o.ban); else { Object.assign(this, { state: 'ok', name: o.name || '', mod: !!o.mod, giga: !!o.giga, /* a moderator turned you into Gigamonk */ ward: !!o.ward, /* and made you invincible */ asked: o.ask || '', last: !!o.last, code: o.code || '', card: o.card, until: 0, smite: 0, reason: '' }); this.timer = setTimeout(() => this.start(), 36e5); this.changed(); if (this.owed) this.opened(); } // cards last two hours
   }
   /** smite: until when the moderators' lightning keeps the game frozen, or 0. All times by the clock of this device, which may be wrong. */
   banned(b) {
@@ -63,13 +63,13 @@ export class Account {
   /** Call it often while playing. Says 'still here' every two minutes, and keeps `playing`: how many people play right now, or null when nobody knows. */
   async here() {
     const now = Date.now(), wait = this.soon || this.asked === 'ask' && now - this.askedAt < RUSHED ? RUSH : BEAT; if (!this.on || this.state !== 'ok' || now - (this.beat || 0) < wait) return; this.beat = now; let n = null, o = null;
-    try { o = await this.call('here', { token: this.token }); n = o.n; } catch (e) { if (e.status === 401) this.start(); } if (o?.ban) return this.banned(o.ban); this.soon = o?.soon === true; n = Number.isInteger(n) && n > 0 ? n : null; const other = o && typeof o.mod === 'boolean' && (o.mod !== this.mod || !!o.giga !== this.giga || !!o.ward !== this.ward), news = other || o && typeof o.mod === 'boolean' && (o.ask || '') !== this.asked; if (news) { if (other) await this.start(); else this.asked = o.ask || ''; }
+    try { o = await this.call('here', { token: this.token }); n = o.n; } catch (e) { if (e.status === 401) this.start(); } if (o?.ban) return this.banned(o.ban); this.soon = o?.soon === true; n = Number.isInteger(n) && n > 0 ? n : null; const other = o && typeof o.mod === 'boolean' && (o.mod !== this.mod || !!o.giga !== this.giga || !!o.ward !== this.ward), news = other || o && typeof o.mod === 'boolean' && (o.ask || '') !== this.asked; if (news) { if (other) await this.start(); else { this.asked = o.ask || ''; this.last = !!o.last; } }
     if (n !== this.playing || news) { this.playing = n; this.changed(); }
   }
   /** Asks the moderators to let you use the mod menu. Resolves to yes, ask (they have to decide, `code` tells them it is you) or no. */
   async ask() {
     let o; try { o = await this.call('access', { token: this.token }); } catch (e) { if (e.status !== 401) throw e; await this.start(); if (this.state !== 'ok') throw e; o = await this.call('access', { token: this.token }); }
-    if (o.state === 'yes' && !this.mod) await this.start(); this.asked = o.state; this.code = o.code || ''; if (o.state === 'ask') this.askedAt = Date.now(); this.changed(); return o.state;
+    if (o.state === 'yes' && !this.mod) await this.start(); this.asked = o.state; this.last = o.state === 'no'; this.code = o.code || ''; if (o.state === 'ask') this.askedAt = Date.now(); this.changed(); return o.state;
   }
   /** Tells the server that you opened the mod menu; the moderator website lists who did. Without an account yet, it is told as soon as there is one. */
   async opened() { if (!this.on) return; const again = this.owed; this.owed = false; if (this.state !== 'ok') { this.owed = true; return; } try { await this.call('menu', { token: this.token }); } catch (e) { if (e.status === 401 && !again) { this.owed = true; this.start(); } } }

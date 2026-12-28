@@ -23,7 +23,8 @@ Moderators open the server's address, log in with `MOD_PASSWORD` and press **Tur
 Players who are no moderators can ask for the mod menu: they hold a hand on the scanner in the game, and it shows them a four-digit code. The request appears on the website in the **Authorizer** tab.
 
 - **Allow** opens the door for them, by itself if they are still playing. It lasts until somebody removes it.
-- **Deny** makes them wait a day before they can ask again. You can still allow them later, under **Denied**.
+- **Deny** says no. They can ask one more time, whenever they like. A second no is final, but you can still allow them later, under **Denied**.
+- Allowing somebody gives them their one more request back, in case the menu is taken away again.
 - **Remove access** takes the menu away again, within about two minutes if they are playing.
 
 Names from the Quest app are confirmed by Meta. Browser players type any name they like, so ask them for the code before you allow it. Their access belongs to that one browser and is lost when they clear its site data. Players in this list can still be reported and banned. Names under `MODERATORS` never have to ask and can only be removed there. Entries go away after 90 days without playing.
