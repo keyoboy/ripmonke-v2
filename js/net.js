@@ -97,6 +97,7 @@ export class Net {
           await new Promise(r => setTimeout(r, 2000));
         } P.reading = false;
       }
+      else if (m.t === 'cam') { if (now - (P.filmed || 0) > 60) { P.filmed = now; this.hooks.cam?.(P.id, m); } } // where they left their camera
       else if (m.t === 'clear') this.hooks.clear?.(P.id);
       else if (m.t === 'smitten') { if (now - (P.struck || 0) > 3000) { P.struck = now; this.hooks.smitten?.(P.id); } } // the moderators' lightning is hitting them
       else if (m.t === 'go' || m.t === 'quit' || m.t === 'noise' || m.t === 'start') this.hooks.game?.(P.id, m);

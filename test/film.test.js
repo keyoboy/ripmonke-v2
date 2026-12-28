@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as T from '../vendor/three.module.js';
-import { stand, Follow, clockText, fileName, pickType, TYPES } from '../js/film.js'; import { aimCam, lensOf, whip } from '../js/vlog.js';
+import { packStand, readStand } from '../js/tripod.js'; import { whole } from '../js/whole.js'; import { stand, Follow, clockText, fileName, pickType, TYPES } from '../js/film.js'; import { aimCam, lensOf, whip } from '../js/vlog.js';
 const V = (x, y, z) => new T.Vector3(x, y, z), head = (yaw = 0, pitch = 0) => ({ p: V(1, 2, 3), q: new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, 0, 'YXZ')) }), ahead = q => V(0, 0, -1).applyQuaternion(q);
 test('first person is in the eyes and looks where you look', () => { const h = head(1, .3), s = stand('first', h); assert.ok(s.p.distanceTo(h.p) < .05); assert.ok(ahead(s.q).distanceTo(ahead(h.q)) < 1e-6); });
 test('over the shoulder stands behind, above and to the right, whichever way you turn', () => { for (const yaw of [0, 1.3, -2.6, 3.1]) { const h = head(yaw), d = stand('shoulder', h).p.sub(h.p).applyAxisAngle(V(0, 1, 0), -yaw); assert.ok(d.z > 1.2 && d.x > .3 && d.y > .1, d.toArray().join()); } });
@@ -20,3 +20,28 @@ test('straight up and straight down work, and it never flips over on the way', (
 test('the lens does not go through a wall that the hand is at', () => { const H = fist(1), a = aimCam(H, 1, 0, head()), far = lensOf(a, H).p.distanceTo(H.p); assert.ok(far > .12); assert.ok(lensOf(a, H, () => ({ t: 0 })).p.distanceTo(H.p) < .001); assert.ok(Math.abs(lensOf(a, H, () => ({ t: .5 })).p.distanceTo(H.p) - far * .475) < .001); assert.ok(lensOf(a, H, () => null).p.distanceTo(H.p) === far); });
 test('turning it around takes a moment, both ways', () => { let k = 0, n = 0; while (k < 1 && n < 200) { k = whip(k, 1, 1 / 72); n++; } assert.ok(k === 1 && n > 15 && n < 30, String(n)); while (k > 0 && n < 400) { k = whip(k, 0, 1 / 72); n++; } assert.equal(k, 0); assert.equal(whip(1, 1, 1), 1); });
 test('the hand view needs a hand, and does as the camera does', () => { const h = head(.4), H = fist(-1), held = { hand: H, side: -1, turned: 1 }; assert.ok(stand('hand', h).p.distanceTo(h.p) < .05); const s = stand('hand', h, null, held); assert.ok(s.p.distanceTo(aimCam(H, -1, 1, h).p) < .07); assert.ok(ahead(s.q).dot(h.p.clone().sub(s.p).normalize()) > .9); });
+test('a camera that was left stays where it is, whatever you do', () => {
+  const h = head(.4), H = fist(-1), put = { hand: H, side: -1, turned: 1, head: { p: h.p.clone(), q: h.q.clone() }, up: V(0, 1, 0) }, a = stand('put', h, null, put); h.p.add(V(5, 1, -3)); h.q.set(0, 1, 0, 0); const b = stand('put', h, null, put); assert.ok(a.p.distanceTo(b.p) < 1e-9 && a.q.angleTo(b.q) < 1e-6);
+  const c = stand('put', h, null, { ...put, turned: 0 }); assert.ok(ahead(a.q).dot(ahead(c.q)) < 0, 'and can be flipped there');
+});
+test('where a camera stands gets to the others, and nonsense does not', () => {
+  const o = { hand: fist(1), head: head(.4), up: V(0, 1, 0), side: 1 }, m = JSON.parse(JSON.stringify(packStand(o, true, true))), g = readStand(m); assert.ok(g.hand.p.distanceTo(o.hand.p) < .001 && g.hand.q.angleTo(o.hand.q) < .01 && g.side === 1 && g.flip && g.rec);
+  for (const d of [undefined, [], m.d.map(() => 0), m.d.map((x, i) => (i ? x : NaN)), m.d.map((x, i) => (i ? x : 1e9)), m.d.map((x, i) => (i ? x : 90))]) assert.equal(readStand({ ...m, d }), null);
+});
+/** A recording as browsers make it: n clips with a picture track (10 pictures, the first one whole) and a sound track (5 bits). */
+const u = (...L) => { const b = Buffer.alloc(L.length * 4); L.forEach((x, i) => b.writeUInt32BE(x >>> 0, i * 4)); return b; }, bx = (t, ...L) => { const b = Buffer.concat(L.map(x => Buffer.from(x))); return Buffer.concat([u(b.length + 8), Buffer.from(t), b]); };
+function recording(n, gap = 0) {
+  const trak = (id, kind, rate) => bx('trak', bx('tkhd', u(0, 0, 0, id, 0, 0), Buffer.alloc(60)), bx('mdia', bx('mdhd', u(0, 0, 0, rate, 0, 0)), bx('hdlr', u(0, 0), kind, Buffer.alloc(13)), bx('minf', bx('dinf'), bx('stbl', bx('stsd', u(0, 0)), bx('stts', u(0, 0)))))), L = [bx('ftyp', 'isom'), bx('moov', bx('mvhd', u(0, 0, 0, 1000, 0), Buffer.alloc(80)), trak(1, 'vide', 100), trak(2, 'soun', 50), bx('mvex', bx('trex', u(0, 1, 1, 0, 0, 0)), bx('trex', u(0, 2, 1, 10, 3, 0))))]; const film = [], song = []; let k = 0;
+  for (let i = 0; i < n; i++) { const pics = Array.from({ length: 10 }, (_, j) => Buffer.alloc(4 + j, ++k)), bits = Array.from({ length: 5 }, () => Buffer.alloc(3, ++k)), late = i ? gap : 0, make = at => bx('moof', bx('mfhd', u(0, i)), bx('traf', bx('tfhd', u(0x20020, 1, 0x10000)), bx('tfdt', u(0, i * 100 + late * 100)), bx('trun', u(0x305, 10, at, 0, ...pics.flatMap(p => [10, p.length])))), bx('traf', bx('tfhd', u(0x20000, 2)), bx('tfdt', u(0, i * 50 + late * 50)), bx('trun', u(1, 5, at + 85)))), l = make(0).length; L.push(make(l + 8), bx('mdat', ...pics, ...bits)); film.push(...pics); song.push(...bits); }
+  return { blob: new Blob(L, { type: 'video/mp4' }), film, song };
+}
+const find = (b, ...path) => path.reduce((b, [t, n = 0]) => { for (let o = 0; o < b.length;) { const l = b.readUInt32BE(o); if (b.toString('latin1', o + 4, o + 8) === t && !n--) return b.subarray(o + 8, o + l); o += l; } return null; }, b);
+test('a recorded video becomes one whole video with its real length', async () => {
+  const { blob, film, song } = recording(6), r = await whole(blob, 6), f = Buffer.from(await r.blob.arrayBuffer()); assert.equal(r.secs, 6); assert.equal(r.film, 6); assert.equal(r.blob.type, 'video/mp4'); assert.equal(find(f, ['moof']), null); assert.equal(find(f, ['moov'], ['mvex']), null); assert.equal(find(f, ['moov'], ['mvhd']).readUInt32BE(16), 6000); assert.equal(find(f, ['moov'], ['trak'], ['mdia'], ['mdhd']).readUInt32BE(16), 600);
+  for (const [i, L] of [[0, film], [1, song]]) { const S = t => find(f, ['moov'], ['trak', i], ['mdia'], ['minf'], ['stbl'], [t]), n = S('stsz').readUInt32BE(8), per = L.length / 6; assert.equal(n, L.length); let k = 0; for (let c = 0; c < 6; c++) { let o = S('stco').readUInt32BE(8 + c * 4); for (let j = 0; j < per; j++, k++) { const l = S('stsz').readUInt32BE(12 + k * 4); assert.deepEqual(f.subarray(o, o + l), L[k]); o += l; } } assert.equal(k, n); if (!i) assert.deepEqual([...Array(7).keys()].map(j => S('stss').readUInt32BE(4 + j * 4)), [6, 1, 11, 21, 31, 41, 51]); else assert.equal(S('stss'), null); }
+  assert.equal((await whole(r.blob, 6)).blob, r.blob, 'and is left alone after that');
+});
+test('a pause in between and a missing end do no harm, and what it cannot read stays as it was', async () => {
+  assert.equal((await whole(recording(3, 2).blob, 3)).secs, 5); const { blob } = recording(4), cut = await whole(blob.slice(0, blob.size - 20, 'video/mp4'), 4); assert.ok(cut.secs === 4 || cut.blob.size > 0);
+  for (const b of [new Blob(['nonsense, really'], { type: 'video/mp4' }), new Blob([], { type: 'video/mp4' }), new Blob(['what'], { type: 'video/webm' })]) assert.equal((await whole(b, 7)).blob, b);
+});

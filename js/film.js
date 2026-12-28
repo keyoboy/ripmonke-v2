@@ -2,19 +2,20 @@
 // Nothing here is sent anywhere. Videos stay in this browser's own storage until the player saves or deletes them.
 import * as T from '../vendor/three.module.js';
 import { aimCam, lensOf } from './vlog.js';
+import { whole } from './whole.js';
 
 export const W = 1280, H = 720, FPS = 30, LONGEST = 300; // seconds
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0);
 
-/** Where the camera wants to be. cast(from, delta, radius) says how far along delta something is in the way ({ t: 0..1 }) or null. held: { hand, side, turned, up } for the one in your hand, see aimCam. */
+/** Where the camera wants to be. cast(from, delta, radius) says how far along delta something is in the way ({ t: 0..1 }) or null. held: { hand, side, turned, up } for the one in your hand, see aimCam. One that stays put has the same, with the hand and head as they were when it was let go. */
 export function stand(view, head, cast, held) {
-  if (view === 'hand' && held) return lensOf(aimCam(held.hand, held.side, held.turned, head, held.up), held.hand, cast);
+  if ((view === 'hand' || view === 'put') && held) return lensOf(aimCam(held.hand, held.side, held.turned, held.head || head, held.up), held.hand, cast);
   const f = V(0, 0, -1).applyQuaternion(head.q); if (view !== 'shoulder') return { p: head.p.clone().addScaledVector(f, .02), q: head.q.clone() };
   const flat = Math.hypot(f.x, f.z) > .08 ? f : V(0, 1, 0).applyQuaternion(head.q).multiplyScalar(-Math.sign(f.y) || 1), yaw = Math.atan2(-flat.x, -flat.z), pitch = Math.asin(Math.max(-1, Math.min(1, f.y))) * .7;
   const q = new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, 0, 'YXZ')), from = head.p.clone().add(V(0, .08, 0)), go = V(.42, .16, 1.45).applyEuler(new T.Euler(pitch * .6, yaw, 0, 'YXZ')), hit = cast?.(from, go, .1);
   return { p: from.addScaledVector(go, hit ? Math.max(.12, hit.t * .97) : 1), q };
 }
-const SOFT = { first: [30, 14], shoulder: [9, 7], hand: [24, 13] }; // how closely it follows: place, direction
+const SOFT = { first: [30, 14], shoulder: [9, 7], hand: [24, 13], put: [24, 13] }; // how closely it follows: place, direction
 /** Follows a goal softly, and jumps when the player was moved somewhere else. */
 export class Follow {
   constructor() { this.p = null; this.q = new T.Quaternion(); this.view = ''; }
@@ -79,7 +80,9 @@ export class Shelf {
   tell() { for (const f of this.changed) f(); }
   open() { return this.opening ||= new Promise((ok, no) => { const q = indexedDB.open('rm-films', 1); q.onupgradeneeded = () => q.result.createObjectStore('films', { keyPath: 'at' }); q.onsuccess = () => ok(this.db = q.result); q.onerror = () => no(q.error); }); }
   run(mode, f) { return this.open().then(db => new Promise((ok, no) => { const t = db.transaction('films', mode), q = f(t.objectStore('films')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error || q.error); })); }
-  async load() { try { const old = await this.run('readonly', s => s.getAll()); this.list = [...this.list, ...old.filter(o => !this.list.some(l => l.at === o.at))].sort((a, b) => b.at - a.at); } catch { /* private window: videos last until the page closes */ } this.tell(); }
+  async load() { try { const old = await this.run('readonly', s => s.getAll()); this.list = [...this.list, ...old.filter(o => !this.list.some(l => l.at === o.at))].sort((a, b) => b.at - a.at); } catch { /* private window: videos last until the page closes */ } this.tell(); for (const f of [...this.list]) if (!f.fit) await this.mend(f); }
+  /** Videos from before the game knew how to finish them: many players only showed their first second. */
+  async mend(f) { const { blob, secs } = await whole(f.blob, f.secs); f.fit = true; if (blob !== f.blob) { f.blob = blob; f.secs = secs; } if (!f.loose && this.list.includes(f)) try { await this.run('readwrite', s => s.put(f)); } catch { /* it is still whole in here */ } this.tell(); }
   async add(film) { this.list.unshift(film); let kept = true; try { await this.run('readwrite', s => s.put(film)); navigator.storage?.persist?.().catch(() => {}); } catch { kept = false; film.loose = true; } this.tell(); return kept; }
   async remove(at) { this.list = this.list.filter(f => f.at !== at); this.tell(); try { await this.run('readwrite', s => s.delete(at)); } catch { /* it was never stored */ } }
 }

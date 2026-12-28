@@ -111,9 +111,13 @@ Press the right stick in (or T) for the voice panel: **MY MIC**, **HEAR OTHERS**
 
 ## Camera
 
-Press the left stick in to hold the camera. Pick **first person**, **over the shoulder** or **in my hand**, press **RECORD**, and put the camera away with the stick if you like: a small red light shows it is still recording. Videos are 1280×720 with the game's sound, up to 5 minutes each, and never leave the device by themselves.
+Press the left stick in to hold the camera. Pick **first person**, **shoulder**, **in my hand** or **stays put**, press **RECORD**, and put the camera away with the stick if you like: a small red light shows it is still recording. Videos are 1280×720 with the game's sound, up to 5 minutes each, and never leave the device by themselves.
 
 **In my hand** puts the camera on a stick in your left hand (the right one when the left is gone). Pull the trigger of that hand, or press FLIP, and it turns around to film you: it finds your face, keeps the picture level, and its screen always faces you. That hand still walks, but doesn't grab or punch. Friends see the camera too, where it looks, and its red light while you record.
+
+**Stays put** leaves the camera floating wherever you want. It appears in front of you, filming you. Grab it with the grip of either hand (or stand close and hold Q or E), carry it, and let go: it stays exactly there while you walk off, with the panel closed too. The trigger of the hand that holds it (or FLIP, or X) turns it around, and BRING IT HERE fetches it. It comes along when you go to another map. Friends see it standing there. The code is in `js/camera.js` and, for friends, `js/tripod.js`.
+
+Browsers record MP4 as a chain of one-second clips, and many galleries only play the first one. `js/whole.js` turns every recording into one ordinary video with its real length, without touching picture or sound, and also repairs videos that were made before.
 
 **SAVE** puts a video in the Downloads folder. Every video is also listed on the title screen, with Save, Share (where the browser can) and Delete. They are MP4 where the browser can make one, otherwise WebM. The code is in `js/film.js`, `js/camera.js` and `js/vlog.js`.
 
@@ -127,7 +131,7 @@ Press the left stick in to hold the camera. Pick **first person**, **over the sh
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset), `gun.cjs` (the Desert Eagle and SLAM, same servers), `carry.cjs` (players in somebody's hand and the soundboard, also in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `forest.cjs`, which starts in the giant tree, uses everything in there, walks out of it and throws itself at the wall in every direction, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset), `stays.cjs` (the camera that stays put, and repairing old videos), `gun.cjs` (the Desert Eagle and SLAM, same servers), `carry.cjs` (players in somebody's hand and the soundboard, also in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `forest.cjs`, which starts in the giant tree, uses everything in there, walks out of it and throws itself at the wall in every direction, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
 
 ## Reports and bans
 

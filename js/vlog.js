@@ -44,11 +44,11 @@ export class Cam {
     const glass = new T.Mesh(S.glass, new T.MeshPhongMaterial({ color: 0x0c1430, specular: 0xbfd4ff, shininess: 160 })), shine = new T.Mesh(S.shine, basic({ color: 0xcfe0ff })); glass.position.set(-.012, 0, -.0595); shine.position.set(-.004, .008, -.0600); this.lamp = new T.Mesh(S.lamp, basic({ color: 0x3a0605, toneMapped: false })); this.lamp.position.set(-.047, .024, -.0235); this.body.add(glass, shine, this.lamp);
     this.film = new T.Mesh(S.film, film || basic({ color: 0x0b0d14 })); this.film.position.z = .0004; this.lid.add(this.film);
   }
-  /** Follows a hand. flip: it films its owner. */
-  pose(hand, side, flip, head, up, rec, dt) {
+  /** Follows a hand, or stays where a hand left it. flip: it films its owner. eyes: who the screen faces, if they have walked away since. */
+  pose(hand, side, flip, head, up, rec, dt, eyes = head) {
     this.turned = this.g.visible ? whip(this.turned, +!!flip, dt) : +!!flip; this.g.visible = true; const at = aimCam(hand, side, smooth(0, 1, this.turned), head, up); this.stick.position.copy(HOLD); this.stick.position.x *= -side; this.stick.position.applyQuaternion(hand.q).add(hand.p); this.stick.quaternion.copy(hand.q); this.body.position.copy(at.p); this.body.quaternion.copy(at.q);
     // the screen always faces its owner: behind the camera, or flipped up over it when the lens looks at them
-    const you = head.p.clone().sub(at.p).normalize(), side3 = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)].map(a => a.applyQuaternion(at.q)), [x, y, z] = side3.map(a => a.dot(you)), k = smooth(-.35, .35, -z), clear = Math.abs(x) * .060 + Math.abs(y) * .038 + Math.abs(z) * .030 + .011; // so far from its middle the screen clears the camera
-    this.lid.up.copy(up); this.lid.position.copy(at.p).addScaledVector(you, clear * (1 - k)).addScaledVector(side3[1], .008 + .094 * k); this.lid.lookAt(head.p); this.t += dt; this.lamp.material.color.set(rec && this.t % 1 < .6 ? 0xff2410 : 0x3a0605); return at;
+    const you = eyes.p.clone().sub(at.p).normalize(), side3 = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)].map(a => a.applyQuaternion(at.q)), [x, y, z] = side3.map(a => a.dot(you)), k = smooth(-.35, .35, -z), clear = Math.abs(x) * .060 + Math.abs(y) * .038 + Math.abs(z) * .030 + .011; // so far from its middle the screen clears the camera
+    this.lid.up.copy(up); this.lid.position.copy(at.p).addScaledVector(you, clear * (1 - k)).addScaledVector(side3[1], .008 + .094 * k); this.lid.lookAt(eyes.p); this.t += dt; this.lamp.material.color.set(rec && this.t % 1 < .6 ? 0xff2410 : 0x3a0605); return at;
   }
 }
