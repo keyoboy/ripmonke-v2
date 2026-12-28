@@ -1,6 +1,6 @@
 # Ripmonke server
 
-Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu and who is Gigamonk, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
+Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu and who is Gigamonk or invincible, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
 
 ## Put it online (about ten steps, once)
 
@@ -32,7 +32,7 @@ Names from the Quest app are confirmed by Meta. Browser players type any name th
 
 The **Gigamonk** tab lists who is playing now and who played in the last 7 days. **Turn into Gigamonk** gives a player that body, and **Change back** makes them an ape again. Everybody they play with sees it.
 
-- While the tab is open it takes about ten seconds, the first time up to two minutes. Players who are not playing get it the next time they do.
+- It takes a second or two. If the game's line to the server is down, up to two minutes. Players who are not playing get it the next time they do.
 - It stays until somebody changes it back. Entries go away after 90 days without playing.
 - It says nothing about what a player may do: a Gigamonk doesn't get the mod menu.
 - The player's game shows the server's signature to the others, so nobody can give themselves the body.
@@ -48,9 +48,20 @@ The **Smite** tab finds players by name: whoever is playing now, and whoever pla
 - Names under `MODERATORS` can't be smitten. Players from the Authorizer can.
 - Browser players can get round any ban by clearing their browser data. Players with the Quest app can't.
 
+## Invincible mode
+
+The **Invincible mode** tab finds players by name, like Smite. **Make invincible** protects a player from everything in the game that hurts: hands, blades, spikes, bullets, slamming, the monster, the hound and the acid. That goes for moderators too, and the player can't hurt their own body either. Old injuries heal when it starts.
+
+- Whoever hits them loses the hand they did it with. It explodes, and heals like any other injury. Two invincible players can't hurt each other at all.
+- Nobody can pick them up. They can still fall out of Hexagon Fall.
+- When only invincible players are left in Floor is Acid or Blackout, the round ends without a winner after 30 seconds.
+- It arrives within a second or two, and stays until somebody presses **Turn off**. Entries go away after 90 days without playing.
+- The player's game shows the server's signature to the others, so nobody can make themselves invincible.
+- It doesn't protect from Smite, bans or kicks.
+
 ## Active players
 
-A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban or the end of either arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
+A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk, Smite or Invincible mode tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban, a new body or invincibility arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
 
 ## Who used the mod menu
 

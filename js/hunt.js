@@ -27,9 +27,9 @@ export class Hunt extends Round {
     const F = this.fists().filter(f => f.player === this.who), busy = i => F.some(f => f.i === i && (f.man || f.since < CARRY.late)), C = this.carried(id), S = this.close.get(id) || { t: 0, calm: 0, held: 0 }, by = C?.by === this.who ? F.find(f => f.i === C.h) : null; this.close.set(id, S);
     const speed = f => (by ? f.vel.clone().sub(by.vel) : f.vel.clone()), swung = f => { const v = speed(f), s = f.last && f !== by && !busy(f.i) ? v.length() : 0; return s > 2.3 && s < 25 && f.p.distanceTo(h) < SWING && v.dot(h.clone().sub(f.p)) > 0; };
     if (by) { S.held += dt; S.calm = CALM; S.t = 0; } else { S.held = 0; if ((S.calm -= dt) > 0) return null; }
-    const hit = F.find(swung); if (hit && (by || hit.since !== Infinity)) return speed(hit); if (hit) S.hit ||= { i: hit.i, way: speed(hit), t: OPEN };
-    if (S.hit) { if (by || busy(S.hit.i)) S.hit = null; else if ((S.hit.t -= dt) <= 0) return S.hit.way.clone(); } if (by) return S.held > CHEW && M.head.p.distanceTo(h) < BITE ? h.clone().sub(M.head.p) : null;
-    const near = [M.head, ...M.hands.filter((_, i) => !busy(i))].some(o => Math.min(o.p.distanceTo(h), Math.hypot(o.p.x - h.x, o.p.y - h.y + .3, o.p.z - h.z)) < REACH);
+    const hit = F.find(swung); if (hit && (by || hit.since !== Infinity)) { S.fist = hit.i; return speed(hit); } if (hit) S.hit ||= { i: hit.i, way: speed(hit), t: OPEN };
+    if (S.hit) { if (by || busy(S.hit.i)) S.hit = null; else if ((S.hit.t -= dt) <= 0) { S.fist = S.hit.i; return S.hit.way.clone(); } } if (by) S.fist = -1; if (by) return S.held > CHEW && M.head.p.distanceTo(h) < BITE ? h.clone().sub(M.head.p) : null;
+    S.fist = M.hands.findIndex((o, i) => !busy(i) && Math.min(o.p.distanceTo(h), Math.hypot(o.p.x - h.x, o.p.y - h.y + .3, o.p.z - h.z)) < REACH); const near = [M.head, ...M.hands.filter((_, i) => !busy(i))].some(o => Math.min(o.p.distanceTo(h), Math.hypot(o.p.x - h.x, o.p.y - h.y + .3, o.p.z - h.z)) < REACH);
     S.t = near ? S.t + dt : Math.max(0, S.t - dt / 2); return S.t > TOUCH ? h.clone().sub(M.head.p) : null;
   }
   step(dt) {
@@ -42,7 +42,7 @@ export class Hunt extends Round {
     if (this.time > HEAD) for (const id of this.prey()) {
       const P = this.pose(id); if (!P) continue; const h = P.head.p, S = this.close.get(id);
       if (M.head.p.distanceTo(h) > FAR || this.plan.wall(M.head.p.x, M.head.p.z, h.x, h.z)) { if (S) { S.t = 0; S.hit = null; S.calm -= dt; } continue; } // a touch through a wall is none, not even the beginning of one
-      const way = this.caught(id, h, M, dt); if (way) { this.smash(id, way.normalize(), this.who); this.out(id, 'monster'); }
+      const way = this.caught(id, h, M, dt); if (way && this.ward(id)) { const S = this.close.get(id); S.t = 0; S.hit = null; S.calm = 1.5; if (S.fist >= 0) this.spite(this.who, S.fist, way.negate()); } else if (way) { this.smash(id, way.normalize(), this.who); this.out(id, 'monster'); }
     }
     const left = this.prey(); if (!left.length) this.end([this.who], `${this.name(this.who)} CAUGHT EVERYONE`); else if (this.time >= LONG) this.end(left, left.length > 1 ? 'THE SURVIVORS WIN' : `${this.name(left[0])} SURVIVED`);
   }

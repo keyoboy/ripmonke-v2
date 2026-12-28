@@ -1,5 +1,5 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 16, WEAR = 0xfff, NAME = 20;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 17, WEAR = 0xfff, NAME = 20;
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
@@ -79,7 +79,7 @@ export class Net {
         if (m.v !== PROTO) return refuse('full', { why: 'DIFFERENT VERSION. BOTH RELOAD THE PAGE' }); const ban = this.bans.check(m.dev); if (ban) return refuse('banned', { days: ban.days, reason: ban.reason });
         asked = true; const id = this.gate ? await this.gate(m.card, ask) : {}; if (!c.open || this.role !== 'host') return; if (!id) return refuse('barred');
         if (this.peers.size >= this.limit - 1) return refuse('full', { why: 'ROOM IS FULL' });
-        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, giga: !!id.g, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
+        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, giga: !!id.g, ward: !!id.i /* invincible */, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
         c.send({ t: 'welcome', id: P.id, ...this.hooks.state() }); this.sendRoster(); this.hooks.joined?.(P.id, P.name); this.say(`${P.name} JOINED`); return;
       }
       if (!this.peers.has(P.id)) return; P.heard = now;
@@ -93,7 +93,7 @@ export class Net {
         if (!this.gate || typeof m.card !== 'string' || m.card.length > 700) return; P.fresh = m.card; if (P.reading) return; P.reading = true;
         while (P.fresh && this.peers.has(P.id)) {
           const card = P.fresh; P.fresh = ''; const o = await this.gate(card, ask); if (!this.peers.has(P.id)) return;
-          if (o && o.p === P.pid) { const { mod, giga } = P; P.card = card; P.mod = !!o.m; P.giga = !!o.g; this.sendRoster(); if (mod && !P.mod) this.hooks.demoted?.(P.id); if (giga !== P.giga) this.hooks.suited?.(P.id); }
+          if (o && o.p === P.pid) { const { mod, giga, ward } = P; P.card = card; P.mod = !!o.m; P.giga = !!o.g; P.ward = !!o.i; this.sendRoster(); if (mod && !P.mod) this.hooks.demoted?.(P.id); if (giga !== P.giga) this.hooks.suited?.(P.id); if (P.ward && !ward) this.hooks.warded?.(P.id); }
           await new Promise(r => setTimeout(r, 2000));
         } P.reading = false;
       }

@@ -16,8 +16,10 @@ export const MAX_APES = 8, MAX_GIBS = 70;
 const FALL = { most: 6, push: .7, time: .9, calm: .4 }; // a player goes limp: top speed, the shove it gets, for how long the body keeps tipping over, and for how long nothing may fly off
 const RANGE = 10;                   // how far an ape strays from where it appeared, outside the forest
 
+/** What can be done to a body that hurts it. */
+const HARM = new Set(['wound', 'dis', 'tear', 'slice', 'flap', 'item', 'smash', 'pop', 'die']);
 export class ApeSim {
-  constructor(phys, asset) {
+  constructor(phys, asset) { this.ward = () => false; /* is this player invincible? The moderators decide that on their website */
     this.phys = phys; this.asset = asset; this.apes = new Map(); this.selves = new Map(); this.nextId = 1; this.time = 0; this.still = false; // still: apes stand there and do nothing by themselves
    
     this.byCollider = new Map(); this.onop = () => {}; this.onfx = () => {}; this.players = () => [];
@@ -131,6 +133,7 @@ export class ApeSim {
 
   /** Applies an op to the model and the physics, and tells everyone about it. */
   op(a, op) {
+    if (a.owner !== undefined && HARM.has(op.t) && this.ward(a.owner)) return null; // nothing gets through to an invincible player, whatever it is
     const m = a.model, b0 = op.b !== undefined ? m.body(op.b) : null;
     const oldC = b0 ? v3(b0.center) : null, rb0 = b0 && a.rb.get(op.b);
     const wasAlive = m.alive, r = m.apply(op); if (!r) return null;
@@ -177,6 +180,12 @@ export class ApeSim {
     for (const N of r.added) { const o = a.rb.get(N.id); if (!o) continue; const away = v(o.translation()).sub(c).normalize(), k = () => Math.random() - .5; o.setLinvel(away.multiplyScalar(1.6 + Math.random() * 1.4).addScaledVector(d, 2.2 + Math.random() * 2).add(new V3(k(), 1.4 + Math.random(), k())), true); o.setAngvel({ x: k() * 24, y: k() * 24, z: k() * 24 }, true); }
     const T = a.rb.get(0); if (T && a.owner === undefined) T.applyImpulse(d.clone().multiplyScalar(24), true); else if (T && a.limp) { if (Math.hypot(d.x, d.z) > .3) a.tip.set(d.x, 0, d.z).normalize(); T.applyImpulseAtPoint(d.clone().multiplyScalar(24), this.toWorld(a, 0, a.model.joints[0].anchor), true); }
     this.onfx({ k: 'smash', p: arr(c), d: arr(d), a: a.model.id, b: [a.model.body(id) ? id : 0], r: [0, .42, .01], ...(who !== undefined && { who, h }) }); return true;
+  }
+  /** A player's hand bursts, flying apart in direction d. */
+  pop(a, id, d, who, h) {
+    const rb = a?.rb.get(id), J = a?.model.joints.find(j => j.b === id && j.state < 2); if (!rb || !J) return false; const c = v(rb.translation()), arm = J.a, r = this.op(a, { t: 'pop', b: id, id: a.model.next }); if (!r) return false; const k = () => Math.random() - .5;
+    for (const N of r.added) { const o = a.rb.get(N.id); if (!o) continue; o.setLinvel(v(o.translation()).sub(c).normalize().multiplyScalar(1.8 + Math.random() * 1.4).addScaledVector(d, 1.4 + Math.random() * 1.6).add(new V3(k(), 1.6 + Math.random(), k())), true); o.setAngvel({ x: k() * 26, y: k() * 26, z: k() * 26 }, true); }
+    this.onfx({ k: 'smash', p: arr(c), d: arr(d), a: a.model.id, b: [arm], r: J.anchor, ...(who !== undefined && { who, h }) }); return true;
   }
   /** Something hurts: make a noise now and keep crying for a while. */
   ouch(a, voice, pain) {

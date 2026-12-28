@@ -11,13 +11,14 @@ export const MUZZLE = new V3(0, .112, -.246);
 const TOUCH = groups(7, GROUP.APE | GROUP.GIB | GROUP.SELF), HURT = { 0: 45, 1: 999 };
 export const holes = B => B.wounds.filter(w => w[3] > 5).length;
 
-/** hurt: players can be hit too. Your own body and the monster never are. Returns where it ended. */
+/** hurt: players can be hit too. Your own body and the monster never are. An invincible player stops the bullet, and the hand that fired it bursts. Returns where it ended. */
 export function bullet(H, { p, d, player, i, hurt = false }) {
   const { sim } = H, W = sim.phys.world; d = d.clone().normalize(); const wall = sim.phys.look(p, d, GUN.range), far = wall ? wall.d : GUN.range, who = { who: player, h: i, far: 1 /* no blood gets on that hand */ }, hits = new Map();
   const may = c => { const o = sim.byCollider.get(c.handle); if (!o) return false; const [a, id] = o; return a.owner === undefined || !a.rb.get(id)?.isKinematic() || (hurt && a.owner !== player && a.owner !== H.safe()); };
   W.intersectionsWithRay(new RAPIER.Ray(p, d), far, true, r => { const [a, id] = sim.byCollider.get(r.collider.handle); hits.set(a.model.id + ':' + id, { a, id, t: r.timeOfImpact, c: r.collider }); return true; }, undefined, TOUCH, undefined, undefined, may);
-  const all = [...hits.values()].sort((x, y) => x.t - y.t), list = all.slice(0, GUN.most), stopped = all.length > GUN.most, end = p.clone().addScaledVector(d, stopped ? list.at(-1).t : far);
-  sim.onfx({ k: 'shot', p: arr(p), d: arr(d), e: arr(end).map(x => Math.round(x * 1e3) / 1e3), ...(wall && !stopped && { n: arr(wall.n) }), ...who });
+  const all = [...hits.values()].sort((x, y) => x.t - y.t), at0 = all.findIndex(o => o.a.owner !== undefined && sim.ward(o.a.owner) && o.a.rb.get(o.id).isKinematic()), shield = at0 >= 0 && at0 < GUN.most ? all[at0] : null; if (shield) all.length = at0;
+  const list = all.slice(0, GUN.most), stopped = all.length > GUN.most, end = p.clone().addScaledVector(d, shield ? shield.t : stopped ? list.at(-1).t : far);
+  sim.onfx({ k: 'shot', p: arr(p), d: arr(d), e: arr(end).map(x => Math.round(x * 1e3) / 1e3), ...(shield ? { n: arr(d.clone().negate()) } : wall && !stopped && { n: arr(wall.n) }), ...who }); if (shield) { const h = H.list.find(h => h.player === player && h.i === i); if (h) H.burst(h, d.clone().negate()); }
   for (const a of sim.apes.values()) { const b = a.rb.get(0); if (b && a.model.alive && v(b.translation()).distanceTo(p) < GUN.ears) a.fear = Math.max(a.fear, 4); } // that was loud
   for (const { a, id, t, c } of list) {
     const rb = a.rb.get(id), B = a.model.body(id); if (!rb || !B) continue; // an earlier hit already took it away

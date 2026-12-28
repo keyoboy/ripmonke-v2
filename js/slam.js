@@ -15,7 +15,7 @@ export class Slam {
   }
   step(dt) {
     const { sim } = this; for (const [a, o] of this.on) {
-      if (sim.time > o.until || sim.get(a.model.id) !== a || (a.owner !== undefined && a.owner === this.safe())) { this.on.delete(a); continue; } o.wait -= dt; let worst = null;
+      if (sim.time > o.until || sim.get(a.model.id) !== a || (a.owner !== undefined && (a.owner === this.safe() || sim.ward(a.owner)))) { this.on.delete(a); continue; } o.wait -= dt; let worst = null;
       for (const [id, rb] of a.rb) {
         const B = a.model.body(id); if (!B || B.gib || (rb.isKinematic() && id > 1)) continue; const p = v(rb.translation()), s = o.was.get(id); if (!s) { o.was.set(id, { p, vel: new V3() }); continue; }
         const d = p.clone().sub(s.p); s.p = p; if (d.length() > SLAM.leap) { s.vel.set(0, 0, 0); continue; } /* put somewhere else */ s.vel.lerp(d.divideScalar(dt), .5); const speed = s.vel.length(); if (o.wait > 0 || speed < SLAM.min) continue;

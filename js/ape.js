@@ -268,6 +268,15 @@ export class Ape {
     this.bodies.delete(b); out.removed = [B]; return out;
   }
 
+  /** A hand bursts into pieces: that is what happens to whoever hits an invincible player. Nobody can sew them back on. */
+  op_pop({ b, id }) {
+    const B = this.body(b); if (!B || !/^Hand/.test(B.part) || B.gib || this.bodies.has(id)) return null; const J = this.joints.find(j => j.b === b && j.state < 2), A = J && this.body(J.a); if (J) this.op_tear({ j: J.i });
+    const mid = bounds(B.meshes).center, f = J ? J.axis : [0, -1, 0], x = norm(Math.abs(f[0]) < .8 ? [0, f[2], -f[1]] : [-f[2], 0, f[0]]), y = [f[1] * x[2] - f[2] * x[1], f[2] * x[0] - f[0] * x[2], f[0] * x[1] - f[1] * x[0]], list = [B]; this.next = Math.max(this.next, id);
+    for (const [n, o] of [[norm(add(f, x, .35)), .004], [norm(add(x, y, .5)), .003], [norm(add(y, f, -.3)), -.004]]) for (const P of [...list]) { const r = this.op_slice({ b: P.id, n, d: dot(n, mid) + o, id: this.next }); if (r) list.push(r.added[0]); }
+    this.bodies.delete(b); const first = { ...B, id: this.next++, flags: { ...B.flags } }; this.bodies.set(first.id, first); list[0] = first; for (const P of list) { P.from = null; P.gib = true; P.mass = Math.max(.1, P.mass); P.flags.loose = true; P.seam = undefined; }
+    return { changed: A ? [A] : [], added: list, from: B, removed: [B], smashed: B };
+  }
+
   op_gone({ b }) {
     const B = this.body(b); if (!B) return null;
     for (const j of this.jointsOf(b)) j.state = 2;

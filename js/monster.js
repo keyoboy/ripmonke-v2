@@ -35,9 +35,9 @@ export class Suit {
     this.bones = PARTS.map(() => { const b = new T.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; }); this.skel = new T.Skeleton(this.bones, PARTS.map(() => new T.Matrix4()));
     this.mesh = new T.SkinnedMesh(g, skin()); this.mesh.frustumCulled = false; this.mesh.bind(this.skel, new T.Matrix4()); this.mesh.visible = false; scene.add(this.mesh);
   }
-  /** avatar: the player wearing it, or null. own: leave the head out, because the camera is in there. */
-  wear(avatar, own) {
+  /** avatar: the player wearing it, or null. own: leave the head out, because the camera is in there. gone: which hands it lost. */
+  wear(avatar, own, gone = []) {
     this.mesh.visible = !!avatar; if (!avatar) return; this.fingers.forEach((f, i) => f.set(avatar.curl[i])); const neck = avatar.parts.Body;
-    PARTS.forEach((p, i) => { const o = avatar.parts[p], v = o.userData.pivot, head = own && p === 'Head'; this.skel.boneInverses[i].makeTranslation(-v.x, -v.y, -v.z); this.bones[i].matrixWorld.compose(head ? neck.position : o.position, o.quaternion, head ? new T.Vector3(1e-4, 1e-4, 1e-4) : o.scale); });
+    PARTS.forEach((p, i) => { const o = avatar.parts[p], v = o.userData.pivot, head = own && p === 'Head', off = (p === 'HandL' && gone[0]) || (p === 'HandR' && gone[1]); this.skel.boneInverses[i].makeTranslation(-v.x, -v.y, -v.z); this.bones[i].matrixWorld.compose(head ? neck.position : o.position, o.quaternion, head || off ? new T.Vector3(1e-4, 1e-4, 1e-4) : o.scale); });
   }
 }
