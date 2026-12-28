@@ -5,6 +5,7 @@ import { Vector3, Quaternion } from '../vendor/three.module.js';
 const HAND_R = .045, HEAD_R = .13, BODY_R = .13, G = 9.8;
 const LEAN = .3, EYE = .22, TALL = .48; // limp or carried: how far your real head moves the view, and how high that stays above the floor. TALL: from the floor to your head when you stand
 const TORN = 5; // metres: whoever is suddenly that far from the hand that carries them was put somewhere else
+export const SOAR = { speed: 6, fast: 11, grip: 7, hit: 1.6, wide: 240 }; // flying: metres a second, the same with a boost, how quickly you get there or stop, how quickly after a blow, and how far out you can go
 export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a second), and how long you must be off the ground first
 const T = () => new Vector3(), UPRIGHT = new Quaternion();
 
@@ -19,7 +20,7 @@ export class Locomotion {
     this.lastHead = null; this.history = []; this.jumps = 0;
     this.maxJump = 6.5; this.jumpMul = 1.12; this.armLength = 1.15;
     this.tilt = new Quaternion(); this.spin = [0, 0]; this.air = 0; this.levelling = false; // rolling over in the air
-    this.events = []; this.handsSolid = true; // off for mouse and keyboard
+    this.events = []; this.fly = null; /* flying: how fast you want to go, and nothing pulls you down */ this.handsSolid = true; // off for mouse and keyboard
   }
   /**
    * Limp: neither your hands nor your feet move you. You look out of your own neck, wherever the rest of you lies, and only your real head still moves the view a little.
@@ -74,7 +75,7 @@ export class Locomotion {
    * x: to the right, y: forwards (-1 to 1). headL: the head in rig space before this roll, yaw: where it looks. Call before update().
    */
   flip(dt, x, y, headL, yaw) {
-    const held = this.grounded || this.hands.some(h => h.touching); this.air = held ? 0 : this.air + dt; const fly = this.air > FLY, was = this.tilt.clone(), a = 2 * Math.acos(Math.min(1, Math.abs(was.w)));
+    const held = !!this.fly || this.grounded || this.hands.some(h => h.touching); this.air = held ? 0 : this.air + dt; const fly = this.air > FLY, was = this.tilt.clone(), a = 2 * Math.acos(Math.min(1, Math.abs(was.w)));
     if (held && a > .01) this.levelling = true; if (this.levelling) { this.spin = [0, 0]; this.tilt.slerp(UPRIGHT, 1 - Math.exp(-dt * 11)); if (a < .02) { this.tilt.identity(); this.levelling = false; } }
     else {
       const k = 1 - Math.exp(-dt * 10); this.spin = [this.spin[0] + ((fly ? x : 0) * SPIN - this.spin[0]) * k, this.spin[1] + ((fly ? y : 0) * SPIN - this.spin[1]) * k]; if (Math.abs(this.spin[0]) + Math.abs(this.spin[1]) < .01) return;
@@ -82,6 +83,15 @@ export class Locomotion {
       this.tilt.premultiply(new Quaternion().setFromAxisAngle(right, -this.spin[1] * dt)).premultiply(new Quaternion().setFromAxisAngle(ahead, this.spin[0] * dt)).normalize();
     }
     this.offset.add(headL.clone().applyQuaternion(was)).sub(headL.clone().applyQuaternion(this.tilt)); // the head stays where it is
+  }
+  /**
+   * Starts, steers or ends flying. on: do you fly? x, y: to the side and forwards, where head q looks (-1 to 1). up: straight up or down. at: your head, top: how high this map goes.
+   * With nothing to steer you hang in the air right where you are.
+   */
+  soar(on, x, y, up, q, fast, at, top) {
+    if (!on) { this.fly = null; return; } if (!this.fly) { this.vel.set(0, 0, 0); this.history.length = 0; }
+    const w = this.fly = new Vector3(x, 0, -y).applyQuaternion(q); w.y += up; if (w.length() > 1) w.normalize(); w.multiplyScalar(fast ? SOAR.fast : SOAR.speed);
+    if (at.y > top) w.y = Math.min(w.y, top - at.y); for (const k of ['x', 'z']) if (Math.abs(at[k]) > SOAR.wide) w[k] = Math.sign(at[k]) * Math.min(Math.sign(at[k]) * w[k], -1);
   }
   /** Upright at once, with the head where it is. */
   upright(headL) { this.offset.add(headL.clone().applyQuaternion(this.tilt)).sub(headL); this.tilt.identity(); this.spin = [0, 0]; this.levelling = false; }
@@ -129,7 +139,7 @@ export class Locomotion {
     const push = []; const now = [false, false];
     if (this.handsSolid) raw.forEach((p, i) => {
       if (this.off[i] || soft[i]) return;
-      const h = this.hands[i], d = p.clone().sub(h.last); d.y -= 2 * G * dt * dt;
+      const h = this.hands[i], d = p.clone().sub(h.last); if (!this.fly) d.y -= 2 * G * dt * dt;
       const s = this.sweep(h.last, d, HAND_R, true);
       if (s.hit) {
         push.push((h.touching ? h.last : s.p).clone().sub(p));
@@ -141,7 +151,7 @@ export class Locomotion {
     for (const m of push) move.add(m);
     if (push.length === 2) move.multiplyScalar(.5);
     if (push.length) this.vel.set(0, 0, 0);
-    else { this.vel.y -= G * dt; move.addScaledVector(this.vel, dt); }
+    else { if (this.fly) this.vel.lerp(this.fly, 1 - Math.exp(-dt * (this.shoved > -.6 ? SOAR.hit : SOAR.grip))); else this.vel.y -= G * dt; move.addScaledVector(this.vel, dt); }
 
     // keep head and body out of walls; headset motion counts too
     const headMove = head.clone().sub(this.lastHead).add(move);
@@ -154,7 +164,7 @@ export class Locomotion {
       const up = fix.dot(bs.hit);
       if (up > 0) { const lift = this.sweep(end, bs.hit.y > .8 ? new Vector3(0, Math.min(up / bs.hit.y, .12), 0) : bs.hit.clone().multiplyScalar(Math.min(up, .12)), HEAD_R, false); end = lift.p; }
       if (bs.hit.y > .6 && !(this.shoved > 0)) this.grounded = true;
-      if (!push.length) { const v = this.vel.dot(bs.hit); if (v < 0) this.vel.addScaledVector(bs.hit, -v); if (this.grounded) this.vel.multiplyScalar(Math.exp(-6 * dt)); if (bs.hit.y > .8 && !(this.shoved > 0)) { const v = this.vel.length(); this.vel.multiplyScalar(v < .2 ? 0 : 1 - .6 * G * dt / v); } /* your body grips gentle slopes */ }
+      if (!push.length) { const v = this.vel.dot(bs.hit); if (v < 0) this.vel.addScaledVector(bs.hit, -v); if (this.grounded && !this.fly) this.vel.multiplyScalar(Math.exp(-6 * dt)); if (bs.hit.y > .8 && !this.fly && !(this.shoved > 0)) { const v = this.vel.length(); this.vel.multiplyScalar(v < .2 ? 0 : 1 - .6 * G * dt / v); } /* your body grips gentle slopes */ }
     }
     if (hs.hit && !push.length) { const v = this.vel.dot(hs.hit); if (v < 0) this.vel.addScaledVector(hs.hit, -v); }
     { const n = this.fence(end), v = n ? this.vel.dot(n) : 0; if (v < 0) this.vel.addScaledVector(n, -v); }
