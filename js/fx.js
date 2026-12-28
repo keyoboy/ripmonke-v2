@@ -107,21 +107,16 @@ export class Fx {
   }
 }
 
-export class Sound {
-  start() {
-    if (this.c) return this.c.resume(); const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(); this.out = c.createDynamicsCompressor(); this.out.connect(c.destination);
-    const n = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), a = n.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; this.ambience();
-  }
-  listen(p, f, u) { this.ear = p; if (!this.c) return; const l = this.c.listener, t = this.c.currentTime; if (l.positionX) { [['positionX', p.x], ['positionY', p.y], ['positionZ', p.z], ['forwardX', f.x], ['forwardY', f.y], ['forwardZ', f.z], ['upX', u.x], ['upY', u.y], ['upZ', u.z]].forEach(([k, v]) => l[k].setTargetAtTime(v, t, .01)); } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); } }
-  bus(p, g) { const c = this.c, o = c.createGain(); o.gain.value = g; if (p) { const q = c.createPanner(); q.panningModel = 'equalpower'; q.refDistance = 1.2; q.rolloffFactor = 1.1; q.positionX ? (q.positionX.value = p.x, q.positionY.value = p.y, q.positionZ.value = p.z) : q.setPosition(p.x, p.y, p.z); o.connect(q); q.connect(this.out); } else o.connect(this.out); return o; }
-  hiss(o, at, len, type, f0, f1, q, g) { const c = this.c, t = c.currentTime + at, s = c.createBufferSource(), f = c.createBiquadFilter(), e = c.createGain(); s.buffer = this.noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + .006); e.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(f); f.connect(e); e.connect(o); s.start(t, Math.random() * 1.2, len + .05); }
-  tone(o, at, len, type, f0, f1, g) { const c = this.c, t = c.currentTime + at, s = c.createOscillator(), e = c.createGain(); s.type = type; s.frequency.setValueAtTime(f0, t); s.frequency.exponentialRampToValueAtTime(f1, t + len); e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + .008); e.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(e); e.connect(o); s.start(t); s.stop(t + len + .05); }
-  /** Cuts an ape off mid-scream. */
-  quiet(id) { const v = this.voices?.get(id); if (!v || !this.c) return; this.voices.delete(id); v.gain.cancelScheduledValues(this.c.currentTime); v.gain.setTargetAtTime(0, this.c.currentTime, .015); }
-  /** An ape's voice: a rough buzz through three throat resonances. Each ape has its own pitch and only one voice at a time. */
-  voice(id, kind, p) {
-    if (!this.c || this.c.state !== 'running') return; this.quiet(id); const c = this.c, o = this.bus(p, { scream: 1.5, yelp: 1.15, whimper: .6, wail: .8, sob: .75 }[kind]); (this.voices ||= new Map()).set(id, o);
-    const me = .82 + ((id * 7919) % 97) / 97 * .5, t0 = c.currentTime + .005, S2 = { // [start, length, pitch curve, vibrato Hz, vibrato depth, roughness, loudness, open mouth]
+/** Makes the sounds out of noise and tones, on whatever audio context it is given. */
+class Synth {
+  constructor(c, noise) { this.c = c; this.noise = noise; }
+  now() { return this.c.currentTime + this.late; } late = 0;
+  hiss(o, at, len, type, f0, f1, q, g) { const c = this.c, t = this.now() + at, s = c.createBufferSource(), f = c.createBiquadFilter(), e = c.createGain(); s.buffer = this.noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + .006); e.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(f); f.connect(e); e.connect(o); s.start(t, Math.random() * 1.2, len + .05); }
+  tone(o, at, len, type, f0, f1, g) { const c = this.c, t = this.now() + at, s = c.createOscillator(), e = c.createGain(); s.type = type; s.frequency.setValueAtTime(f0, t); s.frequency.exponentialRampToValueAtTime(f1, t + len); e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(g, t + .008); e.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(e); e.connect(o); s.start(t); s.stop(t + len + .05); }
+  /** me: how high this ape's voice is. */
+  say(o, kind, me) {
+    const c = this.c;
+    const t0 = this.now() + .005, S2 = { // [start, length, pitch curve, vibrato Hz, vibrato depth, roughness, loudness, open mouth]
       yelp: [[0, .42, [430, 820, 700, 380], 0, 0, .5, .9, 1]], scream: [[0, 1.45, [480, 980, 1040, 960, 1000, 900, 640, 420], 7.5, .05, 1, 1, 1]],
       whimper: [[0, .68, [400, 470, 560, 610], 9, .06, .15, .6, .25]], wail: [[0, 1.3, [430, 620, 600, 520, 430, 330], 5.5, .045, .25, .8, .8]],
       sob: [[0, .15, [500, 560, 430], 0, 0, .25, .8, .6], [.21, .13, [470, 520, 400], 0, 0, .25, .7, .55], [.39, .24, [440, 500, 420, 330], 8, .04, .2, .65, .5]],
@@ -136,8 +131,8 @@ export class Sound {
     }
     if (kind === 'sob') this.hiss(o, .78, .26, 'bandpass', 900, 2600, 3, .35); // sniff
   }
-  play(k, p, g = 1) {
-    if (!this.c || this.c.state !== 'running') return; const o = this.bus(p, g), h = (...a) => this.hiss(o, ...a), t = (...a) => this.tone(o, ...a), wet = (n, a = 0) => { for (let i = 0; i < n; i++) h(a + R(0, .22), R(.03, .09), 'bandpass', R(300, 1500), R(180, 700), 5, R(.3, .9)); };
+  make(o, k) {
+    const h = (...a) => this.hiss(o, ...a), t = (...a) => this.tone(o, ...a), wet = (n, a = 0) => { for (let i = 0; i < n; i++) h(a + R(0, .22), R(.03, .09), 'bandpass', R(300, 1500), R(180, 700), 5, R(.3, .9)); };
     if (k === 'punch') { t(0, .14, 'sine', 150, 48, 1); h(0, .07, 'lowpass', 1800, 300, 1, .8); if (Math.random() < .5) t(.03, .2, 'sawtooth', R(190, 260), R(110, 140), .10); }
     if (k === 'zap') { for (let i = 0; i < 4; i++) h(i * R(.02, .05), .035, 'highpass', R(3200, 6400), 2400, 4, .6); t(0, .09, 'sawtooth', R(90, 130), 100, .10); } if (k === 'clang') { t(0, .22, 'triangle', R(520, 640), 470, .5); t(0, .34, 'sine', R(1380, 1560), 1340, .22); t(0, .16, 'square', 2230, 2190, .05); h(0, .05, 'bandpass', 3800, 1500, 2, .8); }
     if (k === 'morph') { t(0, .7, 'sawtooth', 46, 150, .34); t(.05, .6, 'triangle', 300, 70, .3); for (let i = 0; i < 6; i++) h(i * .09, .09, 'lowpass', R(500, 1300), 200, 2, .9); }
@@ -161,10 +156,43 @@ export class Sound {
     if (k === 'coin') { t(0, .08, 'square', 988, 988, .09); t(.08, .32, 'square', 1319, 1319, .09); } if (k === 'growl') { t(0, .8, 'sawtooth', R(70, 90), 44, .4); h(0, .8, 'bandpass', 420, 190, 3, .8); }
     if (k === 'grab') h(0, .06, 'lowpass', 900, 300, 1, .6); if (k === 'slap') { h(0, .05, 'lowpass', 1500, 260, 1, .7); t(0, .06, 'sine', 120, 60, .3); } if (k === 'click') { t(0, .05, 'square', 900, 700, .12); } if (k === 'unlock') [523, 659, 784, 1046].forEach((f, i) => t(i * .09, .35, 'triangle', f, f, .3)); if (k === 'heal') { [392, 587, 784, 1175].forEach((f, i) => t(i * .06, .3, 'sine', f, f * 1.02, .3)); wet(4); } if (k === 'blades') { h(0, .25, 'bandpass', 2400, 6000, 4, .6); t(0, .5, 'sine', 3100, 2900, .08); } if (k === 'creak') t(0, .12, 'sawtooth', R(90, 160), R(70, 120), .06);
   }
+}
+const KINDS = ['punch', 'rip', 'smash', 'snap', 'stretch', 'squelch', 'crack', 'slam', 'die', 'slice', 'grab', 'slap', 'gun', 'chip', 'case', 'zap', 'clang', 'spawn', 'thump', 'heal', 'step', 'heart', 'bubble', 'sizzle', 'morph'], SAID = ['scream', 'yelp', 'whimper', 'wail', 'sob'], PITCH = [.88, 1.0, 1.12, 1.25], TAKES = 3, SHORT = 1.7, MOST = 28;
+export class Sound {
+  start() {
+    if (this.c) return this.c.resume(); const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    const c = this.c = new C({ latencyHint: /OculusBrowser|Quest/.test(navigator.userAgent) ? 'interactive' : .04 }); // a computer that draws and plays at once needs a little in reserve
+    const m = this.out = c.createDynamicsCompressor(); m.threshold.value = -16; m.knee.value = 14; m.ratio.value = 8; m.attack.value = .002; m.release.value = .16; m.connect(c.destination); this.busy = 0; this.takes = new Map();
+    const n = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), a = n.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; this.live = new Synth(c, n); this.live.late = .02; this.ambience(); this.bake();
+  }
+  /** Draws every sound once in advance. Building one out of a hundred pieces while an ape is being cut open made them start too late, and that crackled. */
+  async bake() {
+    const O = window.OfflineAudioContext; if (!O) return; const c = this.c, rate = c.sampleRate, kinds = KINDS.map(k => [k, (s, o) => s.make(o, k)]), said = SAID.flatMap(k => PITCH.map(me => [k + me, (s, o) => s.say(o, k, me)])), jobs = [...kinds.slice(0, 8), ...said, ...kinds.slice(8), ...Array(TAKES - 1).fill(kinds).flat()]; // one of each first, the goriest before the rest
+    for (const [key, f] of jobs) try {
+      const x = new O(1, Math.ceil(rate * SHORT), rate); f(new Synth(x, this.noise), x.destination); const b = await x.startRendering(), a = b.getChannelData(0); let n = a.length; while (n > 1 && Math.abs(a[n - 1]) < 2e-4) n--;
+      const s = c.createBuffer(1, n, rate); s.copyToChannel(a.subarray(0, n), 0); this.takes.set(key, [...this.takes.get(key) || [], s]); await new Promise(r => setTimeout(r, 45));
+    } catch { /* it is made on the spot instead */ }
+  }
+  /** Plays one that was drawn in advance. false: there is none yet. */
+  run(o, key, rate) { const L = this.takes.get(key); if (!L) return false; const s = this.c.createBufferSource(); s.buffer = L[Math.floor(Math.random() * L.length)]; s.playbackRate.value = rate * (rate === 1 ? R(.95, 1.06) : 1); s.connect(o); this.busy++; s.onended = () => { this.busy--; o.cut(); }; s.start(); return true; }
+  done(o, secs) { this.busy++; setTimeout(() => { this.busy--; o.cut(); }, secs * 1000); }
+  listen(p, f, u) { this.ear = p; if (!this.c) return; const l = this.c.listener, t = this.c.currentTime; if (l.positionX) { [['positionX', p.x], ['positionY', p.y], ['positionZ', p.z], ['forwardX', f.x], ['forwardY', f.y], ['forwardZ', f.z], ['upX', u.x], ['upY', u.y], ['upZ', u.z]].forEach(([k, v]) => l[k].setTargetAtTime(v, t, .01)); } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); } }
+  bus(p, g) { const c = this.c, o = c.createGain(); let q = null; o.gain.value = g; if (p) { q = c.createPanner(); q.panningModel = 'equalpower'; q.refDistance = 1.2; q.rolloffFactor = 1.1; q.positionX ? (q.positionX.value = p.x, q.positionY.value = p.y, q.positionZ.value = p.z) : q.setPosition(p.x, p.y, p.z); o.connect(q); q.connect(this.out); } else o.connect(this.out); o.cut = () => { o.disconnect(); q?.disconnect(); }; return o; }
+  /** Cuts an ape off mid-scream. */
+  quiet(id) { const v = this.voices?.get(id); if (!v || !this.c) return; this.voices.delete(id); v.gain.cancelScheduledValues(this.c.currentTime); v.gain.setTargetAtTime(0, this.c.currentTime, .015); }
+  /** An ape's voice: a rough buzz through three throat resonances. Each ape has its own pitch and only one voice at a time. */
+  voice(id, kind, p) {
+    if (!this.c || this.c.state !== 'running') return; this.quiet(id); const o = this.bus(p, { scream: 1.5, yelp: 1.15, whimper: .6, wail: .8, sob: .75 }[kind]); (this.voices ||= new Map()).set(id, o);
+    const me = .82 + ((id * 7919) % 97) / 97 * .5, near = PITCH.reduce((a, b) => (Math.abs(b - me) < Math.abs(a - me) ? b : a)); if (!this.run(o, kind + near, me / near)) { this.live.say(o, kind, me); this.done(o, 2); }
+  }
+  play(k, p, g = 1) {
+    if (!this.c || this.c.state !== 'running') return; const t = this.c.currentTime, L = (this.recent ||= new Map()).get(k)?.filter(x => t - x < .05) || []; if (L.length > 2 || this.busy >= MOST) return; L.push(t); this.recent.set(k, L); // a pile of the same sound at once is only noise
+    const o = this.bus(p, g); if (!this.run(o, k, 1)) { this.live.make(o, k); this.done(o, 6); }
+  }
   ambience() { const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), d = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 480; f.Q.value = .5; g.gain.value = .035; l.frequency.value = .09; d.gain.value = 190; l.connect(d); d.connect(f.frequency); s.connect(f); f.connect(g); g.connect(this.out); s.start(); l.start();
-    const bird = () => { const e = this.ear; if (c.state === 'running' && e && areaAt(e.y) === 'forest') { const o = this.bus(V(e.x + R(-14, 14), R(4, 9), e.z + R(-14, 14)), .5), f = R(2100, 3900), n = 2 + Math.floor(R(0, 4)); for (let i = 0; i < n; i++) this.tone(o, i * R(.11, .15), .09, 'sine', f * R(.9, 1.1), f * R(1, 1.35), .16); } setTimeout(bird, R(1400, 5200)); }; bird();
+    const bird = () => { const e = this.ear; if (c.state === 'running' && e && areaAt(e.y) === 'forest') { const o = this.bus(V(e.x + R(-14, 14), R(4, 9), e.z + R(-14, 14)), .5), f = R(2100, 3900), n = 2 + Math.floor(R(0, 4)); for (let i = 0; i < n; i++) this.live.tone(o, i * R(.11, .15), .09, 'sine', f * R(.9, 1.1), f * R(1, 1.35), .16); this.done(o, 1.5); } setTimeout(bird, R(1400, 5200)); }; bird();
     // the waterfall. Nothing of it is left 36 metres away, so it cannot be heard on the maps above and below
     for (const [type, freq, q, vol] of [['lowpass', 1300, .4, .5], ['bandpass', 3300, .7, .14]]) { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), a = c.createPanner(), at = [streamX(FALL), 1.2, FALL]; s.buffer = this.noise; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol; a.panningModel = 'equalpower'; a.distanceModel = 'linear'; a.refDistance = 3; a.maxDistance = 36; a.positionX ? ['positionX', 'positionY', 'positionZ'].forEach((k, i) => { a[k].value = at[i]; }) : a.setPosition(...at); s.connect(f); f.connect(g); g.connect(a); a.connect(this.out); s.start(0, Math.random()); }
     // the camp fire
-    const [x, z] = PLACES.camp, fire = V(x, height(x, z) + .3, z), crack = () => { if (c.state === 'running' && this.ear && this.ear.distanceTo(fire) < 13) { const o = this.bus(fire, .55); this.hiss(o, 0, R(.02, .06), 'highpass', R(2200, 5200), 1800, 2, R(.1, .5)); if (R(0, 1) < .3) this.hiss(o, 0, .5, 'bandpass', 420, 260, .8, .16); } setTimeout(crack, R(70, 420)); }; crack(); }
+    const [x, z] = PLACES.camp, fire = V(x, height(x, z) + .3, z), crack = () => { if (c.state === 'running' && this.ear && this.ear.distanceTo(fire) < 13) { const o = this.bus(fire, .55); this.live.hiss(o, 0, R(.02, .06), 'highpass', R(2200, 5200), 1800, 2, R(.1, .5)); if (R(0, 1) < .3) this.live.hiss(o, 0, .5, 'bandpass', 420, 260, .8, .16); this.done(o, 1); } setTimeout(crack, R(70, 420)); }; crack(); }
 }

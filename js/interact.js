@@ -9,7 +9,7 @@ import { Slam, SLAM } from './slam.js';
 
 const TOUCH = groups(7, GROUP.APE | GROUP.GIB | GROUP.SELF), ID = { x: 0, y: 0, z: 0, w: 1 };
 export const TUNE = { punch: 2.3, dislocate: .13, rip: .24, flap: .13, item: .10, solo: .36, twist: 1.45, twistRip: 2.6 };
-export const LIGHT = { pull: 190, damp: 20, part: 1500 }; // how strongly a hand lifts: a whole ape follows it easily
+export const LIGHT = { pull: 190, damp: 20, part: 1500, bring: .85, near: .22 }; // how strongly a hand lifts: a whole ape follows it easily
 export const FLOAT = { pull: 24, most: 16, rest: .85, two: .3 }; // EFFORTLESS PICK UP: how fast things follow, and how much of it goes to what else hangs on there (two: the other hand has hold of it as well)
 export const BLADE = { from: .07, to: .66 };
 const FIST = new V3(0, 0, -1);
@@ -38,7 +38,7 @@ export class Hands {
       const run = inp.head && h.eye && inp.head.distanceTo(h.eye) < 1.5 ? inp.head.clone().sub(h.eye).divideScalar(dt) : new V3(); h.run.lerp(run, .45); if (inp.head) (h.eye ||= new V3()).copy(inp.head);
       if (!h.last || h.p.distanceTo(n.p) > 1.5) { h.last = n.p.clone(); h.lastQ = n.q.clone(); h.vel.set(0, 0, 0); h.fast.set(0, 0, 0); } else { h.last.copy(h.p); h.lastQ.copy(h.q); }
       h.p.copy(n.p); h.q.copy(n.q);
-      h.vel.lerp(h.p.clone().sub(h.last).divideScalar(dt), .45);
+      (h.was ||= new V3()).copy(h.vel); h.vel.lerp(h.p.clone().sub(h.last).divideScalar(dt), .45);
       h.cool = Math.max(up ? .1 : 0, h.cool - dt); // whoever is swung around in a hand punches nobody
       h.trig = !!n.trig; h.mod = !!inp.mod; h.hurt = h.mod && !!inp.hurt; if (!this.armed(h)) { unspear(h); this.letGo(h); h.hold = null; h.grip = false; h.since = Infinity; h.stress = 0; return; }
       const pressed = n.grip && !h.grip; h.grip = n.grip; h.since = !n.grip ? Infinity : pressed ? 0 : h.since + dt; if (!up && this.rebuff(h, n, dt)) return; if (h.man) this.keep(h, leap);
@@ -118,6 +118,8 @@ export class Hands {
     const f = err.clone().multiplyScalar(LIGHT.pull).add(h.vel.clone().sub(vel).multiplyScalar(LIGHT.damp)); f.y += 9.8 / n;
     f.multiplyScalar(M); if (f.length() > cap) f.setLength(cap); rb.applyImpulseAtPoint(f.multiplyScalar(dt), at, true);
   }
+  /** Every part that hangs on the hand changes its speed as the hand does. */
+  bring(a, id, d) { d.multiplyScalar(LIGHT.bring).clampLength(0, 2); if (d.lengthSq() < 1e-6) return; for (const c of a.model.connected(id)) { const rb = a.rb.get(c); if (!rb?.isDynamic()) continue; const u = rb.linvel(); rb.setLinvel({ x: u.x + d.x, y: u.y + d.y, z: u.z + d.z }, true); } }
   /** EFFORTLESS PICK UP: everything that hangs on the hand gets the same push, so it neither lags behind nor comes apart. */
   float(h, a, id, err, vel) {
     const d = err.clone().multiplyScalar(FLOAT.pull).add(h.vel).clampLength(0, FLOAT.most).sub(vel), on = a.model.connected(id), two = this.list.some(o => o !== h && o.hold?.a === a && on.has(o.hold.id));
@@ -137,6 +139,7 @@ export class Hands {
       rb.setLinvel(want.sub(v(rb.angvel()).cross(at.clone().sub(v(rb.translation()))).multiplyScalar(.5)), true);
     } else if (h.light && H.what.kind === 'part') { this.float(h, a, id, err, vel); a.stun = Math.max(a.stun, .25); } else {
       this.haul(h, a, rb, at, err, vel, M, H.what.kind === 'part' ? LIGHT.part : 110, dt);
+      if (H.what.kind === 'part' && H.t > .1 && e < LIGHT.near && !this.list.some(o => o !== h && o.hold?.a === a)) this.bring(a, id, h.vel.clone().sub(h.was || h.vel)); // it starts and stops together with the hand, not a moment later
       a.stun = Math.max(a.stun, e > .08 ? .25 : 0);
     }
     const goal = h.q.clone().multiply(H.rel.clone().invert()), tw = angle(goal, q(rb.rotation()));

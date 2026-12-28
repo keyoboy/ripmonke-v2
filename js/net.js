@@ -1,5 +1,5 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 17, WEAR = 0xfff, NAME = 20;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 18, WEAR = 0x7fff /* 8 bits of clothes, 4 of colour, 3 of a moderator's badge */, PLAIN = 0xfff, NAME = 20;
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
@@ -33,6 +33,7 @@ export function readPoses(buf) { if (ArrayBuffer.isView(buf)) buf = buf.buffer.s
 export function packBodies(list) { const b = new Int16Array(list.length * 9), c = (v, k) => Math.max(-32767, Math.min(32767, Math.round(v * k))); list.forEach((o, i) => b.set([o.a, o.b, c(o.p.x, 400), c(o.p.y, 120), c(o.p.z, 400), c(o.q.x, 32767), c(o.q.y, 32767), c(o.q.z, 32767), c(o.q.w, 32767)], i * 9)); return b.buffer; }
 export function readBodies(buf) { if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength); if (!(buf instanceof ArrayBuffer) || buf.byteLength % 18) return []; const b = new Int16Array(buf), out = []; for (let i = 0; i < b.length; i += 9) out.push({ a: b[i], b: b[i + 1], p: [b[i + 2] / 400, b[i + 3] / 120, b[i + 4] / 400], q: [b[i + 5] / 32767, b[i + 6] / 32767, b[i + 7] / 32767, b[i + 8] / 32767] }); return out; }
 
+const dressed = P => (P.mod ? P.worn : P.worn & PLAIN); // only moderators wear a badge
 const roomId = (code, room) => (room ? `${PREFIX}public-${PROTO}-${room}` : PREFIX + code);
 const ERR = { 'peer-unavailable': 'NO ROOM WITH THAT CODE', network: "CAN'T REACH THE CODE SERVER", 'server-error': "CAN'T REACH THE CODE SERVER", 'browser-incompatible': "THIS BROWSER CAN'T DO MULTIPLAYER" };
 
@@ -51,7 +52,7 @@ export class Net {
   }
   say(m, bad = false) { this.message = m; this.bad = bad; this.hooks.changed?.(); }
   others() { return [...(this.role === 'host' ? this.peers : this.roster).values()].filter(p => p.id !== this.me).map(p => ({ id: p.id, name: p.name })); }
-  everyone() { if (this.role === 'client') return [...this.roster.values()].map(p => ({ ...p, host: p.id === 0 })); return [{ id: 0, name: this.name, worn: this.worn, card: this.card, host: this.role === 'host', peer: this.role === 'host' ? this.peer?.id : '' }, ...[...this.peers.values()].map(p => ({ id: p.id, name: p.name, worn: p.worn, card: p.card, peer: p.c.peer }))]; }
+  everyone() { if (this.role === 'client') return [...this.roster.values()].map(p => ({ ...p, host: p.id === 0 })); return [{ id: 0, name: this.name, worn: this.worn, card: this.card, host: this.role === 'host', peer: this.role === 'host' ? this.peer?.id : '' }, ...[...this.peers.values()].map(p => ({ id: p.id, name: p.name, worn: dressed(p), card: p.card, peer: p.c.peer }))]; }
 
   refused() { const why = this.blocked(); if (why) this.say(why, true); return !!why; }
   /** Goes into the first public lobby with space. The first player there runs it for the others. */
@@ -105,12 +106,12 @@ export class Net {
     const gone = () => { clearTimeout(timer); if (P && this.peers.delete(P.id)) { this.hooks.left?.(P.id); this.sendRoster(); this.say(`${P.name} LEFT`); } };
     c.on('close', gone); c.on('error', gone);
   }
-  sendRoster() { this.cast({ t: 'roster', list: this.everyone().map(p => [p.id, p.name, p.worn, p.card || '', p.peer || '']) }); for (const P of this.peers.values()) this.hooks.wear?.(P.id, P.worn); }
+  sendRoster() { this.cast({ t: 'roster', list: this.everyone().map(p => [p.id, p.name, p.worn, p.card || '', p.peer || '']) }); for (const P of this.peers.values()) this.hooks.wear?.(P.id, dressed(P)); }
   kick(id, reason, days) { const P = this.role === 'host' && this.peers.get(id); if (!P) return false; reason = cleanText(reason, 40); if (days) this.bans.add(P.dev, days, reason); try { P.c.send({ t: days ? 'banned' : 'kicked', days, reason }); } catch { /* gone */ } this.peers.delete(id); setTimeout(() => P.c.close(), 400); this.hooks.left?.(id); this.sendRoster(); return true; }
   /** Players the server has banned have to go. */
   expel(pids) { for (const P of [...this.peers.values()]) if (P.pid && pids.includes(P.pid)) { try { P.c.send({ t: 'barred' }); } catch { /* gone */ } this.peers.delete(P.id); setTimeout(() => P.c.close(), 400); this.hooks.left?.(P.id); this.sendRoster(); } }
   /** Players who may not use the mod menu any more. */
-  demote(pids) { for (const P of this.peers.values()) if (P.mod && pids.includes(P.pid)) { P.mod = false; this.hooks.demoted?.(P.id); } }
+  demote(pids) { for (const P of this.peers.values()) if (P.mod && pids.includes(P.pid)) { P.mod = false; this.sendRoster(); this.hooks.demoted?.(P.id); } }
   /** Host only: a message for one player. */
   tell(id, m) { try { this.peers.get(id)?.c.send(m); } catch { /* closing */ } }
   cast(m, lossy) { for (const P of this.peers.values()) { if (lossy && (P.c.dataChannel?.bufferedAmount || 0) > 60000) continue; try { P.c.send(m); } catch { /* closing */ } } }

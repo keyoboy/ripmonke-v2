@@ -8,6 +8,7 @@ import { NAMES } from './areas.js';
 import { GIFT, goodGift } from './wallet.js';
 import { CLIPS } from './soundboard.js';
 import { eaglePicture } from './eaglepic.js';
+import { RANKS } from './badge.js';
 const LOOKS = ['THE NORMAL YOU', 'THE MONSTER FROM BE THE MONSTER', 'METAL ARM AND CLAWS. IT SPARKS WHEN IT BREAKS'];
 const OTHER = [['plat', 'PLATFORMS', 'platforms', 'SQUEEZE GRIP IN MID-AIR'], ['fly', 'FLY', 'fly', 'HOVER IN THE AIR. LEFT STICK FLIES, TRIGGER UP, GRIP DOWN'], ['speed', 'SPEED BOOST', 'speed', 'RUN, JUMP AND FLY FASTER'], ['arms', 'LONG ARMS', 'longArms', 'REACH TWICE AS FAR'], ['punch', 'SUPER PUNCH', 'superPunch', 'SEND EVERYTHING FLYING'], ['smash', 'HEAD SMASH FIST', 'headSmash', 'BURSTS APES. PLAYERS TOO IN ACID AND HEXAGONS'], ['bar', 'MOD CENSOR BAR', 'bar', 'OTHERS AND YOUR CAMERA SEE IT OVER YOUR EYES'],
   ['light', 'EFFORTLESS PICK UP', 'effortless', 'NOTHING WEIGHS ANYTHING IN YOUR HANDS'], ['take', 'PICK UP PLAYERS', 'takePlayers', 'SQUEEZE GRIP ON A PLAYER. LET GO TO THROW THEM']]; // id, label, what it switches in the state, what it does
@@ -59,6 +60,11 @@ export function coolskiMenu(state, net, round, admin) {
     [['gunL', 'LEFT HAND'], ['gunR', 'RIGHT HAND']].forEach(([k, l], i) => { const x = 50 + i * 336, on = state[k]; p.text(l, x + 162, 530, 27, C.dim, 'center'); p.button(k, on ? 'PUT AWAY' : 'SPAWN', x, 552, 324, 112, () => admin.arm(i), { size: 44, fill: on ? C.kill : undefined, stroke: on ? C.good : undefined }); });
     p.text('PULL THE TRIGGER TO SHOOT. BULLETS GO RIGHT THROUGH APES.', 380, 706, 24, C.dim, 'center', 660); p.text('A HEADSHOT KILLS. 3 HOLES TAKE A LIMB OR HEAD OFF.', 380, 742, 24, C.dim, 'center', 660); p.text('TO HIT PLAYERS, SWITCH ON HURT PLAYERS IN BECOME MONSTER.', 380, 778, 24, C.dim, 'center', 660);
   };
+  const ranks = () => {
+    p.text('WHICH BADGE DO YOU WEAR?', 380, 152, 30, C.dim, 'center', 660); const now = admin.rank();
+    RANKS.forEach(([l, col], i) => { const y = 184 + i * 156, c = p.x; p.button('rank' + i, '', 50, y, 660, 142, () => { admin.wearRank(i + 1); page = 'home'; }, { stroke: now === i + 1 ? C.good : undefined }); c.fillStyle = '#050507'; c.fillRect(78, y + 24, 604, 94); c.strokeStyle = col; c.lineWidth = 8; c.strokeRect(82, y + 28, 596, 86); p.text(l, 380, y + 73, 48, col, 'center', 560); });
+    p.text('EVERY BADGE OPENS THE WHOLE MENU.', 380, 834, 25, C.dim, 'center', 660); p.text(now ? '' : 'YOU CAN CHANGE IT LATER.', 380, 872, 25, C.dim, 'center', 660);
+  };
   const flip = k => () => { state[k] = !state[k]; };
   const swap = (k, o) => () => { state[k] = !state[k]; if (state[k]) state[o] = false; };
   const teleport = () => {
@@ -68,7 +74,8 @@ export function coolskiMenu(state, net, round, admin) {
     p.text(note || 'JUST THE MAP: NO ROUND STARTS', 380, 836, 25, note ? C.good : C.dim, 'center', 660);
   };
   p.draw = () => {
-    if (page === 'home') { p.title('COOLSKI MENU'); [['kick', 'KICK'], ['ban', 'BAN'], ['teleport', 'TELEPORT'], ['apes', 'APES'], ['coins', 'COINS'], ['other', 'OTHER'], ['monster', 'BECOME MONSTER'], ['models', 'PLAYER MODELS'], ['sounds', 'SOUNDBOARD'], ['spawns', 'SPAWNS']].forEach(([k, l], i) => p.button(k, l, 50 + (i % 2) * 336, 148 + (i >> 1) * 126, 324, 112, go(k), { size: 38 })); p.text(net.role === 'host' ? `HOST  •  CODE ${net.code}` : net.role === 'client' ? `IN ROOM ${net.code}` : 'PLAYING SOLO', 380, 806, 30, C.dim, 'center'); const on = round.playing(); if (on) p.button('leave', admin.touring() ? 'LEAVE MAP' : 'LEAVE ROUND', 50, 850, 380, 80, round.leave, { size: 34, fill: C.kill }); p.button('close', 'CLOSE', on ? 450 : 250, 850, 260, 80, () => { p.mesh.visible = false; }, { size: 34, col: C.blood }); }
+    if (page === 'home') { p.title('COOLSKI MENU'); [['kick', 'KICK'], ['ban', 'BAN'], ['teleport', 'TELEPORT'], ['apes', 'APES'], ['coins', 'COINS'], ['other', 'OTHER'], ['monster', 'BECOME MONSTER'], ['models', 'PLAYER MODELS'], ['sounds', 'SOUNDBOARD'], ['spawns', 'SPAWNS']].forEach(([k, l], i) => p.button(k, l, 50 + (i % 2) * 336, 148 + (i >> 1) * 126, 324, 112, go(k), { size: 38 })); p.text(net.role === 'host' ? `HOST  •  CODE ${net.code}` : net.role === 'client' ? `IN ROOM ${net.code}` : 'PLAYING SOLO', 380, 806, 30, C.dim, 'center'); const on = round.playing(); if (on) p.button('leave', admin.touring() ? 'LEAVE MAP' : 'LEAVE ROUND', 50, 850, 270, 80, round.leave, { size: 34, fill: C.kill }); p.button('rank', 'BADGE', on ? 332 : 50, 850, on ? 180 : 324, 80, go('rank'), { size: 34 }); p.button('close', 'CLOSE', on ? 524 : 386, 850, on ? 186 : 324, 80, () => { p.mesh.visible = false; }, { size: 34, col: C.blood }); }
+    if (page === 'rank') { p.title(admin.rank() ? 'YOUR BADGE' : 'WHO ARE YOU?'); ranks(); if (admin.rank()) back(); }
     if (page === 'kick') { p.title('KICK'); act('kick'); back(); }
     if (page === 'ban') { p.title('BAN'); act('ban'); back(); }
     if (page === 'teleport') { p.title('TELEPORT'); teleport(); back(); }
@@ -80,7 +87,7 @@ export function coolskiMenu(state, net, round, admin) {
     if (page === 'other') { p.title('OTHER'); OTHER.forEach(([id, l, k, note], i) => p.toggle(id, l, 132 + i * 80, state[k], flip(k), { h: 74, size: 31, note })); back(); }
     if (page === 'monster') { lurker(p.x, 540, 850, 62); p.title('BECOME MONSTER'); [['blades', 'BECOME BLADES', 'SWING TO SLICE. HOLD TRIGGER TO CUT YOURSELF', swap('blades', 'spear')], ['spear', 'SPEAR', 'STAB TO SKEWER. PULL BACK FAST TO DROP', swap('spear', 'blades')], ['hurt', 'HURT PLAYERS', 'WHAT WORKS ON APES WORKS ON PLAYERS TOO', flip('hurt')], ['slam', 'SLAM', 'GRAB AN APE OR PLAYER. WALLS AND FLOORS KILL THEM', flip('slam')]].forEach(([k, l, note, f], i) => p.toggle(k, l, 142 + i * 164, state[k], f, { h: 146, size: 46, note })); back(); }
   };
-  if (faces) faces.onload = () => p.refresh(); p.home = go('home'); return p;
+  if (faces) faces.onload = () => p.refresh(); p.home = () => go(admin.rank() ? 'home' : 'rank')(); return p;
 }
 
 export function lobbyBoard(net, prefs) {

@@ -32,6 +32,8 @@ import { Arena } from './arena.js';
 import { Wallet, goodGift } from './wallet.js';
 import { buildShop } from './shop.js';
 import { dress, showOutfit, blindfold } from './cosmetics.js';
+import { pin, cleanRank } from './badge.js';
+import { Glue, GLUE } from './glue.js';
 import { AREA, NAMES, areaAt, TOP, sign } from './areas.js';
 import { Tripods } from './tripod.js';
 import { Camera, videoList } from './camera.js';
@@ -42,6 +44,7 @@ import { Net, BanList, packPose, readPose, packPoses, readPoses, packBodies, rea
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), $ = i => document.getElementById(i);
 const STEP = 1 / 72, HEAD = V(0, 1.5, 0);
 const store = (() => { try { localStorage.setItem('rm2', '1'); return localStorage; } catch { return null; } })();
+let rank = cleanRank(+(store?.getItem('rm2-rank') || 0)) || +(/[?&]debug\b/.test(location.search) && !/[?&]ask\b/.test(location.search) && location.hostname === 'localhost'); // which badge this moderator picked
 const params = new URLSearchParams(location.search);
 
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -53,7 +56,7 @@ const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWo
 const lobby = new T.Group(); scene.add(lobby); // everything that belongs to the forest
 const forest = buildForest(scene, phys, lobby, asset); let arena = null; const floorAt = (x, z, y, exact) => arena ? arena.floor(x, z, y, exact) : height(x, z);
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
-const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, height, asset, wallet, () => { net.wear(wallet.look); look(net.me, wallet.look); }, sound); phys.step(STEP);
+const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, height, asset, wallet, () => attire(true), sound); phys.step(STEP);
 const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset);
 fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P = asset.meshes.face_skin.geo.pos; let z = -9; for (let i = 0; i < P.length; i += 3) if (Math.hypot(P[i] - x, P[i + 1] - y) < .05) z = Math.max(z, P[i + 2]); return [x, y - .012, (z > 0 ? z : asset.meshes[n].center[2] + .03) + .004]; }); // where tears start
 
@@ -151,13 +154,19 @@ class Smooth { // spreads each new sample over the time until the next one
   /** Draws all of this player where their head is at p. */
   put(p) { const d = p.clone().sub(this.head.p); this.slip.add(d); for (const o of [this.head, ...this.hands]) o.p.add(d); }
 }
-const tripods = new Tripods(scene); /* cameras that friends left standing somewhere */ const mySmooth = new Smooth(), myHands = hands.add(0);
+const glue = new Glue(), tripods = new Tripods(scene); /* cameras that friends left standing somewhere */ const mySmooth = new Smooth(), myHands = hands.add(0);
 const addPlayer = (id, name) => { if (players.has(id)) return; players.set(id, { id, avatar: new Avatar(scene, asset, { name, bare: true }), cur: new Smooth(), flags: {}, ready: false, hs: net.role === 'client' ? null : hands.add(id) }); players.get(id).avatar.root.visible = false; if (net.role === 'host') sim.addSelf(id, born(id)); };
-const dropPlayer = id => { arena?.gone(id); const p = players.get(id); if (!p) return; p.avatar.dispose(); hands.drop(id); carry.forget(id); clips.stop(id); tripods.drop(id); players.delete(id); sim.remove(SELF + id); };
+const dropPlayer = id => { glue.drop(id); arena?.gone(id); const p = players.get(id); if (!p) return; p.avatar.dispose(); hands.drop(id); carry.forget(id); clips.stop(id); tripods.drop(id); players.delete(id); sim.remove(SELF + id); };
 const avatarOf = owner => (owner === net.me ? myAvatar : players.get(owner)?.avatar);
 /** Clothes and fur colour of a player. */
-const furs = new Map(), look = (owner, w) => { const av = avatarOf(owner); if (!av) return; dress(av, av.mask = w & 255, asset); furs.set(owner, cleanColor(w >> 8)); paint(owner); };
+const furs = new Map(), look = (owner, w) => { const av = avatarOf(owner); if (!av) return; dress(av, av.mask = w & 255, asset); av.rank = cleanRank(w >> 12 & 7); furs.set(owner, cleanColor(w >> 8 & 15)); paint(owner); };
 const paint = owner => views.get(SELF + owner)?.dye(furs.get(owner) || 0);
+/** What you have on: clothes, fur colour and, for moderators, the badge. */
+const outfit = () => wallet.look | (acct?.mod || state?.unlocked ? rank << 12 : 0), attire = again => { const w = outfit(); if (!again && w === net.worn) return; net.wear(w); look(net.me, w); };
+/** The front of the body is still there to pin something on. */
+const chest = id => { const B = model(SELF + id)?.body(0); return !!B && B.meshes.some(m => m.kind === 'flap'); };
+/** Everybody has to know what hangs in which hand, to draw it there. */
+const tellHold = h => { const H = h.hold?.what.kind === 'part' && h.hold.a.rb.get(h.hold.id)?.isDynamic() ? h.hold : null, key = H ? `${H.a.model.id} ${H.id} ${H.rest}` : ''; if (key === (h.told || '')) return; h.told = key; const r3 = x => Math.round(x * 1e4) / 1e4, o = H && { a: H.a.model.id, b: H.id, r: H.rest.map(r3), q: H.rel.toArray().map(r3) }; glue.set(h.player, h.i, o); net.cast({ t: 'hold', id: h.player, h: h.i, H: o }); };
 /** Whoever is the monster wears its body instead of their own, and nobody can hurt that. */
 const monsterNow = () => (arena?.info.monster.ph === 'play' ? arena.info.monster.who : -1); hands.safe = monsterNow; hands.killed = id => arena?.slain(id);
 /** This player lost their head: the body lies about like a dead ape, and they can do nothing until they heal or somebody puts the head back. */
@@ -189,15 +198,15 @@ const prefs = { name: store?.getItem('rm2-name') || 'MONKE' + (100 + Math.floor(
 const broker = params.get('broker'), options = broker ? { host: broker.split(':')[0], port: +broker.split(':')[1], path: '/' } : {};
 let film = null, voice = null, talk, desktop, board, menu, pad, reports, ready = false, asking = false, /* the moderators have yet to say whether you may use the menu */ suited = false, /* you are Gigamonk */ warded = false; /* you are invincible */ let ice = null; /* the moderators' lightning hit you, see callDown() */ const door = { goal: null, held: -1, was: [false, false], shown: 0 };
 const wipe = () => { asked.length = 0; carry.clear(); clips.clear(); sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); flesh.clear(); };
-const over = () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0, mine()); furs.clear(); look(0, wallet.look); arena.reset(); }; // back from somebody else's room
+const over = () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0, mine()); furs.clear(); look(0, outfit()); arena.reset(); }; // back from somebody else's room
 const net = new Net({
   changed: () => { if (ready) meet(); board?.refresh(); menu?.refresh(); arena?.places.monster?.pc.refresh(); desktop?.refresh(); talk?.refresh(); }, call: c => { if (voice) voice.ring(c); else c.close(); }, joined: (id, name) => addPlayer(id, name), left: id => { if (!ice) dropPlayer(id); }, pose: setPose, wear: look,
   heal: healFor, shoot: (id, m) => { const p = players.get(id), sane = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), h = m.h ? 1 : 0; if (!p?.ready || !p.flags[h ? 'gunR' : 'gunL'] || limp(id) || broken(id).gone[h] || !sane(m.p) || !sane(m.d) || V(...m.d).length() < .5 || V(...m.p).distanceTo(p.cur.head.p) > 3.5) return; bullet(hands, { p: V(...m.p), d: V(...m.d), player: id, i: h, hurt: p.flags.hurt }); }, game: (id, m) => arena.asked(id, m),
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
   cam: (id, m) => { tripods.hear(id, m); net.cast(tripods.all.has(id) ? { t: 'cam', d: m.d, s: m.s, f: m.f, r: m.r, id } : { t: 'cam', id }); },
   smitten: async id => { const P = net.peers.get(id); if (P?.pid && (await acct.check([P.pid])).struck.includes(P.pid)) smite(id); }, // they say so, but the server knows
-  admin, demoted: id => { reshape(id, born(id)); admin(id, { do: 'sound', n: -1 }); }, suited: id => reshape(id, born(id)), warded: id => shield(id), state: () => ({ still: sim.still, held: carry.snapshot(), games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
-  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); for (const h of m.held || []) carry.news(h); furs.clear(); look(net.me, wallet.look); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
+  admin, demoted: id => { reshape(id, born(id)); admin(id, { do: 'sound', n: -1 }); }, suited: id => reshape(id, born(id)), warded: id => shield(id), state: () => ({ still: sim.still, held: carry.snapshot(), holds: [...glue.holds.values()].filter(H => H.on).map(({ who, i, a, b, r, q }) => [who, i, { a, b, r, q }]), games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
+  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); for (const h of m.held || []) carry.news(h); furs.clear(); for (const [who, i, H] of m.holds || []) glue.set(who, i, H); look(net.me, outfit()); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
   ended: () => { if (ice) ice.owed = true; else over(); },
   msg: m => {
     if (ice?.still) return;
@@ -205,6 +214,7 @@ const net = new Net({
     else if (m.t === 'ai') { sim.still = m.still === true; if (menu.shown()) menu.refresh(); }
     else if (m.t === 'held') carry.news(m);
     else if (m.t === 'cam') { if (players.has(m.id)) tripods.hear(m.id, m); }
+    else if (m.t === 'hold') glue.set(m.id, m.h, m.H);
     else if (m.t === 'clip') { if (Number.isInteger(m.n)) heard(m); }
     else if (m.t === 'no') say('THE ROOM COULD NOT CONFIRM YOU ARE A MODERATOR', 4);
     else if (m.t === 'coins') acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) gift(m); }); // only from someone the server calls a moderator
@@ -221,13 +231,13 @@ const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.
   prefs.locked = !!acct.name; net.name = acct.name || prefs.name; if (net.role === 'client' && acct.card && acct.card !== net.card) net.send({ t: 'card', card: acct.card }); net.card = acct.card; net.pid = acct.pid; if (acct.state === 'banned') { const later = acct.smite && input.playing && ['host', 'client'].includes(net.role); /* the others get to see the lightning first */ if (net.role !== 'solo' && !later) { net.leave(); if (!acct.smite) say('YOU WERE REPORTED AND BANNED', 6); } net.say(acct.stop, true); } if (['ok', 'banned'].includes(acct.state) && !acct.mod) { if (state.unlocked && door.goal !== null && !acct.smite) say('THE MODERATORS TOOK THE MENU BACK', 6); shutMenu(); door.goal = door.goal ? 0 : door.goal; }
   if (suited !== acct.giga && acct.state === 'ok') { suited = acct.giga; state.shape = null; if (net.role !== 'client') reshape(net.me, mine()); if (input.playing) say(suited ? 'A MODERATOR TURNED YOU INTO GIGAMONK!' : 'YOU ARE AN APE AGAIN', 5); } // a room hears it from your card
   if (warded !== acct.ward && acct.state === 'ok') { warded = acct.ward; if (warded && net.role !== 'client') shield(net.me); if (input.playing) say(warded ? 'A MODERATOR MADE YOU INVINCIBLE!' : 'YOU ARE NOT INVINCIBLE ANY MORE', 5); }
-  if (asking && acct.mod) letIn(); else if (asking && acct.asked === 'no') { say(acct.last ? 'THE MODERATORS SAID NO. THAT WAS YOUR LAST REQUEST' : 'THE MODERATORS SAID NO. YOU CAN ASK ONE MORE TIME', 6); sound.play('deny'); } asking = acct.asked === 'ask' && !acct.mod; board?.refresh(); reports?.refresh(); pad?.refresh();
+  if (asking && acct.mod) letIn(); else if (asking && acct.asked === 'no') { say(acct.last ? 'THE MODERATORS SAID NO. THAT WAS YOUR LAST REQUEST' : 'THE MODERATORS SAID NO. YOU CAN ASK ONE MORE TIME', 6); sound.play('deny'); } asking = acct.asked === 'ask' && !acct.mod; attire(); board?.refresh(); reports?.refresh(); pad?.refresh();
 } });
 // a card that somebody copied opens nothing, and an old one may say more than its owner may still do
 if (acct.on) { net.gate = async (c, ask) => { const o = await acct.read(c); if (!o) return null; const { gone, off } = await acct.check([o.p], o.m ? [o.p] : []); if (gone.includes(o.p) || (o.pub && !await acct.owns(o, ask, net.peer?.id))) return null; return o.pub && !off.includes(o.p) ? o : { ...o, m: 0 }; }; net.prove = (n, room) => acct.sign(`${n} ${room}`); net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
 /** The moderators said yes on their website while you were waiting. */
 const letIn = () => { door.goal = 1.9; door.wait = .9; sound.play('unlock'); state.unlocked = true; say(`A MODERATOR LET YOU IN! PRESS ${input.vr ? 'Y' : 'M'} FOR THE MENU`, 9); };
-const shutMenu = () => { state.unlocked = false; if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'fly', 'speed', 'longArms', 'superPunch', 'headSmash', 'blades', 'spear', 'hurt', 'bar', 'effortless', 'takePlayers', 'slam', 'gunL', 'gunR']) state[k] = false; if (net.role !== 'client' && clips.now(net.me)) order({ do: 'sound', n: -1 }); if (state.shape !== null) { state.shape = null; order({ do: 'model', s: born(net.me) }); } };
+const shutMenu = () => { state.unlocked = false; attire(); if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'fly', 'speed', 'longArms', 'superPunch', 'headSmash', 'blades', 'spear', 'hurt', 'bar', 'effortless', 'takePlayers', 'slam', 'gunL', 'gunR']) state[k] = false; if (net.role !== 'client' && clips.now(net.me)) order({ do: 'sound', n: -1 }); if (state.shape !== null) { state.shape = null; order({ do: 'model', s: born(net.me) }); } };
 const become = s => { state.shape = s; order({ do: 'model', s }); };
 const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.refresh(); };
 const pidOf = c => { try { return JSON.parse(atob(c.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).p; } catch { return ''; } };
@@ -254,6 +264,7 @@ reports = reportBoard(acct, sound); hang(reports, forest.home.report);
 desktop = computer(lobby, phys, net, forest.home.desk.p, forest.home.desk.yaw, 'MEET OTHER APES HERE IN THE FOREST');
 menu = coolskiMenu(state, net, { playing: () => !!arena?.playing, leave: () => { menu.mesh.visible = false; arena.leave(); } }, {
   area: () => arena?.area ?? 'forest', touring: () => !!arena?.touring, visit: a => warp(a, true), send: (to, a) => { order({ do: 'move', to, a }); return `${to < 0 ? 'EVERYBODY' : net.others().find(o => o.id === to)?.name || 'MONKE'}: ${NAMES[a]}`; }, purse: () => wallet.purse, still: () => sim.still,
+  rank: () => rank, wearRank: r => { rank = cleanRank(r); try { store?.setItem('rm2-rank', rank); } catch { /* full */ } attire(); sound.play('unlock', null, .5); },
   arm: i => { const k = i ? 'gunR' : 'gunL'; state[k] = !state[k]; if (state[k]) { sound.play('unlock', me.hands[i].p, .4); buzz(i, .8, 80); say(input.vr ? 'PULL THE TRIGGER TO SHOOT' : 'CLICK TO SHOOT', 4); } },
   shape: () => shapeOf(net.me), become, play: n => order({ do: 'sound', n }), playing: () => clips.now(net.me), spawn: c => { if (arena.area !== 'forest' && !roomFor(me.head)) { say('THERE IS NO GROUND FOR AN APE HERE', 3); return; } order({ do: 'spawn', c }); }, clear: () => order({ do: 'clear' }), setStill: on => { sim.still = on; order({ do: 'still', on }); },
   coins: (to, g) => { if (to === net.me) return gift(g, true); order({ do: 'coins', to, ...g }); const who = net.others().find(o => o.id === to)?.name || 'MONKE'; return 'inf' in g ? `${g.inf ? 'INFINITE COINS FOR' : 'NO MORE INFINITE COINS FOR'} ${who}` : `${g.n.toLocaleString('en-US')} COINS FOR ${who}`; },
@@ -487,7 +498,7 @@ function frame(now, xr, spare) {
   }
   if (hosting) slipped(dt); inHand(0); clips.tick(); if (menu.mesh.visible && clips.now(net.me) && (menu.next = (menu.next || 0) - dt) < 0) { menu.next = .25; menu.refresh(); } // how far it is
   if (asked.length) bringApes(); const shade = [];
-  if (hosting) { for (const a of sim.all()) { const v = views.get(a.model.id); for (const [b, rb] of a.rb) { const P = v?.parts.get(b); if (!P || rb.isKinematic()) continue; P.g.position.copy(rb.translation()); P.g.quaternion.copy(rb.rotation()); } }
+  glue.undo(); if (hosting) { for (const h of hands.list) tellHold(h); for (const a of sim.all()) { const v = views.get(a.model.id); for (const [b, rb] of a.rb) { const P = v?.parts.get(b); if (!P || rb.isKinematic()) continue; P.g.position.copy(rb.translation()); P.g.quaternion.copy(rb.rotation()); } }
     myHands.forEach((h, i) => { if (h.hold && h.stress > .35) buzz(i, h.stress * .5, 20); }); }
   else { const k = 1 - Math.exp(-dt * 20); for (const [id, v] of views) { const on = id >= SELF && carried(v.model); for (const [b, P] of v.parts) if (!P.fresh && !(on && on.has(b))) { const j = P.g.position.distanceToSquared(P.tp) > 9 ? 1 : k; /* it was put somewhere else */ P.g.position.lerp(P.tp, j); P.g.quaternion.slerp(P.tq, j); } } }
   const below = (p, r) => { const y = arena.under(p); if (y !== null) shade.push([p, y, r]); }; for (const [id, v] of views) if (id < SELF) { const P = v.parts.get(0); v.root.visible = !!P && (hosting || !P.fresh) && near(P.g.position.y); if (v.root.visible) below(P.g.position, .75); } // apes in other maps are not drawn
@@ -500,12 +511,14 @@ function frame(now, xr, spare) {
   const plain = id => beast !== id && shapeOf(id) !== FLESHY; // horns and hats do not go together
   showOutfit(myAvatar, plain(net.me), dt, hatted(net.me)); for (const p of players.values()) showOutfit(p.avatar, plain(p.id), dt, hatted(p.id));
   const bar = (av, id, on) => blindfold(av, !!on && beast !== id && hatted(id) && arena.area !== 'blackout', asset); bar(myAvatar, net.me, state.bar); for (const p of players.values()) bar(p.avatar, p.id, p.flags.bar);
+  const badge = (av, id) => pin(av, av.rank && beast !== id && arena.area !== 'blackout' && chest(id) ? av.rank : 0, asset); badge(myAvatar, net.me); for (const p of players.values()) badge(p.avatar, p.id);
   // attached body parts sit exactly on their player
   for (const [id, v] of views) {
     if (id < SELF) continue; const mine = id === SELF + net.me, av = avatarOf(id - SELF), on = carried(v.model), suit = beast === id - SELF /* only what was blown off it shows */; v.root.visible = !!av?.root.visible; if (!av) continue;
     for (const [b, P] of v.parts) { const t = on.has(b), B = v.model.body(b); if (t) { const o = av.place(B.part, B.center); P.g.position.copy(o.p); P.g.quaternion.copy(o.q); P.g.scale.setScalar(o.s); P.tp.copy(o.p); P.tq.copy(o.q); P.fresh = false; /* it stays there until the host says how it falls */ if (B.part[0] === 'H' && B.part !== 'Head') v.fingers(P, B.part, av.curl[B.part === 'HandL' ? 0 : 1]); } else P.g.scale.setScalar(1); P.g.visible = !(suit && t) && !(mine && t && B.part === 'Head') && !(P.fresh && !P.g.position.lengthSq()); }
     if (!on.size) { const P = v.parts.get(0), B = v.model.body(0), g = av.parts.Body; if (P && B) { g.quaternion.copy(P.g.quaternion); g.position.copy(g.userData.pivot).sub(V(...B.center)).applyQuaternion(P.g.quaternion).add(P.g.position); } } // a cape stays on the back
   }
+  glue.draw(dt, views, (id, i) => (id === net.me ? (input.grip[i] && !input.away ? me.hands[i] : null) : players.get(id)?.ready ? players.get(id).cur.hands[i] : null), hosting ? GLUE.near : GLUE.far);
   for (const v of views.values()) if (v.root.visible) for (const P of v.parts.values()) P.spine?.update(dt, P.g, floorAt);
   for (const [id, v] of views) if (id < SELF) setMood(v, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
   forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); shots.update(dt); storm.tick(dt, me.head); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
@@ -542,7 +555,7 @@ const can = await seekVR(); navigator.xr?.addEventListener?.('devicechange', see
 $('desk').disabled = false; $('load').hidden = true;
 const enter = async (from = openVR) => { try { const s = await from(); if (!s) return false; begin(); $('note').textContent = ''; if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { film.stop(); film.hide(); input.playing = false; menu.mesh.visible = talk.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); return true; } catch (e) { $('note').textContent = "VR didn't start: " + e.message; return false; } };
 vr.onclick = async () => { const ok = await seekVR(), help = $('note').textContent; if (!ok && !(navigator.xr && onQuest(navigator.userAgent))) return; if (!await enter() && !ok) $('note').textContent += '. ' + help; }; // a Quest can do VR, so try even when its browser says no
-if (params.has('debug')) window.rm = { tripods, shots, shoot, gunIn, carry, clips, order, storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
+if (params.has('debug')) window.rm = { glue, tripods, shots, shoot, gunIn, carry, clips, order, storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';
 addEventListener('hashchange', () => { if (/[#&]app=1/.test(location.hash)) location.reload(); }); // the app was opened again while the game was still there
