@@ -32,9 +32,12 @@ test('putting the head back gets the player up again', async () => {
 });
 test('a friend can do that by hand, and can drag the body about', async () => {
   const s = await setup(), other = s.H.add(5), inp = { hands: [0, 1].map(i => ({ p: V(i ? -3 : 3, 1, 3), q: Q(), grip: false })) }; s.others = [[other, inp]]; s.op(LOST.torn); s.run(150);
+  { const t = s.torso(); s.me.rb.get(1).setTranslation({ x: t.x - .9, y: .3, z: t.z - .7 }, true); s.run(60); } // the head lies where the body will not be dragged across it: that would put it back on
   const go = (to, n) => { const a = inp.hands[1].p.clone(), b = to(); s.run(n, k => inp.hands[1].p.lerpVectors(a, b, k)); }, hold = id => { inp.hands[1].p.copy(v(s.me.rb.get(id).translation())).add(V(0, .6, 0)); s.H.jumped(other); s.run(12); go(() => v(s.me.rb.get(id).translation()), 40); inp.hands[1].grip = true; s.run(12); };
   hold(0); assert.equal(other[1].hold?.a, s.me, 'held'); const was = s.torso(); go(() => V(1.6, .9, 1.2), 110); s.run(40); assert.ok(s.torso().distanceTo(was) > .8, 'dragged'); inp.hands[1].grip = false; s.run(100);
-  hold(1); assert.equal(other[1].hold?.id, 1); go(() => V(2.2, 1, 1.8), 90); for (let i = 0; i < 6 && s.me.limp; i++) go(() => s.sim.toWorld(s.me, 0, s.me.model.joints[0].anchor).add(other[1].p).sub(s.sim.toWorld(s.me, 1, s.me.model.joints[0].anchor)), 60); assert.ok(!s.me.limp, 'head back on');
+  hold(1); assert.equal(other[1].hold?.id, 1); const neck = far => { const a = s.sim.toWorld(s.me, 0, s.me.model.joints[0].anchor), up = a.clone().sub(s.torso()).normalize(); return a.addScaledVector(up, far).add(other[1].p).sub(s.sim.toWorld(s.me, 1, s.me.model.joints[0].anchor)); };
+  const follow = (far, up, n) => s.run(n, () => { inp.hands[1].p.add(neck(far).add(V(0, up, 0)).sub(inp.hands[1].p).clampLength(0, .02)); }); // the way a hand does it: from above, and the body may move meanwhile
+  follow(.3, .45, 170); for (let i = 0; i < 6 && s.me.limp; i++) { follow(.3, .45, 45); follow(0, 0, 60); } assert.ok(!s.me.limp, 'head back on');
 });
 test('nobody can hurt the monster', async () => {
   const s = await setup(), other = s.H.add(5); for (const h of other) h.hurt = h.mod = h.trig = true; assert.ok(s.H.can(other[0], [s.me, 1])); s.H.safe = () => 0; for (const why of [undefined, 'cut', 'stab']) assert.ok(!s.H.can(other[0], [s.me, 1], why)); const h = other[1], c = v(s.me.rb.get(1).translation()); h.last = c.clone().add(V(0, 0, .1)); h.p = c.clone(); h.vel = V(0, 0, -6); assert.ok(!s.H.headshot(h, V(0, 0, -.1))); assert.ok(!headless(s.me.model)); s.H.safe = () => -1; assert.ok(s.H.headshot(h, V(0, 0, -.1))); assert.ok(s.me.limp);

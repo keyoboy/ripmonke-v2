@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Euler, Quaternion, Vector3 } from '../vendor/three.module.js';
 import { DOORS, ROOMS, roomAt, seen } from '../js/schoolplan.js';
-import { posture } from '../js/doll.js';
+import { posture } from '../tools/doll.js';
 
 const all = Object.values(ROOMS), dice = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647, inside = (x, z) => !(Math.abs(x) < .1 && z < -1.9) && !(Math.abs(x - 4) < .1 && z > 1.9) && all.some(({ box: [a, b, c, d] }) => x >= a && x <= b && z >= c && z <= d); // two walls stand on the line between two boxes
 const gap = (x, z) => DOORS.some(d => { const [u, v] = d.along === 'x' ? [x, z] : [z, x]; return Math.abs(u - d.mid) < d.half && Math.abs(v - d.at) <= .1001; });
@@ -28,6 +29,10 @@ test('rooms that cannot be seen are left out, and the view into the others has a
   const S = seen(-32.2, 8); assert.ok(!S.has(ROOMS.maths) && !S.has(ROOMS.gym) && !S.has(ROOMS.lobby)); assert.equal(S.get(ROOMS.girls), 9); assert.ok(S.get(ROOMS.hall2) > .02 && S.get(ROOMS.hall2) < 1);
   assert.deepEqual([...seen(-32.2, 8, [Math.cos(.8), Math.sin(.8), Math.cos(1.6), Math.sin(1.6)]).keys()].map(R => R.name), ['girls'], 'looking at the back wall'); assert.equal(seen(-32, 40), null); assert.equal(seen(0, 0).get(ROOMS.hall), 9);
   let n = 0, rnd = dice(5); for (let i = 0; i < 400; i++) { const { box: [a, b, c, d] } = all[rnd() * all.length | 0], t = rnd() * 6.2832; n += seen(a + (b - a) * rnd(), c + (d - c) * rnd(), [Math.cos(t), Math.sin(t), Math.cos(t + 1.7), Math.sin(t + 1.7)]).size; } assert.ok(n / 400 < 5, `${n / 400} rooms on average`);
+});
+test('there are no apes in the school, and no pieces of them', async () => {
+  for (const f of ['school', 'schoolkit', 'schoolwest', 'schoolarts', 'schoolplan']) { const bad = readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8').match(/\b(ape|part|skull|eye|limb|posture)\(|handbones|humerus|asset|doll\.js|\bBONE\b/); assert.equal(bad, null, `${f}: ${bad?.[0]}`); }
+  const pictures = readFileSync(new URL('../js/schoolart2.js', import.meta.url), 'utf8'), names = [...pictures.matchAll(/["']?(\w+)["']?: ?\[/g)].map(m => m[1]); assert.ok(names.length > 100, names.length); assert.deepEqual(names.filter(n => /^(face|fur|belly|palm|hand|skull|eye|organ|limb|noarm|bodyart|anatomy)(_|\d|$)/.test(n)), []);
 });
 test('an ape that sits somewhere holds its hands where it should and stays in one piece', () => {
   const body = new Quaternion().setFromEuler(new Euler(.2, 0, .1)), hands = [[.3, .15, .3], [-.28, .3, .25]], P = posture({ body, hands, head: new Quaternion().setFromEuler(new Euler(.3, .2, 0)), point: [[0, -.2, 1], null] }), put = (k, v) => v.clone().sub(P[k].from).applyQuaternion(P[k].q).add(P[k].at);

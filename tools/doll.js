@@ -1,7 +1,7 @@
 // Where the pieces of an ape are when it sits, lies or hangs somewhere and does not move by itself.
 import { Quaternion, Vector3 } from '../vendor/three.module.js';
-import { JOINTS, S } from './ape.js';
-import { reach } from './anim.js';
+import { JOINTS, S } from '../js/ape.js';
+import { reach } from '../js/anim.js';
 
 const V = a => new Vector3(...a), J = n => V(JOINTS.find(j => j.name === n).anchor);
 /** Which way everything points. body and head: how they are turned, as quaternions. hands: where the left and the right wrist are, seen from

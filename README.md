@@ -43,15 +43,25 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Face:** pull it off for the skull. Eyes, jaw, tongue and skullcap come out; the brain is under the skullcap.
 - **SPEAR** (mod menu, BECOME MONSTER): steel spikes out of both fists instead of blades. Thrust them into an ape and it sticks; lift it, stack up to three, and pull back fast to drop them (mouse: hold the button to keep it on the spike). A hard thrust into another player takes the limb along.
 - **HURT PLAYERS** (same page): grab, rip, slice and smash other players like apes, organs included. The host only allows it for moderators; the player heals as usual.
-- **Menu tabs for moderators:** TELEPORT moves you, one player or everybody to any map without starting a round. It is also the only way into the **moderator den**, a hidden room with a board of who is where, and the **secret school**: a school at night with a corridor through all of it, from the maths room at one end to the gym at the other. It has a waiting room, a classroom, a science lab, a computer room, a maths room, an art room, a band room, a presentation hall with a stage, the principal's office, toilets, a library, a gym and a canteen, with the light of every lamp painted on. `js/schoolplan.js` holds the floor plan and works out which rooms can be seen through the open doors, so only those get drawn. `js/schoolkit.js` is the toolbox everything is built with, `js/school.js`, `js/schoolwest.js` and `js/schoolarts.js` furnish the rooms, and `js/schoolart.js` draws the pictures of the old rooms. It is built in the background while the menu is open. A portal leads back to the forest. APES spawns an ape in the colour you pick right where you are, on every map, and switches ape AI on or off for the whole room. Apes stop at edges, die in the acid and are gone once they fall out of a map; you only see the ones on your own map. COINS gives anybody in the room, or yourself, an amount or infinite coins. In somebody else's room the host checks the moderator's signed card (`net.js`, `admin`), and whoever gets coins checks it again.
+- **Menu tabs for moderators:** TELEPORT moves you, one player or everybody to any map without starting a round. It is also the only way into the **moderator den**, a hidden room with a board of who is where, and the **secret school**: a school at night with a corridor through all of it, from the maths room at one end to the gym at the other. It has a waiting room, a classroom, a science lab, a computer room, a maths room, an art room, a band room, a presentation hall with a stage, the principal's office, toilets, a library, a gym and a canteen, with the light of every lamp painted on. There are no apes in it and no pieces of any, apart from the ones moderators spawn there. `js/schoolplan.js` holds the floor plan and works out which rooms can be seen through the open doors, so only those get drawn. `js/schoolkit.js` is the toolbox everything is built with, `js/school.js`, `js/schoolwest.js` and `js/schoolarts.js` furnish the rooms, and `js/schoolart.js` draws the pictures of the old rooms. It is built in the background while the menu is open. A portal leads back to the forest. APES spawns an ape in the colour you pick right where you are, on every map, and switches ape AI on or off for the whole room. Apes stop at edges, die in the acid and are gone once they fall out of a map; you only see the ones on your own map. COINS gives anybody in the room, or yourself, an amount or infinite coins. In somebody else's room the host checks the moderator's signed card (`net.js`, `admin`), and whoever gets coins checks it again.
 - **MOD CENSOR BAR** (mod menu, OTHER): a black bar over your eyes that says MOD. Everybody sees it, and so do your videos, but it never blocks your own view. The host only allows it for moderators.
 - **PLAYER MODELS** (mod menu): turn into **FLESHY**, the monster from Be the Monster, or the **ROBOT** (`source/Robot.blend`, converted by `tools/build_robot.py`). Everybody sees it, and both come apart like apes. Metal parts have cables and sparks instead of blood. The model stays on until you pick APE or lose the menu.
 - **GIGAMONK** (`source/GigaChad.blend`, converted by `tools/build_giga.py`): only moderators can hand it out, on the moderator website under **Gigamonk**. It has the same insides as an ape, bent to fit, and keeps the player's own fur colour. It stays until a moderator changes the player back.
-- **The menu** is behind the door in the big tree. Hold your hand on the scanner beside it (or click it). The door opens for Meta names listed under `MODERATORS` in `wrangler.toml`; the name comes from Meta through the Store app, so typing it doesn't help. For everybody else the scan asks the moderators: the scanner shows a code, and on the moderator website they allow or deny it under **Authorizer**. After a yes the door opens by itself. Shutting it locks it again.
+- **The menu** is behind the door in the hollow tree at the clearing. Hold your hand on the scanner beside it (or click it). The door opens for Meta names listed under `MODERATORS` in `wrangler.toml`; the name comes from Meta through the Store app, so typing it doesn't help. For everybody else the scan asks the moderators: the scanner shows a code, and on the moderator website they allow or deny it under **Authorizer**. After a yes the door opens by itself. Shutting it locks it again.
+
+## The forest
+
+A circle 92 metres across, inside a wall of sharpened logs that nobody gets past, however high they climb.
+
+- **The giant tree** stands in the middle, and everybody starts inside it. The HOW TO PLAY, HOST A ROOM and REPORT A PLAYER boards hang on its wall, next to the computer for public lobbies and the GAME MODES portal. The hole in its floor is nailed shut for now, under a sign that says SOON™. Pegs lead up to a knothole, and shelf mushrooms outside to a balcony and a crow's nest.
+- **The clearing** south of it has the red button that spawns apes, the hollow tree with the moderators' door, the treehouse and the cosmetics hut.
+- **Further out** paths lead to a waterfall, a camp fire, standing stones, giant mushrooms, old bones, a hollow log to crawl through and a walkway high up in the trees.
+
+`js/land.js` holds the ground, the paths and the edge, `js/bigtree.js` the giant tree, `js/wilds.js` the wall and the places to find. The forest is cut into squares, and `forest.look()` leaves out what is too far away to matter or hidden behind the walls of the giant tree.
 
 ## Game modes
 
-The portal in the forest leads to a room with more. Walking in starts a 10 second countdown; friends can join until it ends. The last one left wins. Alone you play for time. Y (or M) opens the admin menu there too, with a button to leave the round; players who have not unlocked it press Y twice to leave. Mods work in rounds: Super Punch shoves harder and Blades reach further, and both take more health.
+The portal in the giant tree leads to a room with more. Walking in starts a 10 second countdown; friends can join until it ends. The last one left wins. Alone you play for time. Y (or M) opens the admin menu there too, with a button to leave the round; players who have not unlocked it press Y twice to leave. Mods work in rounds: Super Punch shoves harder and Blades reach further, and both take more health.
 
 - **Parkour:** no rounds, just three levels of crates, logs, ledges and beams over a void. Falling puts you back at the last flag; your best times are kept on your device. `LEVELS` in `parkour.js` lists every stop, and a test walks and jumps through all of them.
 - **Floor is acid mode:** a desert canyon where the acid never stops rising. Run up the spiral paths, cross the bridges, and punch the others: punches shove and take health.
@@ -62,14 +72,14 @@ The rules are in `js/rounds.js`. `tools/build_hound.py` makes the hound from `so
 
 ## Friends
 
-Walk to the board. **Host a room** shows a code; your friend picks **Join a friend** and types it. Up to 6 players. The host's headset runs the apes, so the room closes when the host leaves.
+Walk to the board on the wall of the giant tree. **Host a room** shows a code; your friend picks **Join a friend** and types it. Up to 6 players. The host's headset runs the apes, so the room closes when the host leaves.
 
 ## Be the Monster
 
 Go through **GAME MODES**, then **BE THE MONSTER**. You wait in a closed room in the backrooms.
 
 - **Heads:** the monster smashes the head of whoever it catches. A swung fist reaches further than a touch.
-- **Computer:** there is one here and one in the forest, next to the HOW TO PLAY board. It joins a public lobby with up to 20 players. Anyone can be in there, and players' devices connect to each other directly, so they can see each other's internet address. You can also play with friends in a normal room.
+- **Computer:** there is one here and one in the giant tree, next to the portal. It joins a public lobby with up to 20 players. Anyone can be in there, and players' devices connect to each other directly, so they can see each other's internet address. You can also play with friends in a normal room.
 - **Red button:** picks a random monster after 5 seconds. The others get a 12 second head start, then have to survive 4 minutes. The monster catches by touching. Alone, you get a practice round as the monster.
 
 ## Coins and cosmetics
@@ -104,17 +114,17 @@ Press the left stick in to hold the camera. Pick **first person**, **over the sh
 
 - `js/interact.js` `TUNE`: how hard it is to punch, dislocate and rip
 - `js/locomotion.js`: jump strength, arm length
-- `js/forest.js`: the map
+- `js/land.js`: the shape of the forest, where everything in it is, and the edge nobody gets past; `js/forest.js`: what grows there
 - `tools/build_school.cjs`: the pictures of the school's west wing. `tools/school_pictures.js` draws them; rebuilds `assets/school2.webp` and `js/schoolart2.js`
 - `tools/build_assets.py`: the skeleton and organs. Needs `pip install bpy`; rebuilds `assets/` from `source/`
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `forest.cjs`, which starts in the giant tree, uses everything in there, walks out of it and throws itself at the wall in every direction, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
 
 ## Reports and bans
 
-The **REPORT A PLAYER** board in the forest lists everyone you played with in the last hour. A report bans that player from playing online for a day and shows up on the moderator website. Moderators can't be banned this way.
+The **REPORT A PLAYER** board in the giant tree lists everyone you played with in the last hour. A report bans that player from playing online for a day and shows up on the moderator website. Moderators can't be banned this way.
 
 On the moderator website, under **Smite**, a moderator can look up any player by name and hit them with a giant lightning bolt. Everybody on the same map sees it. The player's game freezes and they are banned for a day, until a moderator presses **Lift ban**. The code is in `js/storm.js`.
 

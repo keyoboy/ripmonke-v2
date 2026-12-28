@@ -1,6 +1,8 @@
 // Where everything is. The places sit above and below each other so positions stay small; only the one you are in is drawn.
 import * as T from '../vendor/three.module.js';
 import { C, plank, words, wet, ink } from './theme.js';
+/** The forest is a circle inside a wall of logs. In its middle stands the giant tree where everybody starts. */
+export const WOODS = { x: -2, z: -21, r: 46 };
 export const AREA = { hub: -40, acid: -110, blackout: 60, hex: 100, monster: -170, lounge: 160, school: 180, parkour: 228 }, MODES = ['acid', 'blackout', 'hex', 'monster'];
 export const TITLE = { acid: 'FLOOR IS ACID MODE', blackout: 'BLACKOUT', hex: 'HEXAGON FALL', monster: 'BE THE MONSTER', hub: 'GAME MODES', forest: 'GAME MODES', back: 'BACK TO THE FOREST', parkour: 'PARKOUR', l1: 'LEVEL 1', l2: 'LEVEL 2', l3: 'LEVEL 3', square: 'BACK TO THE START' };
 export const areaAt = y => (y < -130 ? 'monster' : y < -56 ? 'acid' : y < -20 ? 'hub' : y < 50 ? 'forest' : y < 80 ? 'blackout' : y < 140 ? 'hex' : y < 172 ? 'lounge' : y < 204 ? 'school' : 'parkour');

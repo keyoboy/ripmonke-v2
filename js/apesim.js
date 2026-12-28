@@ -3,7 +3,7 @@ import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { Ape, COLORS, carried } from './ape.js';
 import { Animator, ACTS } from './anim.js';
 import { RAPIER, GROUP, groups } from './physics.js';
-import { AREA, areaAt } from './areas.js';
+import { AREA, WOODS, areaAt } from './areas.js';
 
 const UP = new V3(0, 1, 0), REST = new Q4();
 const v3 = a => new V3(a[0], a[1], a[2]);
@@ -243,7 +243,7 @@ export class ApeSim {
       if (a.next < 0 && !this.still) { if (scared) a.next = .3; else this.decide(a, near && nd < 2.6, whole); }
       if (scared) { a.yaw = Math.atan2(bp.x - near.x, bp.z - near.z); a.walk = 1.6; a.ran = true; } else if (a.ran) { a.ran = false; a.walk = 0; }
       else if (near && nd < 1.7) { a.yaw = Math.atan2(near.x - bp.x, near.z - bp.z); a.walk = 0; }
-      if (!this.still && a.area === 'forest' && Math.hypot(bp.x, bp.z) > 24) a.yaw = Math.atan2(-bp.x, -bp.z);
+      if (!this.still && a.area === 'forest' && Math.hypot(bp.x - WOODS.x, bp.z - WOODS.z) > WOODS.r - 4) a.yaw = Math.atan2(WOODS.x - bp.x, WOODS.z - bp.z);
       // look where you are going: turn away from trees and rocks
       a.scan = (a.scan || 0) - dt; if (a.walk && a.scan < 0) { a.scan = .2; const f = new V3(Math.sin(a.anim.yaw), .12, Math.cos(a.anim.yaw)), hit = this.phys.cast(bp, f.multiplyScalar(.55 + a.walk * .4), .14); a.dodge = hit && hit.n.y < .6 ? a.dodge || (hit.n.x * Math.cos(a.anim.yaw) - hit.n.z * Math.sin(a.anim.yaw) > 0 ? 1.5 : -1.5) : 0; if (a.dodge && !scared) { a.yaw += a.dodge * .4; } if (a.area !== 'forest') this.brink(a, bp, scared); }
       const grip = [2, 4, 6, 3, 5, 7].find(i => a.held.get(i) > this.time - .1 && linked.has(i));

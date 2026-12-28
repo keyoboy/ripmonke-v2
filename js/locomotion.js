@@ -8,9 +8,9 @@ export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a se
 const T = () => new Vector3(), UPRIGHT = new Quaternion();
 
 export class Locomotion {
-  /** floor(x, z) is the terrain height; hands are never left below it. */
-  constructor(cast, floor = () => -Infinity) {
-    this.cast = cast; this.floor = floor; this.off = [false, false]; // off: that arm is gone
+  /** floor(x, z) is the terrain height; hands are never left below it. fence(p) moves a head that is out of bounds back in and says which way that is, or null. */
+  constructor(cast, floor = () => -Infinity, fence = () => null) {
+    this.cast = cast; this.floor = floor; this.fence = fence; this.off = [false, false]; // off: that arm is gone
     this.soft = () => false; // soft(p): a hand here is pressing buttons, so it touches nothing and pushes nobody
     this.offset = T();            // rig position
     this.vel = T();
@@ -42,7 +42,7 @@ export class Locomotion {
   }
   /** On your feet again, as close as possible to where you lay. */
   rise(headL) {
-    if (!this.limp) return; this.limp = null; const from = headL.clone().add(this.offset), free = (p, r) => !this.cast(p, new Vector3(0, -.001, 0), r), down = new Vector3(0, .1 - TALL, 0); let best = null;
+    if (!this.limp) return; this.limp = null; const from = headL.clone().add(this.offset); this.fence(from); const free = (p, r) => !this.cast(p, new Vector3(0, -.001, 0), r), down = new Vector3(0, .1 - TALL, 0); let best = null;
     for (const [d, n] of [[0, 1], [.08, 8], [.16, 8], [.26, 12], [.4, 12], [.6, 16], [.9, 16]]) for (let i = 0; i < n; i++) {
       const a = i / n * 2 * Math.PI, to = new Vector3(Math.cos(a) * d, 0, Math.sin(a) * d); if (d && this.cast(from, to, .04)) continue; const p = from.clone().add(to), low = this.cast(p, down, .1), up = new Vector3(0, low ? (TALL - .1) * (1 - low.t) : 0, 0), top = low && this.cast(p, up, .1);
       p.addScaledVector(up, top ? top.t * .95 : 1); best ||= p; if (!top && free(p, HEAD_R + .003) && free(p.clone().setY(p.y - .34), BODY_R)) { this.teleport(p, headL); return; }
@@ -138,6 +138,7 @@ export class Locomotion {
       if (!push.length) { const v = this.vel.dot(bs.hit); if (v < 0) this.vel.addScaledVector(bs.hit, -v); if (this.grounded) this.vel.multiplyScalar(Math.exp(-6 * dt)); if (bs.hit.y > .8 && !(this.shoved > 0)) { const v = this.vel.length(); this.vel.multiplyScalar(v < .2 ? 0 : 1 - .6 * G * dt / v); } /* your body grips gentle slopes */ }
     }
     if (hs.hit && !push.length) { const v = this.vel.dot(hs.hit); if (v < 0) this.vel.addScaledVector(hs.hit, -v); }
+    { const n = this.fence(end), v = n ? this.vel.dot(n) : 0; if (v < 0) this.vel.addScaledVector(n, -v); }
     this.offset.add(end).sub(head);
     this.lastHead = end.clone();
     const delta = this.offset.clone().sub(start);

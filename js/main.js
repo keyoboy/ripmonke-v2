@@ -46,7 +46,7 @@ const size = () => { if (renderer.xr.isPresenting) return; renderer.setSize(inne
 const soft = p => p.catch(e => { console.warn(e); return null; }); // the game goes on without it
 const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadMonster()), soft(loadRobot()), soft(loadGiga())]); asset.shapes = shapes(asset.meshes, monster, ...bodies);
 const lobby = new T.Group(); scene.add(lobby); // everything that belongs to the forest
-const forest = buildForest(scene, phys, lobby); let arena = null; const floorAt = (x, z, y, exact) => arena ? arena.floor(x, z, y, exact) : height(x, z);
+const forest = buildForest(scene, phys, lobby, asset); let arena = null; const floorAt = (x, z, y, exact) => arena ? arena.floor(x, z, y, exact) : height(x, z);
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, height, asset, wallet, () => { net.wear(wallet.look); look(net.me, wallet.look); }, sound); phys.step(STEP);
 const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset);
@@ -99,7 +99,7 @@ function spawnFor(head, color, any) {
   if (areaAt(head.p.y) !== 'forest') return;
   const f = V(0, 0, -1).applyQuaternion(head.q); f.y = 0; if (f.lengthSq() < .01) f.set(0, 0, -1); f.normalize();
   const p = head.p.clone().addScaledVector(f, 1.7).add(V((Math.random() - .5) * .8, 0, (Math.random() - .5) * .8)); if (head.p.distanceTo(forest.spawnBtn.p) < 1.8) p.set(.2 + (Math.random() - .5) * 1.4, 0, -.7 + (Math.random() - .5) * 1.2); // the button drops apes in the clearing
-  p.y = height(p.x, p.z) + .55; if (Math.hypot(p.x, p.z) > 24) p.set(0, .6, 0); sim.spawn(p, Math.atan2(head.p.x - p.x, head.p.z - p.z), undefined, color); sim.onfx({ k: 'spawn', p: p.toArray() });
+  forest.place(p, head.p).y += .55; sim.spawn(p, Math.atan2(head.p.x - p.x, head.p.z - p.z), undefined, color); sim.onfx({ k: 'spawn', p: p.toArray() });
 }
 const asked = []; // apes for moderators in a map that is still being built here
 function bringApes() { while (asked.length) { const [id, c] = asked[0], P = id === net.me ? me : players.get(id)?.ready && players.get(id).cur; if (P && !arena.ready(areaAt(P.head.p.y))) return; asked.shift(); if (P) spawnFor(P.head, c, true); } }
@@ -202,12 +202,11 @@ function mirrorOp(id, op) {
 }
 
 // ---------------------------------------------------------------- panels
-board = lobbyBoard(net, prefs); board.mesh.position.copy(forest.board.p).add(V(0, .12, 0)); board.mesh.lookAt(forest.spawnPoint.clone().setY(board.mesh.position.y + .12)); lobby.add(board.mesh);
-const post = new T.MeshLambertMaterial({ color: 0x5b3d26 }); for (const x of [-.42, .42]) { const m = new T.Mesh(new T.CylinderGeometry(.035, .045, 1.5, 8), post); m.position.set(x, -.38, -.05); m.receiveShadow = true; board.mesh.add(m); }
+board = lobbyBoard(net, prefs); const hang = (panel, { p, look, wide }) => { panel.mesh.position.copy(p); panel.mesh.lookAt(look); panel.mesh.scale.setScalar(wide / panel.sx); lobby.add(panel.mesh); }; hang(board, forest.home.board); // on the wall inside the giant tree
 const crowd = sign('PLAYING NOW', '', C.blood, .9); crowd.position.set(0, .52, 0); crowd.visible = false; board.mesh.add(crowd); const showCrowd = () => { const n = acct.playing; crowd.visible = !!n; if (n) crowd.write(n === 1 ? '1 PLAYER' : `${n.toLocaleString('en-US')} PLAYERS`); };
 setInterval(() => { acct.listen(input.playing || acct.smite > 0); if (input.playing) acct.here().then(showCrowd); }, 2000);
-const help = new Panel(700, 800, .62); help.draw = p => { p.title('HOW TO PLAY', 50); [['MOVE', 'PUSH OFF THINGS WITH YOUR HANDS'], ['TURN', 'RIGHT STICK. IN THE AIR IT ROLLS YOU OVER'], ['PUNCH', 'SWING AT AN APE'], ['GRAB', 'SQUEEZE GRIP'], ['HEAL', 'PRESS A OR B. WITH NO HEAD YOU GO LIMP'], ['CAMERA', 'LEFT STICK IN. FLIP IT TO FILM YOURSELF'], ['TALK', 'PRESS THE RIGHT STICK IN FOR VOICE CHAT'], ['PLAY ONLINE', 'USE THE COMPUTER NEXT TO THIS BOARD'], ['DISLOCATE', 'TWIST A LIMB, OR HOLD THE BODY AND PULL'], ['RIP OFF', 'KEEP PULLING'], ['PUT BACK', 'HOLD THE PIECE WHERE IT CAME FROM'], ['OPEN CHEST', 'GRAB THE GREY BELLY AND PULL'], ['ORGANS', 'RIBS FIRST, THEN HEART AND LUNGS'], ['GAME MODES', 'GO THROUGH THE BLUE PORTAL. PARKOUR IS THERE TOO']].forEach(([a, b], i) => { p.text(a, 50, 142 + i * 47, 26, a === 'GAME MODES' ? C.gold : C.blood, 'left', 200); p.text(b, 262, 142 + i * 47, 21, C.text, 'left', 392); }); }; help.refresh();
-help.mesh.position.copy(board.mesh.position).add(V(-.95, 0, .42)); help.mesh.lookAt(forest.spawnPoint.clone().setY(help.mesh.position.y + .1)); lobby.add(help.mesh);
+const help = new Panel(700, 850, .62); help.draw = p => { p.title('HOW TO PLAY', 50); [['MOVE', 'PUSH OFF THINGS WITH YOUR HANDS'], ['TURN', 'RIGHT STICK. IN THE AIR IT ROLLS YOU OVER'], ['SPAWN APES', 'THE RED BUTTON, OUT IN THE CLEARING'], ['PUNCH', 'SWING AT AN APE'], ['GRAB', 'SQUEEZE GRIP'], ['HEAL', 'PRESS A OR B. WITH NO HEAD YOU GO LIMP'], ['CAMERA', 'LEFT STICK IN. FLIP IT TO FILM YOURSELF'], ['TALK', 'PRESS THE RIGHT STICK IN FOR VOICE CHAT'], ['PLAY ONLINE', 'USE THE COMPUTER IN THIS TREE'], ['DISLOCATE', 'TWIST A LIMB, OR HOLD THE BODY AND PULL'], ['RIP OFF', 'KEEP PULLING'], ['PUT BACK', 'HOLD THE PIECE WHERE IT CAME FROM'], ['OPEN CHEST', 'GRAB THE GREY BELLY AND PULL'], ['ORGANS', 'RIBS FIRST, THEN HEART AND LUNGS'], ['GAME MODES', 'GO THROUGH THE BLUE PORTAL. PARKOUR IS THERE TOO']].forEach(([a, b], i) => { p.text(a, 50, 142 + i * 47, 26, a === 'GAME MODES' ? C.gold : C.blood, 'left', 200); p.text(b, 262, 142 + i * 47, 21, C.text, 'left', 392); }); }; help.refresh();
+hang(help, forest.home.help);
 { // the keypad sits on the trunk on the handle side of the door, on a block of wood that reaches into the bark
   const a = Math.atan2(forest.doorFace.z, forest.doorFace.x) + .80, n = V(Math.cos(a), 0, Math.sin(a)), at = forest.doorAt.clone().add(V(0, .80, 0)).addScaledVector(n, 1.62);
   const no = text => ({ ok: false, text }), yes = () => ({ ok: true, text: acct.name || prefs.name }), code = () => (acct.code ? `YOUR CODE IS ${acct.code}. ` : '') + 'A MODERATOR HAS TO LET YOU IN';
@@ -216,8 +215,8 @@ help.mesh.position.copy(board.mesh.position).add(V(-.95, 0, .42)); help.mesh.loo
   pad = scanner(() => door.goal > .5, who, (ok, text, wait) => { if (ok) { door.goal = 1.9; door.wait = .9; sound.play('unlock', at); } else sound.play(wait ? 'click' : 'deny', at); }, () => sound.play('click', at, .6), () => (acct.asked === 'ask' && !acct.mod ? { title: 'WAITING', text: code() } : null)); pad.mesh.position.copy(at); pad.mesh.lookAt(at.clone().add(n).add(V(0, .12, 0)).addScaledVector(forest.doorFace, .25));
   const wood = new T.Mesh(new T.BoxGeometry(.42, .59, .34), new T.MeshLambertMaterial({ color: 0x5b3d26 })); wood.position.z = -.19; wood.receiveShadow = true; pad.mesh.add(wood); lobby.add(pad.mesh);
 }
-reports = reportBoard(acct, sound); reports.mesh.position.copy(board.mesh.position).add(V(.98, 0, .42)); reports.mesh.lookAt(forest.spawnPoint.clone().setY(reports.mesh.position.y + .1)); lobby.add(reports.mesh); for (const x of [-.3, .3]) { const m = new T.Mesh(new T.CylinderGeometry(.035, .045, 1.4, 8), post); m.position.set(x, -.45, -.05); reports.mesh.add(m); }
-{ const at = V(-2.5, 0, -3.2); at.y = height(at.x, at.z) - .02; const p = forest.spawnPoint; desktop = computer(lobby, phys, net, at, Math.atan2(p.x - at.x, p.z - at.z), 'MEET OTHER APES HERE IN THE FOREST'); }
+reports = reportBoard(acct, sound); hang(reports, forest.home.report);
+desktop = computer(lobby, phys, net, forest.home.desk.p, forest.home.desk.yaw, 'MEET OTHER APES HERE IN THE FOREST');
 menu = coolskiMenu(state, net, { playing: () => !!arena?.playing, leave: () => { menu.mesh.visible = false; arena.leave(); } }, {
   area: () => arena?.area ?? 'forest', touring: () => !!arena?.touring, visit: a => warp(a, true), send: (to, a) => { order({ do: 'move', to, a }); return `${to < 0 ? 'EVERYBODY' : net.others().find(o => o.id === to)?.name || 'MONKE'}: ${NAMES[a]}`; }, purse: () => wallet.purse, still: () => sim.still,
   shape: () => shapeOf(net.me), become, spawn: c => { if (arena.area !== 'forest' && !roomFor(me.head)) { say('THERE IS NO GROUND FOR AN APE HERE', 3); return; } order({ do: 'spawn', c }); }, clear: () => order({ do: 'clear' }), setStill: on => { sim.still = on; order({ do: 'still', on }); },
@@ -230,14 +229,14 @@ function toggleMenu() {
 }
 
 // ---------------------------------------------------------------- input
-const loco = new Locomotion(phys.cast, floorAt), input = { roll: [0, 0], vr: false, playing: false, turn: 0, grip: [false, false], squeeze: [false, false], trig: [false, false], feel: [{}, {}], healDown: false, holding: [false, false], pads: [null, null], keys: new Set(), yaw: Math.PI * .0, pitch: 0, snap: false, menuDown: false };
+const loco = new Locomotion(phys.cast, floorAt, p => (arena?.area === 'forest' ? forest.fence(p) : null)), input = { roll: [0, 0], vr: false, playing: false, turn: 0, grip: [false, false], squeeze: [false, false], trig: [false, false], feel: [{}, {}], healDown: false, holding: [false, false], pads: [null, null], keys: new Set(), yaw: Math.PI * .0, pitch: 0, snap: false, menuDown: false };
 loco.soft = p => { const l = pad.mesh.worldToLocal(p.clone()); return Math.abs(l.x) < .24 && Math.abs(l.y) < .32 && l.z > -.16 && l.z < .2; };
 loco.teleport(forest.spawnPoint, HEAD);
 const yawTo = (yaw, p) => { if (input.vr) input.turn = yaw - yawOf(local.head.q); else { input.yaw = yaw; input.pitch = 0; } loco.teleport(p, local.head.p.clone().applyAxisAngle(UP, input.vr ? input.turn : 0)); };
 function buzz(h, power, ms) { const a = input.pads[h]?.hapticActuators?.[0]; try { a?.pulse?.(Math.min(1, power), ms); } catch { /* no rumble */ } }
 const local = { head: { p: HEAD.clone(), q: new T.Quaternion() }, hands: [pose0(), pose0()] };
 
-arena = new Arena({ scene, asset, monster, lobby, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (y, dt) => sim.flood(y, dt), apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
+arena = new Arena({ scene, asset, monster, lobby, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (y, dt) => sim.flood(y, dt), apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
 function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
 // the camera sees your whole body, hats and all, but not the things that only float in front of you
 film = new Camera({ renderer, scene, me, sound, say, vr: () => input.vr, cast: phys.cast, hand: () => (loco.off[0] ? (loco.off[1] ? -1 : 1) : 0), up: () => UP.clone().applyQuaternion(loco.tilt), cam: () => (myAvatar.cam?.g.visible ? myAvatar.cam : null), dress: view => {
@@ -411,7 +410,7 @@ function frame(now, xr, spare) {
   }
   input.grip.forEach((g, i) => { if (!g) input.holding[i] = false; });
   if ((state.blades || state.spear) !== blades) { blades = state.blades || state.spear; if (blades) sound.play('blades', me.hands[1].p); }
-  arena.tick(dt); arena.hud.visible = !!arena.hud.was && !menu.mesh.visible; if (arena.area === 'school') arena.ahead(5); else if (menu.mesh.visible && !arena.playing) arena.ahead(); if (arena.area === 'forest') { useDoor(dt); shop.tick(dt); } pressButtons(dt); platforms();
+  arena.tick(dt); arena.hud.visible = !!arena.hud.was && !menu.mesh.visible; if (arena.area === 'school') arena.ahead(5); else if (menu.mesh.visible && !arena.playing) arena.ahead(); if (arena.area === 'forest') { forest.tick(me.head.p); useDoor(dt); shop.tick(dt, me.head.p); } pressButtons(dt); platforms();
   myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(me.head, me.hands, { blades: state.blades, spear: state.spear, cam: menu.mesh.visible || talk.mesh.visible ? -1 : film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, ...mine }, dt); if (!input.vr) deskFeel(); myAvatar.curl = myAvatar.curl.map((c, i) => ease(c, gesture({ ...input.feel[i], flat: loco.hands[i].touching }), dt)); clap(dt);
   // menus ride on the left hand in VR
   if (input.vr) for (const { mesh } of [menu, talk]) if (mesh.visible) { mesh.position.copy(me.hands[0].p).add(V(0, .27, 0)); mesh.lookAt(me.head.p); }
