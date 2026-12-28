@@ -5,6 +5,7 @@ import { pickInside, canReach, isHull, carried } from './ape.js';
 import { v, q, arr, angle, SELF, GIVE } from './apesim.js';
 import { spear, unspear } from './spear.js';
 import { CARRY, Carry, toss } from './carry.js';
+import { Slam, SLAM } from './slam.js';
 
 const TOUCH = groups(7, GROUP.APE | GROUP.GIB | GROUP.SELF), ID = { x: 0, y: 0, z: 0, w: 1 };
 export const TUNE = { punch: 2.3, dislocate: .13, rip: .24, flap: .13, item: .10, solo: .36, twist: 1.45, twistRip: 2.6 };
@@ -14,7 +15,7 @@ export const BLADE = { from: .07, to: .66 };
 const FIST = new V3(0, 0, -1);
 
 export class Hands {
-  constructor(sim, carry = new Carry({ pose: () => null })) { this.sim = sim; this.carry = carry; /* who hangs in whose hand */ this.list = []; this.safe = () => -1; /* the player whose own body nobody can hurt or pick up: the monster */ this.shape = new RAPIER.Ball(.055); this.near = new RAPIER.Ball(.11); }
+  constructor(sim, carry = new Carry({ pose: () => null })) { this.sim = sim; this.carry = carry; /* who hangs in whose hand */ this.list = []; this.slam = new Slam(sim, () => this.safe(), id => this.killed(id)); this.killed = () => {}; /* a player whose head was burst by SLAM or a bullet */ this.safe = () => -1; /* the player whose own body nobody can hurt or pick up: the monster */ this.shape = new RAPIER.Ball(.055); this.near = new RAPIER.Ball(.11); }
   add(player) { const hs = [0, 1].map(i => ({ player, i, p: new V3(), q: new Q4(), vel: new V3(), fast: new V3(), last: null, hold: null, man: null /* the player in this hand */, grip: false, since: Infinity, cool: 0, cuts: new Map(), stress: 0 })); this.list.push(...hs); return hs; }
   /** May this hand touch that body? A living player's body can only be hurt by that player, and not by the arm doing it, or by a moderator who switched that on. */
   can(h, o, why) {
@@ -29,11 +30,11 @@ export class Hands {
   armed(h) { const a = this.sim.get(SELF + h.player); return !a || carried(a.model).has(h.i ? 7 : 6); }
   drop(player) { for (const h of this.list) if (h.player === player) this.letGo(h); this.carry.drop(player); this.list = this.list.filter(h => h.player !== player); }
 
-  /** inp: {hands:[{p:V3,q:Q4,grip,blade,spear}], power, smash, hurt, mod, take, light} — called every physics step. mod: this player really is a moderator. take: how close a hand has to be to pick up a player, 0: it may not. light: nothing weighs anything in it. */
+  /** inp: {hands:[{p:V3,q:Q4,grip,blade,spear}], power, smash, hurt, mod, take, light, slam} — called every physics step. mod: this player really is a moderator. take: how close a hand has to be to pick up a player, 0: it may not. light: nothing weighs anything in it. slam: what it throws or swings into walls and floors gets hurt. */
   update(hands, inp, dt) {
     const up = !!this.carry.of(hands[0].player);
     hands.forEach((h, i) => {
-      const n = inp.hands[i], leap = h.p.distanceTo(n.p); h.take = up ? 0 : inp.take || 0; h.light = !!inp.light; if (h.hold?.leap) this.along(h, n.p);
+      const n = inp.hands[i], leap = h.p.distanceTo(n.p); h.take = up ? 0 : inp.take || 0; h.light = !!inp.light; h.slam = !!inp.slam; if (h.hold?.leap) this.along(h, n.p);
       if (!h.last || h.p.distanceTo(n.p) > 1.5) { h.last = n.p.clone(); h.lastQ = n.q.clone(); h.vel.set(0, 0, 0); h.fast.set(0, 0, 0); } else { h.last.copy(h.p); h.lastQ.copy(h.q); }
       h.p.copy(n.p); h.q.copy(n.q);
       h.vel.lerp(h.p.clone().sub(h.last).divideScalar(dt), .45);
@@ -41,7 +42,8 @@ export class Hands {
       h.trig = !!n.trig; h.mod = !!inp.mod; h.hurt = h.mod && !!inp.hurt; if (!this.armed(h)) { unspear(h); this.letGo(h); h.hold = null; h.grip = false; h.since = Infinity; h.stress = 0; return; }
       const pressed = n.grip && !h.grip; h.grip = n.grip; h.since = !n.grip ? Infinity : pressed ? 0 : h.since + dt; if (h.man) this.keep(h, leap);
       if (h.vel.lengthSq() > h.fast.lengthSq()) h.fast.copy(h.vel); else h.fast.multiplyScalar(Math.exp(-dt * 8)); // hands slow down just before they let go
-      if (!n.grip) { this.letGo(h, toss(h.fast)); h.hold = null; }
+      if (h.slam) { const a = h.man ? this.sim.get(SELF + h.man.id) : h.hold?.what.kind === 'part' && h.hold.a.rb.get(h.hold.id)?.isDynamic() ? h.hold.a : null; if (a) { this.slam.mark(a, h.player, h.i, n.grip ? .1 : SLAM.after); if (!n.grip && h.hold) this.slam.fling(a, h.hold.id, h.fast); } }
+      if (!n.grip) { this.letGo(h, toss(h.fast, h.slam ? SLAM.throw : undefined)); h.hold = null; }
       if (h.man) { h.stress = 0; return; }
       if (pressed) this.grab(h); else if (h.take && !h.hold && h.since < CARRY.late) this.grab(h, true); if (h.man) return; if (n.spear) spear(this, h, dt); else if (h.stuck?.length) unspear(h);
       if (h.hold) this.pull(h, dt); else { h.stress = 0; if (n.spear) return; if (n.blade) this.cut(h, dt); else this.punch(h, inp.power, inp.smash); }
@@ -84,7 +86,7 @@ export class Hands {
     for (const [a, id] of this.touching(h.p, h.take ? new RAPIER.Ball(h.take) : this.near)) {
       const rb = a.rb.get(id), B = a.model.body(id); if (!rb || !B) continue; const own = rb.isKinematic(), man = own && this.lifts(h, a); if (!man && (men || !this.can(h, [a, id]))) continue;
       const pr = rb.collider(0).projectPoint(h.p, true); let d = pr ? v(pr.point).distanceTo(h.p) : 1; if (man) { if (d < bd) { bd = d; best = { man: a, point: v(pr.point) }; } continue; } if (d > .11) continue;
-      const rest = this.sim.toRest(a, id, h.p), what = pickInside(B, arr(rest));
+      const rest = this.sim.toRest(a, id, h.p), what = h.slam ? { kind: 'part' } /* the whole ape, not its belly */ : pickInside(B, arr(rest));
       if (what.kind === 'item') d -= .2; else if (what.kind === 'flap') d -= .02; if (B.gib) d -= .03;
       if (own) { if (what.kind === 'part' && id === 0) continue; d += .06; } // apes win over your own body
       if (d < bd) { bd = d; best = { a, id, rest: arr(rest), what, rel: q(rb.rotation()).invert().multiply(h.q), t: 0 }; }

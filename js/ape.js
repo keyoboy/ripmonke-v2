@@ -115,10 +115,10 @@ export class Ape {
 
   op_die() { if (!this.alive) return null; this.alive = false; return { changed: [] }; }
 
-  op_wound({ b, p, r, k }) {
+  op_wound({ b, p, r, k, n }) {
     const B = this.body(b); if (!B) return null;
-    B.wounds.push([p[0], p[1], p[2], k ? r : -r]);
-    if (B.wounds.length > 10) B.wounds.splice(B.wounds.findIndex(w => w[3] < 0) >= 0 ? B.wounds.findIndex(w => w[3] < 0) : 0, 1);
+    B.wounds.push(k === 2 ? [p[0], p[1], p[2], r + 10, n[0], n[1], n[2]] /* a hole from there along n, all the way through */ : [p[0], p[1], p[2], k ? r : -r]);
+    if (B.wounds.length > 16) B.wounds.splice(B.wounds.findIndex(w => w[3] < 0) >= 0 ? B.wounds.findIndex(w => w[3] < 0) : 0, 1);
     return { changed: [] };
   }
 

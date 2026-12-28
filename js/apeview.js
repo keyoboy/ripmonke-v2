@@ -9,6 +9,8 @@ import { madeOf } from './meat.js';
 import { Fingers, GIGA_HAND } from './fingers.js';
 import { C, FONT, words, smear, ink } from './theme.js';
 import { Cam } from './vlog.js';
+import { makeEagle, recoil, fire } from './eagle.js';
+import { holes } from './gun.js';
 
 // The arms reach into the chest and the shoulders into the head: [middle z, half width, half depth, from this height up]
 const IN_CHEST = [.010, .158, .127, -1], IN_HEAD = [.026, .097, .092, .374], GIGA_CHEST = [.012, .170, .124, -2], GIGA_HEAD = [.030, .104, .096, .370];
@@ -81,7 +83,7 @@ export class ApeView {
     if (hand && k) this.own(hand)?.userData.soak.value.set(.275 * x, -.33, .235, .055 + .16 * k); if (arm && k > .45) this.own(arm)?.userData.soak.value.set(.29 * x, -.215, .15, .04 + .26 * (k - .45));
   }
   /** A body you wear only shows its inside once it is open, so you never look out through your own skin. */
-  sides(P, B) { const s = this.worn && !B.open ? THREE.FrontSide : THREE.DoubleSide; if (P.mat.side !== s) { P.mat.side = s; P.mat.needsUpdate = true; } }
+  sides(P, B) { const s = this.worn && !B.open && !holes(B) ? THREE.FrontSide : THREE.DoubleSide; if (P.mat.side !== s) { P.mat.side = s; P.mat.needsUpdate = true; } }
   /** Refreshes what an op touched. r is the record returned by Ape.apply. */
   changed(op, r) {
     if (op.t === 'wound') return this.wound(this.model.body(op.b));
@@ -116,7 +118,7 @@ export class Avatar {
     this.grasp = [0, 1].map(i => basis(V(0, 0, -1), V(i ? 1 : -1, 0, 0)).multiply(this.handRest)); this.curl = [[0, .16, .16], [0, .16, .16]]; this.roll = [0, 0];
     this.blades = [0, 1].map(() => { const b = makeBlade(); b.visible = false; this.root.add(b); return b; }); this.spears = [0, 1].map(() => { const b = makeSpikes(); b.visible = false; this.root.add(b); return b; }); this.tilt = new THREE.Quaternion();
     this.plat = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), new THREE.MeshBasicMaterial({ color: 0x18b4ff, transparent: true, opacity: .75 })); m.visible = false; scene.add(m); return m; });
-    if (name) this.root.add(this.tag = nameTag(name)); this.cam = null; this.lens = null; // a camera in the hand; lens: what its screen shows
+    if (name) this.root.add(this.tag = nameTag(name)); this.guns = [null, null]; this.cam = null; this.lens = null; // a camera in the hand; lens: what its screen shows
   }
   /** Takes on the joints of a body: see SHAPES. Says whether that changed anything. */
   fit(shape) {
@@ -129,6 +131,7 @@ export class Avatar {
   }
   dye(c) { for (const g of Object.values(this.parts)) for (const o of g.children) if (wornFurs.includes(o.material)) o.material = wornFurs[c] || wornFurs[0]; }
   stainBlade(i) { for (const L of [this.blades, this.spears]) if (L[i].visible) { const b = L[i].userData.blood; b.value = Math.min(1, b.value + .3); } }
+  fire(i) { if (this.guns[i]?.visible) fire(this.guns[i]); }
   /** Where a piece of this player's body is: c is its rest-space centre. */
   place(part, c) { const g = this.parts[part]; return { p: V(...c).sub(g.userData.pivot).multiply(g.scale).applyQuaternion(g.quaternion).add(g.position), q: g.quaternion, s: g.scale.x }; }
   /** head/hands are world poses {p,q}; hands are the wrists' target positions. */
@@ -144,7 +147,8 @@ export class Avatar {
     if (this.parts.Head) { this.parts.Head.position.copy(head.p); this.parts.Head.quaternion.copy(head.q).multiply(turn); }
     this.parts.Body.position.copy(neck); this.parts.Body.quaternion.copy(bq);
     this.arm.forEach((A, i) => {
-      const H = hands[i], hq = H.q.clone(), sh = A.sh.clone().applyQuaternion(bq).add(neck);
+      const armed = !!opt.gun?.[i] && !opt.gone?.[i], G0 = armed ? this.guns[i] || this.root.add(this.guns[i] = makeEagle()) && this.guns[i] : this.guns[i], H = armed ? recoil(G0, hands[i], dt) : hands[i]; if (G0) { G0.visible = armed; if (armed) { G0.position.copy(H.p); G0.quaternion.copy(H.q); } }
+      const hq = H.q.clone(), sh = A.sh.clone().applyQuaternion(bq).add(neck);
       const wrist = H.p.clone().add(V(0, 0, .05).applyQuaternion(hq));
       const to = wrist.clone().sub(sh), dist = Math.max(.02, to.length()), k = Math.max(1, dist / ((A.l1 + A.l2) * .995)), l1 = A.l1 * k, l2 = A.l2 * k;
       to.divideScalar(dist);
@@ -157,7 +161,7 @@ export class Avatar {
       G.position.copy(wrist); G.quaternion.copy(hq).multiply(this.grasp[i]);
       // the forearm turns along with the wrist, like real arm bones do
       { const r = F.quaternion.clone().invert().multiply(G.quaternion), f = A.f; let a = 2 * Math.atan2(r.x * f.x + r.y * f.y + r.z * f.z, r.w); while (a - this.roll[i] > Math.PI) a -= 2 * Math.PI; while (a - this.roll[i] < -Math.PI) a += 2 * Math.PI; if (Math.abs(a) > 4.4) a -= Math.sign(a) * 2 * Math.PI; this.roll[i] = a; F.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(f, a * .55)); }
-      const b = this.blades[i]; b.visible = !!opt.blades && !opt.gone?.[i]; if (!opt.blades) b.userData.blood.value = 0; const r = this.spears[i]; r.visible = !!opt.spear && !opt.gone?.[i]; if (!opt.spear) r.userData.blood.value = 0; r.position.copy(H.p); r.quaternion.copy(hq);
+      const b = this.blades[i]; b.visible = !!opt.blades && !armed && !opt.gone?.[i]; if (!opt.blades) b.userData.blood.value = 0; const r = this.spears[i]; r.visible = !!opt.spear && !armed && !opt.gone?.[i]; if (!opt.spear) r.userData.blood.value = 0; r.position.copy(H.p); r.quaternion.copy(hq);
       const dis = opt.dis; if (dis) { const n = 1 + i * 3, a = dis[n] === 1 ? .045 : 0, e = dis[n + 1] === 1 ? .05 : 0, w = dis[n + 2] === 1 ? .035 : 0; U.position.y -= a; F.position.y -= a * .6 + e; G.position.y -= e * .4 + w; } b.position.copy(H.p); b.quaternion.copy(hq);
     });
     if (this.tag) this.tag.position.copy(head.p).add(V(0, .3, 0));

@@ -1,5 +1,5 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 15, WEAR = 0xfff, NAME = 20;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 16, WEAR = 0xfff, NAME = 20;
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
@@ -17,14 +17,14 @@ export class BanList {
 
 // ---- pose packets: head + two hands, 7 numbers each, two numbers of flags, and how far you are rolled over in the air (x, y, z of a rotation)
 const BAR = 16; // the MOD bar
-export function packPose(head, hands, f) { const a = new Float32Array(26); [head, ...hands].forEach((o, i) => a.set([o.p.x, o.p.y, o.p.z, o.q.x, o.q.y, o.q.z, o.q.w], i * 7)); a[21] = (f.gripL ? 1 : 0) | (f.gripR ? 2 : 0) | (f.blades ? 4 : 0) | (f.power ? 8 : 0) | (f.platL ? 16 : 0) | (f.platR ? 32 : 0) | (f.jump ? 64 : 0) | (f.trigL ? 128 : 0) | (f.trigR ? 256 : 0) | (f.fistL ? 512 : 0) | (f.fistR ? 1024 : 0) | (f.pointL ? 2048 : 0) | (f.pointR ? 4096 : 0) | (f.thumbL ? 8192 : 0) | (f.thumbR ? 16384 : 0) | (f.smash ? 32768 : 0); a[22] = (f.spear ? 1 : 0) | (f.hurt ? 2 : 0) | (f.cam >= 0 ? 4 : 0) | (f.flip ? 8 : 0) | (f.bar ? BAR : 0) | (f.cam === 1 ? 32 : 0) | (f.rec ? 64 : 0) | (f.take ? 128 : 0) | (f.light ? 256 : 0); if (f.tilt) { const s = f.tilt.w < 0 ? -1 : 1; a.set([f.tilt.x * s, f.tilt.y * s, f.tilt.z * s], 23); } return Array.from(a, x => Math.round(x * 1e4) / 1e4); }
+export function packPose(head, hands, f) { const a = new Float32Array(26); [head, ...hands].forEach((o, i) => a.set([o.p.x, o.p.y, o.p.z, o.q.x, o.q.y, o.q.z, o.q.w], i * 7)); a[21] = (f.gripL ? 1 : 0) | (f.gripR ? 2 : 0) | (f.blades ? 4 : 0) | (f.power ? 8 : 0) | (f.platL ? 16 : 0) | (f.platR ? 32 : 0) | (f.jump ? 64 : 0) | (f.trigL ? 128 : 0) | (f.trigR ? 256 : 0) | (f.fistL ? 512 : 0) | (f.fistR ? 1024 : 0) | (f.pointL ? 2048 : 0) | (f.pointR ? 4096 : 0) | (f.thumbL ? 8192 : 0) | (f.thumbR ? 16384 : 0) | (f.smash ? 32768 : 0); a[22] = (f.spear ? 1 : 0) | (f.hurt ? 2 : 0) | (f.cam >= 0 ? 4 : 0) | (f.flip ? 8 : 0) | (f.bar ? BAR : 0) | (f.cam === 1 ? 32 : 0) | (f.rec ? 64 : 0) | (f.take ? 128 : 0) | (f.light ? 256 : 0) | (f.gunL ? 512 : 0) | (f.gunR ? 1024 : 0) | (f.slam ? 2048 : 0); if (f.tilt) { const s = f.tilt.w < 0 ? -1 : 1; a.set([f.tilt.x * s, f.tilt.y * s, f.tilt.z * s], 23); } return Array.from(a, x => Math.round(x * 1e4) / 1e4); }
 /** Returns null unless it is 26 sane numbers: in bounds, unit rotations, hands within reach of the head. */
 export function readPose(a) {
   if (!Array.isArray(a) || a.length !== 26 || !a.every((x, i) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < (i === 21 || i === 22 ? 65536 : 300))) return null;
   const at = i => ({ p: [a[i], a[i + 1], a[i + 2]], q: a.slice(i + 3, i + 7) }), parts = [at(0), at(7), at(14)];
   for (const o of parts) { const l = Math.hypot(...o.q); if (l < .5 || l > 1.5) return null; o.q = o.q.map(x => x / l); }
   for (const o of parts.slice(1)) if (Math.hypot(...o.p.map((x, i) => x - parts[0].p[i])) > 3) return null;
-  const f = a[21] | 0, F = a[22] | 0, l = Math.hypot(a[23], a[24], a[25]), tilt = l > 1.01 ? [0, 0, 0, 1] : [a[23], a[24], a[25], Math.sqrt(Math.max(0, 1 - l * l))]; return { tilt, spear: !!(F & 1), hurt: !!(F & 2), cam: F & 4 ? (F & 32 ? 1 : 0) : -1 /* the hand that holds a camera */, flip: !!(F & 8), bar: !!(F & BAR), rec: !!(F & 64), take: !!(F & 128) /* picks up players */, light: !!(F & 256) /* lifts without effort */, head: parts[0], hands: parts.slice(1), gripL: !!(f & 1), gripR: !!(f & 2), blades: !!(f & 4), power: !!(f & 8), platL: !!(f & 16), platR: !!(f & 32), jump: !!(f & 64), trigL: !!(f & 128), trigR: !!(f & 256), fistL: !!(f & 512), fistR: !!(f & 1024), pointL: !!(f & 2048), pointR: !!(f & 4096), thumbL: !!(f & 8192), thumbR: !!(f & 16384), smash: !!(f & 32768) };
+  const f = a[21] | 0, F = a[22] | 0, l = Math.hypot(a[23], a[24], a[25]), tilt = l > 1.01 ? [0, 0, 0, 1] : [a[23], a[24], a[25], Math.sqrt(Math.max(0, 1 - l * l))]; return { tilt, spear: !!(F & 1), hurt: !!(F & 2), cam: F & 4 ? (F & 32 ? 1 : 0) : -1 /* the hand that holds a camera */, flip: !!(F & 8), bar: !!(F & BAR), rec: !!(F & 64), take: !!(F & 128) /* picks up players */, light: !!(F & 256) /* lifts without effort */, gunL: !!(F & 512), gunR: !!(F & 1024), slam: !!(F & 2048) /* throws hurt */, head: parts[0], hands: parts.slice(1), gripL: !!(f & 1), gripR: !!(f & 2), blades: !!(f & 4), power: !!(f & 8), platL: !!(f & 16), platR: !!(f & 32), jump: !!(f & 64), trigL: !!(f & 128), trigR: !!(f & 256), fistL: !!(f & 512), fistR: !!(f & 1024), pointL: !!(f & 2048), pointR: !!(f & 4096), thumbL: !!(f & 8192), thumbR: !!(f & 16384), smash: !!(f & 32768) };
 }
 /** Everybody's pose in one small packet, 60 bytes each: with 20 players, plain numbers would be far too much to send. */
 export function packPoses(list) { const b = new DataView(new ArrayBuffer(list.length * 60)); list.forEach(([id, a], k) => { let o = k * 60; const s = v => { b.setInt16(o, Math.max(-32767, Math.min(32767, Math.round(v)))); o += 2; }; b.setUint16(o, id); b.setUint16(o + 2, a[21]); o += 4; for (let i = 0; i < 3; i++) { b.setFloat32(o, a[i]); o += 4; } for (const h of [0, 7, 14]) for (let i = 3; i < 7; i++) s(a[h + i] * 32767); for (const h of [7, 14]) for (let i = 0; i < 3; i++) s((a[h + i] - a[i]) * 8000); s(a[22]); for (let i = 23; i < 26; i++) s(a[i] * 32767); }); return b.buffer; }
@@ -83,11 +83,12 @@ export class Net {
         c.send({ t: 'welcome', id: P.id, ...this.hooks.state() }); this.sendRoster(); this.hooks.joined?.(P.id, P.name); this.say(`${P.name} JOINED`); return;
       }
       if (!this.peers.has(P.id)) return; P.heard = now;
-      if (m.t === 'pose') { const p = readPose(m.d); if (p) { if (p.bar && !P.mod) { p.bar = false; m.d[22] &= ~BAR; } /* only moderators wear it */ P.pose = m.d; this.hooks.pose?.(P.id, p); } }
+      if (m.t === 'pose') { const p = readPose(m.d); if (p) { if (p.bar && !P.mod) { p.bar = false; m.d[22] &= ~BAR; } /* only moderators wear it */ if (!P.mod && (p.gunL || p.gunR)) { p.gunL = p.gunR = false; m.d[22] &= ~1536; } P.pose = m.d; this.hooks.pose?.(P.id, p); } }
       else if (m.t === 'spawn') { if (now - (P.spawned || 0) > 700) { P.spawned = now; this.hooks.spawn?.(P.id); } }
       else if (m.t === 'heal') { if (now - (P.healed || 0) > 400) { P.healed = now; this.hooks.heal?.(P.id); } }
       else if (m.t === 'wear') { if (now - (P.dressed || 0) > 250) { P.dressed = now; P.worn = m.w & WEAR; this.sendRoster(); } }
       else if (m.t === 'admin') { if (!P.mod) this.tell(P.id, { t: 'no' }); else if (now - (P.ruled || 0) > 150) { P.ruled = now; this.hooks.admin?.(P.id, m); } }
+      else if (m.t === 'shoot') { const h = m.h ? 1 : 0, S = P.shots ||= [0, 0]; if (P.mod && now - S[h] > 110) { S[h] = now; this.hooks.shoot?.(P.id, m); } } // moderators have guns
       else if (m.t === 'card') { // a newer card: the moderators decided something, or the old one ran out. One at a time, and always the last one
         if (!this.gate || typeof m.card !== 'string' || m.card.length > 700) return; P.fresh = m.card; if (P.reading) return; P.reading = true;
         while (P.fresh && this.peers.has(P.id)) {

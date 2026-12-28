@@ -131,6 +131,8 @@ export class Arena {
     if (m.t === 'hound') { if (this.area === 'blackout' && this.hound && !(this.hound.scare > 0)) { this.hound.aim(m.d[0], m.d[1], m.d[2], m.s, this.fresh); this.fresh = false; } return; }
     if (m.t === 'roar' && here && this.hound) sound.play('roar', this.hound.p.clone().setY(AREA.blackout + 2));
   }
+  /** Somebody died in the middle of a round: they are out of it, and whole again in a moment. */
+  slain(id) { if (this.rounds) for (const m of MODES) { const R = this.rounds[m]; if (R.ph === 'play' && R.ids.get(id)?.alive) { this.whole.set(id, WHOLE); R.out(id, m === 'monster' ? 'monster' : 'ko'); } } }
   simulate(dt) { const A = this.info.acid; if (A.ph === 'play' || A.ph === 'over') this.g.flood(AREA.acid + acidAt(A.time), dt); for (const [id, t] of this.whole) if (t > dt) this.whole.set(id, t - dt); else { this.whole.delete(id); this.g.renew(id); } if (this.rounds) for (const m of MODES) this.rounds[m].step(dt); }
   // ---- lidar
   others() { const L = []; for (const p of this.g.players.values()) if (p.ready && areaAt(p.cur.head.p.y) === 'blackout') L.push(p.cur.head.p); return L; }

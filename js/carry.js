@@ -47,4 +47,4 @@ export class Carry {
   drawn(c, from, dt = 0) { const at = this.spot(c, dt); return at && from.clone().lerp(at, Math.min(1, c.age / CARRY.ease)); }
 }
 /** How a player flies off when that hand lets go. */
-export const toss = v => (v.length() < .6 ? new V3() : v.clone().multiplyScalar(CARRY.throw).clampLength(0, CARRY.most));
+export const toss = (v, k = CARRY.throw) => (v.length() < .6 ? new V3() : v.clone().multiplyScalar(k).clampLength(0, CARRY.most));
