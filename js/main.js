@@ -14,6 +14,8 @@ import { launch, scene, renderer, camera, openVR, early } from './stage.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
+import { CARRY, Carry } from './carry.js';
+import { CLIPS, Soundboard } from './soundboard.js';
 import { Ape, COLORS, FLESHY, GIGA, cleanColor, cleanShape, isHull, headless, carried } from './ape.js';
 import { shapes, loadRobot, loadGiga } from './models.js';
 import { loadMonster } from './monster.js';
@@ -55,7 +57,8 @@ fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P =
 const storm = new Storm({ scene, sound, buzz, floor: (x, z, y) => floorAt(x, z, y), sparks: fx.sparks });
 
 // ---------------------------------------------------------------- apes: simulated here (solo/host) or mirrored (friend)
-const sim = new ApeSim(phys, asset), hands = new Hands(sim), views = new Map(), mirror = new Map();
+const carry = new Carry({ pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), tell: m => net.cast(m), on: m => handed(m), free: (a, b) => { const d = b.clone().sub(a), c = phys.cast(a, d, .1); return c ? a.clone().addScaledVector(d, c.t * .97) : b; } });
+const sim = new ApeSim(phys, asset), hands = new Hands(sim, carry), views = new Map(), mirror = new Map();
 const model = id => (net.role === 'client' ? mirror.get(id) : sim.get(id)?.model);
 let told = -1e9;
 function showOp(id, op, r) {
@@ -112,6 +115,7 @@ function admin(id, m) {
   else if (m.do === 'still') setStill(m.on === true);
   else if (m.do === 'clear') clearAll();
   else if (m.do === 'model') reshape(id, m.s);
+  else if (m.do === 'sound') { const x = { t: 'clip', id, n: Number.isInteger(m.n) && m.n >= 0 && m.n < CLIPS.length ? m.n : -1 }; net.cast(x); heard(x); }
   else if (m.do === 'move') { if (!(m.a in AREA) && m.a !== 'forest') return; for (const o of net.everyone()) if (m.to === -1 || o.id === m.to) o.id === net.me ? warp(m.a, id === net.me) : net.tell(o.id, { t: 'warp', by: id, a: m.a }); }
   else if (m.do === 'coins') { const g = typeof m.inf === 'boolean' ? { inf: m.inf } : goodGift(m.n) ? { n: m.n } : null; if (!g) return; if (m.to === net.me) gift(g); else net.tell(m.to, { t: 'coins', by: id, ...g }); }
 }
@@ -122,22 +126,26 @@ const shapeOf = id => model(SELF + id)?.shape || 0;
 const born = id => ((id === net.me ? acct?.giga : net.peers.get(id)?.giga) ? GIGA : 0), mine = () => state.shape ?? born(net.me);
 const order = m => { net.role === 'client' ? net.send({ t: 'admin', ...m }) : admin(net.me, m); };
 function gift(g, mine = false) { const text = wallet.gift(g); if (!text) return text; shop.panel.refresh(); sound.play('coin'); if (!mine) say(`A MODERATOR GAVE YOU: ${text}`.replace('GAVE YOU: NO MORE', 'TOOK AWAY YOUR'), 4); return text; }
+/** Somebody plays a sound from the soundboard, or stops it. */
+const heard = m => (m.n < 0 ? clips.stop(m.id) : clips.play(m.id, m.n)), clips = new Soundboard({ sound, me: () => net.me, where: id => { const p = players.get(id); return p?.ready && near(p.cur.head.p.y) ? p.cur.head.p : null; }, muted: id => { const o = net.others().find(o => o.id === id); return !!o && !!voice?.isMuted(o); }, changed: () => { if (menu?.shown()) menu.refresh(); } });
 const wantSpawn = () => { net.role === 'client' ? net.send({ t: 'spawn' }) : spawnFor(me.head); }, clearAll = () => { sim.clear(); fx.clear(); flesh.clear(); net.cast({ t: 'fx', f: { k: 'clear' } }); }, wantClear = () => { net.role === 'client' ? net.send({ t: 'clear' }) : clearAll(); };
 
 // ---------------------------------------------------------------- players
 const pose0 = () => ({ p: V(0, 1, 0), q: new T.Quaternion() });
-const me = { head: pose0(), hands: [pose0(), pose0()] }, state = { platforms: false, speed: false, longArms: false, superPunch: false, headSmash: false, blades: false, spear: false, hurt: false, bar: false, unlocked: false, shape: null /* the body picked in the mod menu */ };
+const me = { head: pose0(), hands: [pose0(), pose0()] }, state = { platforms: false, speed: false, longArms: false, superPunch: false, headSmash: false, blades: false, spear: false, hurt: false, bar: false, effortless: false, takePlayers: false, unlocked: false, shape: null /* the body picked in the mod menu */ };
 let myAvatar = new Avatar(scene, asset, { local: true, bare: true });
 const players = new Map();
 class Smooth { // spreads each new sample over the time until the next one
-  constructor() { this.head = pose0(); this.hands = [pose0(), pose0()]; this.goal = null; this.left = 0; }
-  aim(g, over) { if (!this.goal) this.each(g, (a, b) => { a.p.copy(b.p); a.q.copy(b.q); }); this.goal = g; this.left = over; }
+  constructor() { this.head = pose0(); this.hands = [pose0(), pose0()]; this.goal = null; this.left = 0; this.slip = V(); /* how far from there they are drawn: only in somebody's hand, and for a moment after that */ }
+  aim(g, over) { if (!this.goal) { this.slip.set(0, 0, 0); this.each(g, (a, b) => { a.p.copy(b.p); a.q.copy(b.q); }); } this.goal = g; this.left = over; }
   each(g, f) { f(this.head, g.head); f(this.hands[0], g.hands[0]); f(this.hands[1], g.hands[1]); }
-  step(dt) { if (!this.goal) return; const k = this.left <= dt ? 1 : dt / this.left; this.left -= dt; this.each(this.goal, (a, b) => { a.p.lerp(b.p, k); a.q.slerp(b.q, k); }); }
+  step(dt) { if (!this.goal) return; const k = this.left <= dt ? 1 : dt / this.left, was = this.slip.clone(); this.left -= dt; this.slip.multiplyScalar(Math.exp(-dt * 7)); this.each(this.goal, (a, b) => { a.p.sub(was).lerp(b.p, k).add(this.slip); a.q.slerp(b.q, k); }); }
+  /** Draws all of this player where their head is at p. */
+  put(p) { const d = p.clone().sub(this.head.p); this.slip.add(d); for (const o of [this.head, ...this.hands]) o.p.add(d); }
 }
 const mySmooth = new Smooth(), myHands = hands.add(0);
 const addPlayer = (id, name) => { if (players.has(id)) return; players.set(id, { id, avatar: new Avatar(scene, asset, { name, bare: true }), cur: new Smooth(), flags: {}, ready: false, hs: net.role === 'client' ? null : hands.add(id) }); players.get(id).avatar.root.visible = false; if (net.role === 'host') sim.addSelf(id, born(id)); };
-const dropPlayer = id => { arena?.gone(id); const p = players.get(id); if (!p) return; p.avatar.dispose(); hands.drop(id); players.delete(id); sim.remove(SELF + id); };
+const dropPlayer = id => { arena?.gone(id); const p = players.get(id); if (!p) return; p.avatar.dispose(); hands.drop(id); carry.forget(id); clips.stop(id); players.delete(id); sim.remove(SELF + id); };
 const avatarOf = owner => (owner === net.me ? myAvatar : players.get(owner)?.avatar);
 /** Clothes and fur colour of a player. */
 const furs = new Map(), look = (owner, w) => { const av = avatarOf(owner); if (!av) return; dress(av, av.mask = w & 255, asset); furs.set(owner, cleanColor(w >> 8)); paint(owner); };
@@ -149,7 +157,19 @@ const limp = owner => { const m = owner !== monsterNow() && model(SELF + owner);
 const broken = owner => { const m = model(SELF + owner), on = m && carried(m); return { gone: [!!on && !on.has(6), !!on && !on.has(7)], dis: m?.joints.map(j => j.state) }; };
 const healFor = id => { const p = id ? players.get(id)?.cur.head.p : me.head.p; if (!p || !sim.selves.get(SELF + id)?.model.ops.length) return; sim.addSelf(id); sim.onfx({ k: 'heal', p: p.toArray(), who: id, h: 1 }); };
 const heal = () => { if (!limp(net.me) && arena.burst()) return; net.role === 'client' ? net.send({ t: 'heal' }) : healFor(0); };
-const setPose = (id, o) => { const many = (net.role === 'client' ? net.roster.size : net.peers.size + 1) > 7, p = players.get(id); if (!p) return; if (o.jump) { p.cur.goal = null; p.moved = true; if (p.hs) hands.jumped(p.hs); } const c = t => ({ p: V(...t.p), q: new T.Quaternion(...t.q) }); p.cur.aim({ head: c(o.head), hands: o.hands.map(c) }, many ? 1 / 16 : 1 / 26); o.tilt = new T.Quaternion(...o.tilt); p.flags = o; p.ready = true; p.avatar.root.visible = true; };
+// ---- players in somebody's hand
+/** Somebody was picked up (m.by), or let go (m.v: how fast they fly). Only the monster and moderators may do that with you. */
+function handed(m) {
+  const own = m.id === net.me; if (m.by === undefined) { if (own) loco.unhand(m.v && V(...m.v).clampLength(0, CARRY.most)); return; }
+  const c = carry.of(m.id), beast = m.by === monsterNow(); if (m.by === net.me && beast && performance.now() - handed.told > 25000) { handed.told = performance.now(); say(`NOW HIT THEM WITH ${input.vr ? 'YOUR OTHER FIST, OR BITE' : 'A PUNCH'}`, 4); } if (!own) return;
+  const go = () => { c.ok = true; say(beast ? 'THE MONSTER GRABBED YOU!' : `${net.everyone().find(o => o.id === m.by)?.name || 'A MODERATOR'} PICKED YOU UP`, 3); sound.play(beast ? 'growl' : 'grab', null, 1.2); for (const i of [0, 1]) buzz(i, .8, 200); };
+  if (net.role !== 'client' || beast) go(); else acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m && carry.of(net.me) === c) go(); });
+} handed.told = -1e9;
+/** Draws everybody in the hand that holds them, before their own game has even heard about it. */
+const inHand = dt => { for (const [id, c] of carry.list) { const p = id !== net.me && players.get(id), at = p?.ready && !limp(id) && carry.drawn(c, p.cur.head.p, dt); if (at) p.cur.put(at); } };
+/** Whoever runs the room lets go of players who are not really there any more. */
+const slipped = dt => { for (const [id, c] of [...carry.list]) { const at = carry.spot(c), p = id === net.me ? me.head.p : players.get(id)?.cur.goal?.head.p; c.lag = !at || !p || p.distanceTo(at) > CARRY.lost ? c.lag + dt : 0; if (c.lag > 1) carry.drop(id); } };
+const setPose = (id, o) => { const many = (net.role === 'client' ? net.roster.size : net.peers.size + 1) > 7, p = players.get(id); if (!p) return; if (o.jump) { p.cur.goal = null; p.moved = true; if (p.hs) hands.jumped(p.hs); const c = p.hs && carry.of(id), at = c && carry.spot(c); if (at && at.distanceTo(V(...o.head.p)) > CARRY.lost) carry.drop(id); /* a portal, for example */ } const c = t => ({ p: V(...t.p), q: new T.Quaternion(...t.q) }); p.cur.aim({ head: c(o.head), hands: o.hands.map(c) }, many ? 1 / 16 : 1 / 26); o.tilt = new T.Quaternion(...o.tilt); p.flags = o; p.ready = true; };
 
 // ---------------------------------------------------------------- friends
 const device = (() => { let d = store?.getItem('rm2-device'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(36)).join('-'); try { store?.setItem('rm2-device', d); } catch { /* full */ } } return d; })();
@@ -158,20 +178,22 @@ const secret = (() => { let k = ''; try { k = store?.getItem('rm2-key') || ''; i
 const prefs = { name: store?.getItem('rm2-name') || 'MONKE' + (100 + Math.floor(Math.random() * 900)), setName(n) { this.name = net.name = n; try { store?.setItem('rm2-name', n); } catch { /* full */ } } };
 const broker = params.get('broker'), options = broker ? { host: broker.split(':')[0], port: +broker.split(':')[1], path: '/' } : {};
 let film = null, voice = null, talk, desktop, board, menu, pad, reports, ready = false, asking = false, /* the moderators have yet to say whether you may use the menu */ suited = false; /* you are Gigamonk */ let ice = null; /* the moderators' lightning hit you, see callDown() */ const door = { goal: null, held: -1, was: [false, false], shown: 0 };
-const wipe = () => { asked.length = 0; sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); flesh.clear(); };
+const wipe = () => { asked.length = 0; carry.clear(); clips.clear(); sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); flesh.clear(); };
 const over = () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0, mine()); furs.clear(); look(0, wallet.look); arena.reset(); }; // back from somebody else's room
 const net = new Net({
   changed: () => { if (ready) meet(); board?.refresh(); menu?.refresh(); arena?.places.monster?.pc.refresh(); desktop?.refresh(); talk?.refresh(); }, call: c => { if (voice) voice.ring(c); else c.close(); }, joined: (id, name) => addPlayer(id, name), left: id => { if (!ice) dropPlayer(id); }, pose: setPose, wear: look,
   heal: healFor, game: (id, m) => arena.asked(id, m),
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
   smitten: async id => { const P = net.peers.get(id); if (P?.pid && (await acct.check([P.pid])).struck.includes(P.pid)) smite(id); }, // they say so, but the server knows
-  admin, demoted: id => reshape(id, born(id)), suited: id => reshape(id, born(id)), state: () => ({ still: sim.still, games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
-  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); furs.clear(); look(net.me, wallet.look); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
+  admin, demoted: id => { reshape(id, born(id)); admin(id, { do: 'sound', n: -1 }); }, suited: id => reshape(id, born(id)), state: () => ({ still: sim.still, held: carry.snapshot(), games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
+  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); for (const h of m.held || []) carry.news(h); furs.clear(); look(net.me, wallet.look); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
   ended: () => { if (ice) ice.owed = true; else over(); },
   msg: m => {
     if (ice?.still) return;
     if (m.t === 'op') mirrorOp(m.a, m.o);
     else if (m.t === 'ai') { sim.still = m.still === true; if (menu.shown()) menu.refresh(); }
+    else if (m.t === 'held') carry.news(m);
+    else if (m.t === 'clip') { if (Number.isInteger(m.n)) heard(m); }
     else if (m.t === 'no') say('THE ROOM COULD NOT CONFIRM YOU ARE A MODERATOR', 4);
     else if (m.t === 'coins') acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) gift(m); }); // only from someone the server calls a moderator
     else if (m.t === 'warp') { if (m.by === net.me) warp(m.a, true); else acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) warp(m.a); }); }
@@ -192,7 +214,7 @@ const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.
 if (acct.on) { net.gate = async (c, ask) => { const o = await acct.read(c); if (!o) return null; const { gone, off } = await acct.check([o.p], o.m ? [o.p] : []); if (gone.includes(o.p) || (o.pub && !await acct.owns(o, ask, net.peer?.id))) return null; return o.pub && !off.includes(o.p) ? o : { ...o, m: 0 }; }; net.prove = (n, room) => acct.sign(`${n} ${room}`); net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
 /** The moderators said yes on their website while you were waiting. */
 const letIn = () => { door.goal = 1.9; door.wait = .9; sound.play('unlock'); state.unlocked = true; say(`A MODERATOR LET YOU IN! PRESS ${input.vr ? 'Y' : 'M'} FOR THE MENU`, 9); };
-const shutMenu = () => { state.unlocked = false; if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'speed', 'longArms', 'superPunch', 'headSmash', 'blades', 'spear', 'hurt', 'bar']) state[k] = false; if (state.shape !== null) { state.shape = null; order({ do: 'model', s: born(net.me) }); } };
+const shutMenu = () => { state.unlocked = false; if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'speed', 'longArms', 'superPunch', 'headSmash', 'blades', 'spear', 'hurt', 'bar', 'effortless', 'takePlayers']) state[k] = false; if (net.role !== 'client' && clips.now(net.me)) order({ do: 'sound', n: -1 }); if (state.shape !== null) { state.shape = null; order({ do: 'model', s: born(net.me) }); } };
 const become = s => { state.shape = s; order({ do: 'model', s }); };
 const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.refresh(); };
 const pidOf = c => { try { return JSON.parse(atob(c.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).p; } catch { return ''; } };
@@ -219,7 +241,7 @@ reports = reportBoard(acct, sound); hang(reports, forest.home.report);
 desktop = computer(lobby, phys, net, forest.home.desk.p, forest.home.desk.yaw, 'MEET OTHER APES HERE IN THE FOREST');
 menu = coolskiMenu(state, net, { playing: () => !!arena?.playing, leave: () => { menu.mesh.visible = false; arena.leave(); } }, {
   area: () => arena?.area ?? 'forest', touring: () => !!arena?.touring, visit: a => warp(a, true), send: (to, a) => { order({ do: 'move', to, a }); return `${to < 0 ? 'EVERYBODY' : net.others().find(o => o.id === to)?.name || 'MONKE'}: ${NAMES[a]}`; }, purse: () => wallet.purse, still: () => sim.still,
-  shape: () => shapeOf(net.me), become, spawn: c => { if (arena.area !== 'forest' && !roomFor(me.head)) { say('THERE IS NO GROUND FOR AN APE HERE', 3); return; } order({ do: 'spawn', c }); }, clear: () => order({ do: 'clear' }), setStill: on => { sim.still = on; order({ do: 'still', on }); },
+  shape: () => shapeOf(net.me), become, play: n => order({ do: 'sound', n }), playing: () => clips.now(net.me), spawn: c => { if (arena.area !== 'forest' && !roomFor(me.head)) { say('THERE IS NO GROUND FOR AN APE HERE', 3); return; } order({ do: 'spawn', c }); }, clear: () => order({ do: 'clear' }), setStill: on => { sim.still = on; order({ do: 'still', on }); },
   coins: (to, g) => { if (to === net.me) return gift(g, true); order({ do: 'coins', to, ...g }); const who = net.others().find(o => o.id === to)?.name || 'MONKE'; return 'inf' in g ? `${g.inf ? 'INFINITE COINS FOR' : 'NO MORE INFINITE COINS FOR'} ${who}` : `${g.n.toLocaleString('en-US')} COINS FOR ${who}`; },
 }); menu.mesh.visible = false; scene.add(menu.mesh); board.refresh(); menu.refresh();
 let hint = null; const unsay = () => { scene.remove(hint); hint.material.map.dispose(); hint.material.dispose(); hint = null; }, say = (t, s = 6) => { if (hint) unsay(); hint = nameTag(t, true); hint.material.depthTest = false; hint.material.fog = false; hint.renderOrder = 20; hint.scale.multiplyScalar(1.5); hint.userData.t = s; scene.add(hint); };
@@ -236,7 +258,7 @@ const yawTo = (yaw, p) => { if (input.vr) input.turn = yaw - yawOf(local.head.q)
 function buzz(h, power, ms) { const a = input.pads[h]?.hapticActuators?.[0]; try { a?.pulse?.(Math.min(1, power), ms); } catch { /* no rumble */ } }
 const local = { head: { p: HEAD.clone(), q: new T.Quaternion() }, hands: [pose0(), pose0()] };
 
-arena = new Arena({ scene, asset, monster, lobby, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (y, dt) => sim.flood(y, dt), apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
+arena = new Arena({ scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (y, dt) => sim.flood(y, dt), apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
 function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
 // the camera sees your whole body, hats and all, but not the things that only float in front of you
 film = new Camera({ renderer, scene, me, sound, say, vr: () => input.vr, cast: phys.cast, hand: () => (loco.off[0] ? (loco.off[1] ? -1 : 1) : 0), up: () => UP.clone().applyQuaternion(loco.tilt), cam: () => (myAvatar.cam?.g.visible ? myAvatar.cam : null), dress: view => {
@@ -272,7 +294,7 @@ function turnBy(a) { const q = new T.Quaternion().setFromAxisAngle(UP, input.tur
 
 // mouse and keyboard, so the game can be tried without a headset
 const desk = [0, 1].map(i => ({ punch: 0, reach: 0, dist: .7, want: false, pull: 0, twist: 0, cam: 0, side: i ? 1 : -1 })); let lastDesk = 1; const ray = new T.Raycaster();
-function aim(max) { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = max; const L = []; for (const [id, v] of views) { if (id < SELF) { L.push(v.root); continue; } const on = carried(v.model); for (const [b, P] of v.parts) if (!on.has(b) || (b === 0 && id === SELF + net.me)) L.push(P.g); } const h = ray.intersectObjects(L, true)[0]; return h ? h.distance : null; }
+function aim(max) { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = max; const L = []; const men = state.takePlayers || state.hurt || arena.hunting; for (const [id, v] of views) { if (id < SELF || (men && id !== SELF + net.me && v.root.visible)) { L.push(v.root); continue; } const on = carried(v.model); for (const [b, P] of v.parts) if (!on.has(b) || (b === 0 && id === SELF + net.me)) L.push(P.g); } const h = ray.intersectObjects(L, true)[0]; return h ? h.distance : null; }
 function aimPanel() { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = 2.6; for (const p of panels()) { if (!p.shown()) continue; const h = ray.intersectObject(p.mesh, false)[0]; if (h) { const l = p.mesh.worldToLocal(h.point.clone()); return [p, p.at(l.x, l.y)]; } } return null; }
 function readDesk(dt) {
   const k = input.keys, q = new T.Quaternion().setFromEuler(new T.Euler(input.pitch, input.yaw, 0, 'YXZ')); local.head.p.copy(HEAD); local.head.q.copy(q);
@@ -287,8 +309,8 @@ function readDesk(dt) {
   });
 }
 const canvas = renderer.domElement;
-canvas.addEventListener('mousedown', e => { if (!input.playing || input.vr) return; if (document.pointerLockElement !== canvas) { lock(); return; } const h = aimPanel(); if (limp(net.me) && !h) return; if (arena.area === 'blackout' && !h) { if (e.button === 2) arena.burst(); else input.scan = true; return; } if (h) { if (h[0].press(h[1])) sound.play('click', null, .8); return; } if (e.button === 0 && arena.area === 'forest' && nearDoor()) { if (door.goal > .5) door.goal = 0; else locked(); return; } const b = nearButton(); if (e.button === 0 && b) { b(); return; } const D = desk[e.button === 2 || film.hand === 0 ? 1 : 0]; D.punch = 1; D.held = true; });
-addEventListener('mouseup', e => { if (e.button === 0) input.scan = false; desk[e.button === 2 ? 1 : 0].held = false; if (film.hand === 0) desk[1].held = false; });
+canvas.addEventListener('mousedown', e => { if (!input.playing || input.vr) return; if (document.pointerLockElement !== canvas) { lock(); return; } const h = aimPanel(); if (limp(net.me) && !h) return; if (arena.area === 'blackout' && !h) { if (e.button === 2) arena.burst(); else input.scan = true; return; } if (h) { if (h[0].press(h[1])) sound.play('click', null, .8); return; } if (e.button === 0 && arena.area === 'forest' && nearDoor()) { if (door.goal > .5) door.goal = 0; else locked(); return; } const b = nearButton(); if (e.button === 0 && b) { b(); return; } const D = desk[e.button === 2 || film.hand === 0 || desk[0].want ? 1 : 0]; D.punch = 1; D.held = true; });
+addEventListener('mouseup', e => { if (e.button === 0) input.scan = false; if (!(e.buttons & 1)) desk[0].held = false; if (!(e.buttons & (film.hand === 0 || desk[0].want ? 3 : 2))) desk[1].held = false; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas || performance.now() < input.calm) return; input.yaw -= e.movementX * .0023; input.pitch = Math.max(-1.5, Math.min(1.5, input.pitch - e.movementY * .0023)); });
 addEventListener('wheel', e => { const d = desk[lastDesk]; if (d.want) d.pull = Math.max(-.3, Math.min(1.4, d.pull + Math.sign(e.deltaY) * .07)); }, { passive: true });
@@ -378,7 +400,7 @@ function tend(a, av, dt) {
 // ---------------------------------------------------------------- frame
 let last = 0, acc = 0, sendPose = 0, sendBodies = 0, full = 0, blades = false, jumps = 0, jumpSent = true;
 const TIP = V(0, .02, -.112); // where the index finger ends, seen from the controller
-const flags = () => ({ fistL: input.feel[0].squeeze > .5, fistR: input.feel[1].squeeze > .5, pointL: !!input.feel[0].point, pointR: !!input.feel[1].point, thumbL: !!input.feel[0].thumb, thumbR: !!input.feel[1].thumb, gripL: input.grip[0], gripR: input.grip[1], blades: state.blades, spear: state.spear, hurt: state.hurt, bar: state.bar, cam: film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, power: state.superPunch, smash: state.headSmash, trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1] });
+const flags = () => ({ fistL: input.feel[0].squeeze > .5, fistR: input.feel[1].squeeze > .5, pointL: !!input.feel[0].point, pointR: !!input.feel[1].point, thumbL: !!input.feel[0].thumb, thumbR: !!input.feel[1].thumb, gripL: input.grip[0], gripR: input.grip[1], blades: state.blades, spear: state.spear, hurt: state.hurt, bar: state.bar, cam: film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, power: state.superPunch, smash: state.headSmash, take: state.takePlayers, light: state.effortless, trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1] });
 let drawn = 0;
 // mouse and keyboard: hold 1 to point, 2 for thumbs up, 3 for a fist
 function deskFeel() { const k = input.keys, g = k.has('Digit1') ? { squeeze: 1, point: true, thumb: true } : k.has('Digit2') ? { squeeze: 1, trigger: 1 } : k.has('Digit3') ? { squeeze: 1, trigger: 1, thumb: true } : null; desk.forEach((d, i) => { input.feel[i] = g || (input.squeeze[i] || d.punch > 0 ? { squeeze: 1, trigger: 1, thumb: true } : {}); }); if (film.hand >= 0) holdCam(film.hand); }
@@ -399,11 +421,12 @@ function frame(now, xr, spare) {
   loco.handsSolid = input.vr; const fast = arena.hunting; loco.maxJump = state.speed ? 11.5 : fast ? 7.6 : 6.5; loco.jumpMul = state.speed ? 1.5 : fast ? 1.26 : 1.12; loco.armLength = state.longArms ? 2.3 : 1.15;
   const mine = broken(net.me), down = input.playing && limp(net.me); loco.off = mine.gone;
   let ok = true; if (input.vr) ok = xr && readXR(xr); else if (input.playing) readDesk(dt); else { local.head.q.setFromEuler(new T.Euler(-.02, Math.sin(now * .00012) * .5 + .25, 0, 'YXZ')); input.grip = [false, false]; }
+  const C = input.playing && !down && carry.of(net.me); let ride = C?.ok ? carry.spot(C, dt) : null; if (!ride) loco.unhand();
   if (ok) {
-    { const y = input.vr ? input.turn : 0, h = local.head.p.clone().applyAxisAngle(UP, y); if (down) { if (!loco.limp) { loco.upright(h); goLimp(true); } } else loco.flip(dt, ...(input.playing ? input.roll : [0, 0]), h, y + yawOf(local.head.q)); }
+    { const y = input.vr ? input.turn : 0, h = local.head.p.clone().applyAxisAngle(UP, y); if (down) { if (!loco.limp) { loco.upright(h); goLimp(true); } } else if (ride) { if (!loco.held) loco.upright(h); } else loco.flip(dt, ...(input.playing ? input.roll : [0, 0]), h, y + yawOf(local.head.q)); }
     const tq = new T.Quaternion().setFromAxisAngle(UP, input.vr ? input.turn : 0).premultiply(loco.tilt), hp = local.head.p.clone().applyQuaternion(tq), hs = local.hands.map(h => { const p = h.p.clone().applyQuaternion(tq); return state.longArms && input.vr ? p.sub(hp).multiplyScalar(1.75).add(hp) : p; });
     // two half steps when the frame is long keeps hands from skipping through thin branches
-    if (down) { own.t += dt; if (loco.lie(dt, hp, hs, torso())) own.moved = true; if (!hint && (own.next -= dt) < 0) goLimp(false); } else { if (loco.limp) { loco.rise(hp); if (hint && hint === own.hint) hint.userData.t = 0; } loco.update(dt, hp, hs); } if (arena.area === 'forest' && loco.offset.y + hp.y < -12) loco.teleport(forest.spawnPoint, hp);
+    if (down) { own.t += dt; if (loco.lie(dt, hp, hs, torso())) own.moved = true; if (!hint && (own.next -= dt) < 0) goLimp(false); } else { if (loco.limp) { loco.rise(hp); if (hint && hint === own.hint) hint.userData.t = 0; } if (ride && !loco.ride(dt, hp, hs, ride)) { ride = null; if (net.role === 'client') carry.forget(net.me); else carry.drop(net.me); } if (!ride) loco.update(dt, hp, hs); } if (arena.area === 'forest' && loco.offset.y + hp.y < -12) loco.teleport(forest.spawnPoint, hp);
     for (const e of loco.events) if (e.speed > 1.2) { sound.play('slap', e.p, Math.min(1, e.speed * .16)); buzz(e.hand, Math.min(.6, e.speed * .1), 30); }
     rig.position.copy(loco.offset); rig.quaternion.copy(tq); if (!input.vr) { camera.position.copy(local.head.p); camera.quaternion.copy(local.head.q); } rig.updateMatrixWorld(true);
     me.head.p.copy(hp).add(loco.offset); me.head.q.copy(tq).multiply(local.head.q); me.hands.forEach((h, i) => { h.p.copy(loco.hands[i].pos); h.q.copy(tq).multiply(local.hands[i].q); });
@@ -425,9 +448,10 @@ function frame(now, xr, spare) {
   acc = Math.min(acc + dt, STEP * 5); const hosting = net.role !== 'client';
   if (hosting) for (const a of sim.selves.values()) { const v = avatarOf(a.owner); if (!v || v.yaw === null) continue; if (a.model.ops.length) arena.footing(areaAt(a.rb.get(0).translation().y)); if (a.limp) tend(a, v, dt); else { (a.owner === net.me ? own : players.get(a.owner)).moved = false; sim.drive(a, B => v.place(B.part, B.center)); } }
   while (acc >= STEP) {
-    acc -= STEP; for (const p of players.values()) p.cur.step(STEP);
-    if (hosting) { mySmooth.step(STEP); const inp = (s, f, mod) => ({ mod: !!mod, hurt: f.hurt, power: f.power, smash: f.smash, hands: s.hands.map((h, i) => ({ p: h.p, q: h.q, grip: i ? f.gripR : f.gripL, blade: f.blades, spear: f.spear, trig: i ? f.trigR : f.trigL })) }); if (input.playing) hands.update(myHands, inp(mySmooth, { ...flags(), gripL: input.grip[0] && door.held !== 0, gripR: input.grip[1] && door.held !== 1 }, state.unlocked), STEP); for (const p of players.values()) if (p.ready) hands.update(p.hs, inp(p.cur, p.flags, net.peers.get(p.id)?.mod), STEP); sim.step(STEP); arena.simulate(STEP); } else phys.step(STEP);
+    acc -= STEP; for (const p of players.values()) p.cur.step(STEP); inHand(STEP);
+    if (hosting) { mySmooth.step(STEP); const beast = monsterNow(), inp = (id, s, f, mod) => ({ take: id === beast ? CARRY.claw : mod && f.take ? CARRY.reach : 0, light: id === beast || (!!mod && !!f.light), mod: !!mod, hurt: f.hurt, power: f.power, smash: f.smash, hands: s.hands.map((h, i) => ({ p: h.p, q: h.q, grip: i ? f.gripR : f.gripL, blade: f.blades, spear: f.spear, trig: i ? f.trigR : f.trigL })) }); if (input.playing) hands.update(myHands, inp(net.me, mySmooth, { ...flags(), gripL: input.grip[0] && door.held !== 0, gripR: input.grip[1] && door.held !== 1 }, state.unlocked), STEP); for (const p of players.values()) if (p.ready) hands.update(p.hs, inp(p.id, p.cur, p.flags, net.peers.get(p.id)?.mod), STEP); sim.step(STEP); arena.simulate(STEP); } else phys.step(STEP);
   }
+  if (hosting) slipped(dt); inHand(0); clips.tick(); if (menu.mesh.visible && clips.now(net.me) && (menu.next = (menu.next || 0) - dt) < 0) { menu.next = .25; menu.refresh(); } // how far it is
   if (asked.length) bringApes(); const shade = [];
   if (hosting) { for (const a of sim.all()) { const v = views.get(a.model.id); for (const [b, rb] of a.rb) { const P = v?.parts.get(b); if (!P || rb.isKinematic()) continue; P.g.position.copy(rb.translation()); P.g.quaternion.copy(rb.rotation()); } }
     myHands.forEach((h, i) => { if (h.hold && h.stress > .35) buzz(i, h.stress * .5, 20); }); }
@@ -476,7 +500,7 @@ addEventListener('pagehide', e => { if (!e.persisted) net.stop(); });
 // ---------------------------------------------------------------- title screen
 function hush() { const c = sound.c; if (!c) return; if (document.hidden || input.wait && net.role === 'solo') c.suspend(); else c.resume(); }
 document.addEventListener('visibilitychange', hush);
-const begin = () => { input.playing = true; $('title').hidden = true; sound.start(); };
+const begin = () => { input.playing = true; $('title').hidden = true; sound.start(); setTimeout(() => clips.fetch(), 5000); };
 $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
 const vr = $('vr');
 const seekVR = async () => { const h = await findHeadset(navigator.xr); vr.textContent = h.ok ? 'Enter VR' : 'Try VR again'; vr.disabled = false; $('note').textContent = h.ok ? '' : headsetHelp(navigator.userAgent, h.why); return h.ok; };
@@ -484,7 +508,7 @@ const can = await seekVR(); navigator.xr?.addEventListener?.('devicechange', see
 $('desk').disabled = false; $('load').hidden = true;
 const enter = async (from = openVR) => { try { const s = await from(); if (!s) return false; begin(); $('note').textContent = ''; if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { film.stop(); film.hide(); input.playing = false; menu.mesh.visible = talk.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); return true; } catch (e) { $('note').textContent = "VR didn't start: " + e.message; return false; } };
 vr.onclick = async () => { const ok = await seekVR(), help = $('note').textContent; if (!ok && !(navigator.xr && onQuest(navigator.userAgent))) return; if (!await enter() && !ok) $('note').textContent += '. ' + help; }; // a Quest can do VR, so try even when its browser says no
-if (params.has('debug')) window.rm = { storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
+if (params.has('debug')) window.rm = { carry, clips, order, storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';
 addEventListener('hashchange', () => { if (/[#&]app=1/.test(location.hash)) location.reload(); }); // the app was opened again while the game was still there

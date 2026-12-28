@@ -3,7 +3,8 @@
 import { Vector3, Quaternion } from '../vendor/three.module.js';
 
 const HAND_R = .045, HEAD_R = .13, BODY_R = .13, G = 9.8;
-const LEAN = .3, EYE = .22, TALL = .48; // limp: how far your real head moves the view, and how high that stays above the floor. TALL: from the floor to your head when you stand
+const LEAN = .3, EYE = .22, TALL = .48; // limp or carried: how far your real head moves the view, and how high that stays above the floor. TALL: from the floor to your head when you stand
+const TORN = 5; // metres: whoever is suddenly that far from the hand that carries them was put somewhere else
 export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a second), and how long you must be off the ground first
 const T = () => new Vector3(), UPRIGHT = new Quaternion();
 
@@ -29,12 +30,30 @@ export class Locomotion {
     if (!L) L = this.limp = { at: view.clone(), base: headL.clone(), view: view.clone(), offset: this.offset.clone(), lost: false };
     else if (this.offset.distanceTo(L.offset) > 1e-5) { if (view.distanceTo(L.view) < .5) L.base.sub(this.offset).add(L.offset); /* only turned around */ else { L.at.copy(view); L.base.copy(headL); L.lost = moved = true; } }
     const neck = this.neck(body), gap = neck.distanceTo(L.at); if (gap < 2) L.lost = false; if (!L.lost && !moved) { if (gap > 3) L.at.copy(neck); else L.at.lerp(neck, 1 - Math.exp(-dt * 14)); }
+    this.peek(L, headL, handsL); return moved;
+  }
+  /** Puts the view at L.at. Only your real head still moves it a little, and nothing else moves you. */
+  peek(L, headL, handsL) {
     const lean = headL.clone().sub(L.base), n = lean.length(); if (n > LEAN) { lean.setLength(LEAN); L.base.copy(headL).sub(lean); }
     const c = n > 1e-5 && this.cast(L.at, lean, .09); if (c) lean.multiplyScalar(c.t * .95);
-    view.copy(L.at).add(lean); this.offset.copy(view).sub(headL); L.offset.copy(this.offset); L.view.copy(view);
+    L.view.copy(L.at).add(lean); this.offset.copy(L.view).sub(headL); L.offset.copy(this.offset);
     this.vel.set(0, 0, 0); this.grounded = false; this.air = 0; this.lastHead = null; this.history.length = 0; this.events.length = 0;
-    handsL.forEach((p, i) => { const h = this.hands[i]; h.last = null; h.touching = false; h.pos.copy(p).add(this.offset); }); return moved;
+    handsL.forEach((p, i) => { const h = this.hands[i]; h.last = null; h.touching = false; h.pos.copy(p).add(this.offset); });
   }
+  /**
+   * In somebody's hand: your head goes where they hold it, and neither your hands nor your feet move you.
+   * at: where your head belongs. Says false once something else has put you far away from there, so you are out of that hand. Be upright before you start.
+   */
+  ride(dt, headL, handsL, at) {
+    const view = headL.clone().add(this.offset); let L = this.held;
+    if (!L) L = this.held = { at: view.clone(), base: headL.clone(), view: view.clone(), offset: this.offset.clone(), stuck: 0 };
+    else if (this.offset.distanceTo(L.offset) > 1e-5) { if (view.distanceTo(L.view) < .5) L.base.sub(this.offset).add(L.offset); /* only turned around */ else if (view.distanceTo(at) > TORN) { this.held = null; return false; } else { L.at.copy(view); L.base.copy(headL); } }
+    const gap = at.distanceTo(L.at); L.stuck = gap > 1 ? L.stuck + dt : 0; // behind a corner for a moment: then straight there
+    if (L.stuck > .35) { L.at.copy(at); L.stuck = 0; } else L.at.copy(this.sweep(L.at, at.clone().sub(L.at).multiplyScalar(1 - Math.exp(-dt * 16)), .1, true).p);
+    this.fence(L.at); this.peek(L, headL, handsL); return true;
+  }
+  /** Out of that hand. v: how fast you fly off. */
+  unhand(v) { if (!this.held) return; this.held = null; if (v) this.shove(v); }
   /** Where that is: in front of the neck, but not inside the floor or a wall. */
   neck({ p, q, eye }) {
     const e = eye.clone().applyQuaternion(q); let c = this.cast(p, e, .08); if (c && c.t < .02) c = this.cast(p, e, .03); const at = p.clone().addScaledVector(e, c ? c.t * .95 : 1), low = this.cast(at, new Vector3(0, .05 - EYE, 0), .05);

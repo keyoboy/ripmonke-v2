@@ -23,8 +23,10 @@ export class Panel {
     if (label) this.text(label, o.align === 'left' ? x + 24 : x + w / 2, y + h / 2, o.size || 38, o.disabled ? '#75594c' : hot && !o.fill ? '#fff' : o.col || C.text, o.align || 'center', w - 24 - (o.pad || 0));
     if (!o.disabled) this.items.push({ id, x, y, w, h, fn });
   }
-  toggle(id, label, y, on, fn) {
-    this.button(id, label, 50, y, this.w - 100, 92, fn, { align: 'left', size: 38, pad: 190 }); const c = this.x, X = this.w - 230;
+  /** note: what it does, in small letters below. */
+  toggle(id, label, y, on, fn, { h = 92, size = 38, note } = {}) {
+    this.button(id, note ? '' : label, 50, y, this.w - 100, h, fn, { align: 'left', size, pad: 190 }); const c = this.x, X = this.w - 230, max = this.w - 314;
+    if (note) { this.text(label, 74, y + h * .34, size, this.hot === id ? '#fff' : C.text, 'left', max); this.text(note, 74, y + h * .74, 19, C.dim, 'left', max); } y += h / 2 - 46;
     c.save(); if (on) { c.shadowColor = '#ff2a12'; c.shadowBlur = 22; } hacked(c, X, y + 20, 156, 52, 3); c.fillStyle = on ? '#c21a10' : C.hole; c.fill(); c.restore(); c.lineWidth = 3; c.strokeStyle = on ? '#ff8a70' : '#5a2a22'; c.stroke(); skull(c, on ? X + 128 : X + 28, y + 46, 23, on ? '#fff3d6' : '#8d7a68', on ? '#ff2a12' : undefined); this.text(on ? 'ON' : 'OFF', on ? X + 54 : X + 100, y + 46, 27, on ? '#fff3d6' : C.dim, 'center');
   }
   at(lx, ly) { const px = (lx / this.sx + .5) * this.w, py = (.5 - ly / this.sy) * this.h; return this.items.find(i => px >= i.x && px <= i.x + i.w && py >= i.y && py <= i.y + i.h) || null; }

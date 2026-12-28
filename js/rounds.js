@@ -9,8 +9,8 @@ export const WAIT = 10, OVER = 5, FULLHP = 100;
 const SHOVE = { acid: 1, hex: 1 };
 
 export class Round {
-  /** mods(id): {power, blades, spear, smash} from the admin menu. smash(id, direction, by): that player's head bursts. renew(id): and this makes them whole again. emit(m): tell everyone. pose(id): {head:{p}, hands:[{p}]} or null. name(id). fists(): [{player, i, p, vel}] */
-  constructor(mode, { emit, pose, name, fists, mods = () => null, smash = () => {}, renew = () => {}, plan, rnd = Math.random }) { Object.assign(this, { mode, emit, pose, name, fists, mods, smash, renew, plan, rnd, ph: 'idle', time: 0, ids: new Map(), last: '', tiles: new Map(), talk: 0, still: new Map(), hits: new Map() }); }
+  /** mods(id): {power, blades, spear, smash} from the admin menu. smash(id, direction, by): that player's head bursts. renew(id): and this makes them whole again. emit(m): tell everyone. pose(id): {head:{p}, hands:[{p}]} or null. name(id). fists(): [{player, i, p, vel}], for the monster also since (how long that hand has been closed) and man (who hangs in it). carried(id): { by, h } when that player hangs in somebody's hand. */
+  constructor(mode, { emit, pose, name, fists, mods = () => null, smash = () => {}, renew = () => {}, carried = () => null, plan, rnd = Math.random }) { Object.assign(this, { mode, emit, pose, name, fists, mods, smash, renew, carried, plan, rnd, ph: 'idle', time: 0, ids: new Map(), last: '', tiles: new Map(), talk: 0, still: new Map(), hits: new Map() }); }
   alive() { return [...this.ids].filter(([, s]) => s.alive).map(([id]) => id); }
   info() { return { t: 'g', m: this.mode, ph: this.ph, time: Math.round(this.time * 100) / 100, ids: [...this.ids].map(([id, s]) => [id, s.alive ? 1 : 0, s.hp]), last: this.last }; }
   tell() { this.talk = 1; this.emit(this.info()); }
