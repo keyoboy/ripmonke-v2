@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { mergeGeometry } from './slice.js';
 import { PARTS, jointsFor, S, COLORS, ROBOT, GIGA } from './ape.js';
 import { basis } from './anim.js';
+import { Lean } from './lean.js';
 import { Spine } from './spine.js';
 import { goreMaterial, furMaterial, setWounds, bloodied } from './gore.js';
 import { madeOf } from './meat.js';
@@ -118,7 +119,7 @@ export class Avatar {
     this.grasp = [0, 1].map(i => basis(V(0, 0, -1), V(i ? 1 : -1, 0, 0)).multiply(this.handRest)); this.curl = [[0, .16, .16], [0, .16, .16]]; this.roll = [0, 0];
     this.blades = [0, 1].map(() => { const b = makeBlade(); b.visible = false; this.root.add(b); return b; }); this.spears = [0, 1].map(() => { const b = makeSpikes(); b.visible = false; this.root.add(b); return b; }); this.tilt = new THREE.Quaternion();
     this.plat = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), new THREE.MeshBasicMaterial({ color: 0x18b4ff, transparent: true, opacity: .75 })); m.visible = false; scene.add(m); return m; });
-    if (name) this.root.add(this.tag = nameTag(name)); this.guns = [null, null]; this.cam = null; this.lens = null; // a camera in the hand; lens: what its screen shows
+    if (name) this.root.add(this.tag = nameTag(name)); this.lean = new Lean(); this.guns = [null, null]; this.cam = null; this.lens = null; // a camera in the hand; lens: what its screen shows
   }
   /** Takes on the joints of a body: see SHAPES. Says whether that changed anything. */
   fit(shape) {
@@ -141,8 +142,8 @@ export class Avatar {
     const fwd = V(0, 0, -1).applyQuaternion(this.tilt.clone().invert().multiply(head.q)); let yaw = Math.atan2(fwd.x, fwd.z);
     if (Math.abs(fwd.y) > .93) yaw = this.yaw ?? yaw;
     if (this.yaw === null) this.yaw = yaw;
-    let dy = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)); this.yaw += dy * Math.min(1, dt * 9);
-    const bq = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), this.yaw).premultiply(this.tilt);
+    let dy = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)); this.yaw += dy * (1 - Math.exp(-dt * 13));
+    const bq = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), this.yaw).premultiply(this.tilt); bq.multiply(this.lean.step(head, bq, dt));
     const neck = head.p.clone().add(V(0, -.105, this.local ? -.10 : -.04).applyQuaternion(bq));
     if (this.parts.Head) { this.parts.Head.position.copy(head.p); this.parts.Head.quaternion.copy(head.q).multiply(turn); }
     this.parts.Body.position.copy(neck); this.parts.Body.quaternion.copy(bq);
