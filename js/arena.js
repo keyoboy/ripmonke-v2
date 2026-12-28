@@ -160,7 +160,7 @@ export class Arena {
       if (areaAt(p.y) !== this.area && (I.ph !== 'play' || this.touring) && this.home === null) { this.to(this.area, this.touring ? this.spot(this.area) : 0); }
       if (this.touring) text = I.ph === 'play' ? `WATCHING   ·   ${alive(I)} LEFT` : 'LOOKING AROUND';
     }
-    this.hud.write(text); if (text) this.hud.position.copy(p).add(V(0, .36, -.95).applyAxisAngle(V(0, 1, 0), g.yaw()));
+    this.hud.write(text); if (text) this.hud.position.copy(p).add(g.inView(V(0, .36, -.95)));
     const v = this.veil.material; if (v.opacity > 0) v.opacity = Math.max(0, v.opacity - dt * 1.9); this.veil.visible = v.opacity > 0; this.veil.position.copy(p);
   }
 }

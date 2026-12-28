@@ -5,7 +5,7 @@ import { Vector3, Quaternion } from '../vendor/three.module.js';
 const HAND_R = .045, HEAD_R = .13, BODY_R = .13, G = 9.8;
 const LEAN = .3, EYE = .22, TALL = .48; // limp or carried: how far your real head moves the view, and how high that stays above the floor. TALL: from the floor to your head when you stand
 const TORN = 5; // metres: whoever is suddenly that far from the hand that carries them was put somewhere else
-export const SOAR = { speed: 6, fast: 11, grip: 7, hit: 1.6, wide: 240, wait: .5, level: 4 }; // flying: metres a second, the same with a boost, how quickly you get there or stop, how quickly after a blow, how far out you can go, and how long after a roll you come upright, how quickly
+export const SOAR = { speed: 6, fast: 11, grip: 7, hit: 1.6, wide: 240 }; // flying: metres a second, the same with a boost, how quickly you get there or stop, how quickly after a blow, and how far out you can go
 export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a second), and how long you must be off the ground first
 const T = () => new Vector3(), UPRIGHT = new Quaternion();
 
@@ -75,11 +75,9 @@ export class Locomotion {
    * x: to the right, y: forwards (-1 to 1). headL: the head in rig space before this roll, yaw: where it looks. Call before update().
    */
   flip(dt, x, y, headL, yaw) {
-    const held = this.grounded || this.hands.some(h => h.touching); this.air = held ? 0 : this.air + dt; const fly = this.air > FLY, was = this.tilt.clone(), a = 2 * Math.acos(Math.min(1, Math.abs(was.w)));
+    const held = this.grounded || (!this.fly && this.hands.some(h => h.touching)); /* while you fly you stay the way you rolled, only the ground puts you upright */ this.air = held ? 0 : this.air + dt; const fly = this.air > FLY, was = this.tilt.clone(), a = 2 * Math.acos(Math.min(1, Math.abs(was.w)));
     if (held && a > .01) this.levelling = true; if (this.levelling) { this.spin = [0, 0]; this.tilt.slerp(UPRIGHT, 1 - Math.exp(-dt * 11)); if (a < .02) { this.tilt.identity(); this.levelling = false; } }
     else {
-      /* nothing to land on while you hover, so letting go of the stick for a moment brings you gently upright */
-      this.idle = x || y ? 0 : (this.idle || 0) + dt; if (this.fly && this.idle > SOAR.wait && a > 0) { this.spin = [0, 0]; this.tilt.slerp(UPRIGHT, 1 - Math.exp(-dt * SOAR.level)); if (a < .02) this.tilt.identity(); this.offset.add(headL.clone().applyQuaternion(was)).sub(headL.clone().applyQuaternion(this.tilt)); return; }
       const k = 1 - Math.exp(-dt * 10); this.spin = [this.spin[0] + ((fly ? x : 0) * SPIN - this.spin[0]) * k, this.spin[1] + ((fly ? y : 0) * SPIN - this.spin[1]) * k]; if (Math.abs(this.spin[0]) + Math.abs(this.spin[1]) < .01) return;
       const right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).applyQuaternion(this.tilt), ahead = new Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).applyQuaternion(this.tilt);
       this.tilt.premultiply(new Quaternion().setFromAxisAngle(right, -this.spin[1] * dt)).premultiply(new Quaternion().setFromAxisAngle(ahead, this.spin[0] * dt)).normalize();

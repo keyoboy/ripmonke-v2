@@ -267,7 +267,7 @@ const yawTo = (yaw, p) => { if (input.vr) input.turn = yaw - yawOf(local.head.q)
 function buzz(h, power, ms) { const a = input.pads[h]?.hapticActuators?.[0]; try { a?.pulse?.(Math.min(1, power), ms); } catch { /* no rumble */ } }
 const local = { head: { p: HEAD.clone(), q: new T.Quaternion() }, hands: [pose0(), pose0()] };
 
-arena = new Arena({ scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (y, dt) => sim.flood(y, dt), apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
+arena = new Arena({ inView: v => inView(v), scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (y, dt) => sim.flood(y, dt), apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
 function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
 // the camera sees your whole body, hats and all, but not the things that only float in front of you
 film = new Camera({ renderer, scene, me, sound, say, vr: () => input.vr, cast: phys.cast, here: p => areaAt(p.y) === arena.area, tell: m => { if (net.role === 'client') net.send(m); else if (net.role === 'host') net.cast({ ...m, id: 0 }); }, hand: () => (loco.off[0] ? (loco.off[1] ? -1 : 1) : 0), up: () => UP.clone().applyQuaternion(loco.tilt), cam: () => (myAvatar.cam?.g.visible ? myAvatar.cam : null), dress: view => {
@@ -297,6 +297,8 @@ voice = new Voice({ net, sound, store, say, me: () => me.head.p, hint: () => (in
 talk = voicePanel(voice); scene.add(talk.mesh);
 function toggleTalk() { menu.mesh.visible = false; film.hide(); const m = talk.mesh; m.visible = !m.visible; talk.refresh(); sound.play('click', null, .8); if (m.visible && !input.vr) { m.position.copy(me.head.p).addScaledVector(V(0, 0, -1).applyQuaternion(me.head.q), .55); m.quaternion.copy(me.head.q); } }
 const panels = () => (limp(net.me) ? [menu, film.panel, talk] : [menu, film.panel, talk, board, desktop, pad, reports, shop.panel, shop.dye, arena.places.monster?.pc]).filter(Boolean);
+/** Turns an offset from your head so that it is in front of you, also when you hang in the air upside down. */
+const inView = v => v.applyAxisAngle(UP, yawOf(loco.tilt.clone().invert().multiply(me.head.q))).applyQuaternion(loco.tilt);
 /** The mod menu lets you fly, as long as you are in one piece. */
 const flying = () => state.fly && state.unlocked && input.playing && !limp(net.me);
 function readXR(frame) {
@@ -467,7 +469,7 @@ function frame(now, xr, spare) {
   tripods.tick(dt, id => (players.get(id)?.ready ? players.get(id).cur.head : null), p => areaAt(p.y) === arena.area); voice.tick(dt, wait || !!input.away || document.hidden || !input.playing); if (talk.mesh.visible && (talk.next = (talk.next || 0) - dt) < 0) { talk.next = .25; const s = voice.others().map(o => voice.talking(o.id)).join(); if (s !== talk.said) { talk.said = s; talk.refresh(); } }
   const tips = me.hands.map(h => TIP.clone().applyQuaternion(h.q).add(h.p)); if (input.away) { /* no buttons while the Quest menu is open */ } else if (input.vr) for (const [p, t] of [...[menu, film.panel, talk].map(p => [p, [null, tips[1]]]), ...panels().filter(p => p !== menu && p !== film.panel && p !== talk).map(p => [p, tips])]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
   else { for (const p of panels()) p.wait = Math.max(0, p.wait - dt); const h = input.playing && aimPanel(); for (const p of panels()) { const id = h && h[0] === p ? h[1]?.id ?? null : null; if (p.hot !== id) { p.hot = id; p.refresh(); } } }
-  if (hint) { hint.userData.t -= dt; hint.position.copy(me.head.p).add(V(0, film.hand >= 0 ? .26 : .12, -.9).applyAxisAngle(UP, yawOf(me.head.q))); if (hint.userData.t < 0) unsay(); }
+  if (hint) { hint.userData.t -= dt; hint.position.copy(me.head.p).add(inView(V(0, film.hand >= 0 ? .26 : .12, -.9))); if (hint.userData.t < 0) unsay(); }
 
   // simulate
   if (loco.jumps !== jumps) { jumps = loco.jumps; jumpSent = false; mySmooth.goal = null; hands.jumped(myHands); }
