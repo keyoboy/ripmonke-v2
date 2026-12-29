@@ -18,18 +18,19 @@ import { Suit } from './monster.js';
 import { PAY } from './wallet.js';
 import { C, words } from './theme.js';
 import { pads } from './pads.js';
+const HOLD = 8, NIGHT = new T.Color('#050101'); // seconds a new map stays dark at most while its shaders are not ready
 const WHOLE = 1.8; // seconds a player whose head was smashed in a round lies there, before they are whole again and taken away
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { parkour: buildParkour, lounge: (s, p, g) => buildLounge(s, p, () => g.net.everyone().map(o => ({ name: o.name, y: (o.id === g.net.me ? g.me : g.players.get(o.id)?.cur)?.head.p.y ?? 0 }))), acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER SMASHED YOUR HEAD!', left: 'YOU LEFT THE ROUND' };
 
 export class Arena {
-  /** g: { scene, monster (see monster.js), lobby, gate: { p, look } for the portal in the forest, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, carry (see carry.js), turnTo(yaw), names(id), apes() -> what the apes in this map are made of (see ApeView.blobs), flood(y, dt): the acid stands that high, limp(): you have no head and can do nothing } */
+  /** g: { scene, monster (see monster.js), lobby, gate: { p, look } for the portal in the forest, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, carry (see carry.js), turnTo(yaw), names(id), apes() -> what the apes in this map are made of (see ApeView.blobs), flood(y, dt): the acid stands that high, limp(): you have no head and can do nothing, whole(fresh): is every shader of what you see ready? fresh: you are somewhere new } */
   constructor(g) {
     this.g = g; const home = g.gate.p; this.gate = portal(g.lobby, 'forest', home, g.gate.look); for (let k = 0; k < 9; k++) g.phys.addBox(home.clone().add(V(0, .93 + Math.sin(k / 8 * Math.PI) * 1.02, 0).add(V(Math.cos(k / 8 * Math.PI) * 1.02, 0, 0).applyQuaternion(this.gate.g.quaternion))), [.12, .12, .12], this.gate.g.quaternion);
     this.places = {}; this.slabs = {}; this.wish = null; this.area = 'forest'; this.mine = null; this.cool = 1; this.plan = null; this.info = Object.fromEntries(MODES.map(m => [m, { m, ph: 'idle', time: 0, ids: [], last: '' }])); this.sky = { bg: g.scene.background, fog: g.scene.fog }; this.charge = 1; this.home = null; this.count = null; this.touring = false; this.deaf = 0; this.heights = new Map();
     this.hud = this.makeHud(); g.scene.add(this.hud); this.veil = new T.Mesh(new T.SphereGeometry(.3, 16, 12), new T.MeshBasicMaterial({ color: 0xffffff, side: T.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); this.veil.renderOrder = 50; this.veil.visible = false; g.scene.add(this.veil);
     loadHound().then(a => { this.houndAsset = a; if (this.places.blackout) this.addHound(); }).catch(e => console.warn(e)); this.suit = g.monster ? new Suit(g.scene, g.monster) : null; g.scene.onBeforeRender = (r, s, camera) => { if (this.area === 'forest') { g.sight?.(camera, r.shadowMap.needsUpdate); if (this.caves.g.visible) this.caves.look(camera); } else this.places[this.area]?.look?.(camera); }; this.places.caves = this.caves = new Caves(this); this.reset();
   }
-  makeHud() { const c = document.createElement('canvas'); c.width = 1024; c.height = 96; const t = new T.CanvasTexture(c), s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false })), x = c.getContext('2d'); s.scale.set(.82, .077, 1); s.renderOrder = 19; s.visible = false; s.write = a => { if (a === s.was) return; s.was = a; s.visible = !!a; x.clearRect(0, 0, 1024, 96); words(x, a, 512, 48, 56, C.text, { max: 1000, edge: '#1d0302e6', thick: 14 }); t.needsUpdate = true; }; return s; }
+  makeHud() { const c = document.createElement('canvas'); c.width = 1024; c.height = 96; const t = new T.CanvasTexture(c), s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false })), x = c.getContext('2d'); s.scale.set(.82, .077, 1); s.renderOrder = 51; /* above every veil */ s.visible = false; s.write = a => { if (a === s.was) return; s.was = a; s.visible = !!a; x.clearRect(0, 0, 1024, 96); words(x, a, 512, 48, 56, C.text, { max: 1000, edge: '#1d0302e6', thick: 14 }); t.needsUpdate = true; }; return s; }
   /** Only whoever runs the room has rounds. */
   reset() {
     const { net, me, players, hands, state } = this.g; this.caves.reset(); this.rounds = net.role === 'client' ? null : Object.fromEntries(MODES.map(m => { const o = { plan: m === 'monster' ? this.maze ||= maze() : this.plan ||= plan(), emit: x => { net.cast(x); this.on(x); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), name: id => this.name(id), fists: () => hands.list.filter(h => hands.armed(h)), smash: (id, d, by) => { this.g.smash(id, d, by); this.whole.set(id, WHOLE); }, renew: id => this.g.renew(id), carried: id => this.g.carry.of(id), ward: id => this.g.ward(id), spite: (id, i, d) => { const h = hands.list.find(h => h.player === id && h.i === i); if (h) hands.burst(h, d); }, mods: id => (id === net.me ? { power: state.superPunch, blades: state.blades, spear: state.spear, smash: state.headSmash } : players.get(id)?.flags) }; return [m, m === 'monster' ? new Hunt(o) : new Round(m, o)]; }));
@@ -59,7 +60,11 @@ export class Arena {
   to(a, slot = 0) {
     const g = this.g, P = this.place(a), was = this.area, s = P ? P.spawn(slot) : { p: this.gate.at.clone().add(V(0, 1, 0)).addScaledVector(V(0, 0, 1).applyQuaternion(this.gate.g.quaternion), 1.3), yaw: Math.PI + Math.atan2(V(0, 0, 1).applyQuaternion(this.gate.g.quaternion).x, V(0, 0, 1).applyQuaternion(this.gate.g.quaternion).z) };
     if (a !== was) { this.touring = false; g.fx.moved(); this.heights.clear(); } this.area = a; this.cool = 1.2; g.turnTo(s.yaw, s.p); g.lobby.visible = a === 'forest'; for (const [k, p] of Object.entries(this.places)) p.g.visible = k === a;
-    g.scene.background = P ? new T.Color(P.bg) : this.sky.bg; g.scene.fog = P ? (P.fog ? new T.FogExp2(P.bg, P.fog) : null) : this.sky.fog; this.veil.material.color.set(a === 'blackout' ? 0 : 0xffffff); this.veil.material.opacity = 1; if (was !== a) { g.sound.play('portal'); g.buzz(0, .7, 140); g.buzz(1, .7, 140); } this.quitAt = 0; this.wish = null; if ((a === 'caves') !== (was === 'caves')) this.caves.here(a === 'caves'); g.moved();
+    g.scene.background = P ? new T.Color(P.bg) : this.sky.bg; g.scene.fog = P ? (P.fog ? new T.FogExp2(P.bg, P.fog) : null) : this.sky.fog; this.veil.material.color.set(a === 'blackout' ? 0 : 0xffffff); this.veil.material.opacity = 1; if (was !== a) { g.sound.play('portal'); g.buzz(0, .7, 140); g.buzz(1, .7, 140); } this.held = HOLD; g.whole(true); this.quitAt = 0; this.wish = null; if ((a === 'caves') !== (was === 'caves')) this.caves.here(a === 'caves'); g.moved();
+  }
+  /** A computer may still be getting the shaders of a new map ready. It stays dark until the picture is complete, but not for ever. */
+  hold(dt) {
+    if (!(this.held > 0)) return false; if (this.g.whole()) { this.held = 0; return false; } this.held -= dt; const v = this.veil.material; v.opacity = 1; v.color.lerp(NIGHT, Math.min(1, dt * 5)); return true;
   }
   /** Into the caves or out of them through the hole in the giant tree: nothing flashes, because both sides look the same there. */
   slip(a) {
@@ -174,7 +179,7 @@ export class Arena {
       if (areaAt(p.y) !== this.area && (I.ph !== 'play' || this.touring) && this.home === null) { this.to(this.area, this.touring ? this.spot(this.area) : 0); }
       if (this.touring) text = I.ph === 'play' ? `WATCHING   ·   ${alive(I)} LEFT` : 'LOOKING AROUND';
     }
-    this.hud.write(text); if (text) this.hud.position.copy(p).add(g.inView(V(0, .36, -.95)));
-    const v = this.veil.material; if (v.opacity > 0) v.opacity = Math.max(0, v.opacity - dt * 1.9); this.veil.visible = v.opacity > 0; this.veil.position.copy(p);
+    const dark = this.hold(dt); if (dark && this.held < HOLD - .5) text = 'GETTING THE MAP READY…'; this.hud.write(text); if (text) this.hud.position.copy(p).add(g.inView(V(0, .36, -.95)));
+    const v = this.veil.material; if (!dark && v.opacity > 0) v.opacity = Math.max(0, v.opacity - dt * 1.9); this.veil.visible = v.opacity > 0; this.veil.position.copy(p);
   }
 }

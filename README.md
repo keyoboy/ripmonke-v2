@@ -79,7 +79,7 @@ The hints and the HOW TO PLAY board name the buttons of the controllers in your 
 | Voice chat | Right stick in | Bottom of the right pad | Right stick in |
 | Fly, swim and swing | Left stick | Rest your thumb on the left pad | Left stick |
 
-A browser on Windows can need a second for every shader. `js/patience.js` leaves out whatever is not ready yet instead of waiting for it, because dozens of them in a row froze the page until Edge said that it isn't responding. The title page says how far it is. Laptops with two graphics cards move to the card of the headset before anything is drawn, and `js/keep.js` has copies of everything painted, because such a move and a crash wipe it.
+A browser on Windows can need a second for every shader. `js/patience.js` leaves out whatever is not ready yet instead of waiting for it, because dozens of them in a row froze the page until Edge said that it isn't responding. The title page says how far it is, and a map you go to stays dark until its picture is complete. Laptops with two graphics cards move to the card of the headset before anything is drawn, and `js/keep.js` has copies of everything painted, because such a move and a crash wipe it.
 
 The window on the computer shows what the player sees, about 30 times a second. When that costs the headset frames, it draws less often or stops. Esc in that window leaves VR. `js/pads.js` reads the controllers, `js/mirror.js` draws the window, and `js/headset.js` says what is wrong when no headset turns up or VR does not start. Checked by `test/e2e/pcvr.cjs` with emulated controllers.
 
