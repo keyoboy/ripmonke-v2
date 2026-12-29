@@ -3,11 +3,13 @@
 import * as T from '../vendor/three.module.js';
 import { launchInfo } from './account.js';
 import { C, words, wet, ink } from './theme.js';
+import { Power } from './power.js';
 
 export const launch = launchInfo();
+export const power = new Power((() => { try { return localStorage; } catch { return null; } })());
 /** The browser can refuse the graphics card: for a moment after it crashed, or only for the demanding settings. So ask again, for less each time. */
 async function graphics() {
-  let why; for (const [wait, o] of [[0, { antialias: true, powerPreference: 'high-performance' }], [0, { antialias: true }], [400, { antialias: false }], [1500, { antialias: false, powerPreference: 'low-power' }]]) {
+  let why; for (const [wait, o] of [[0, { antialias: true, powerPreference: 'high-performance' }], [0, { antialias: true }], [400, { antialias: false }], [1500, { antialias: false, powerPreference: 'low-power' }]].slice(power.now.smooth ? 0 : 2)) {
     if (wait) await new Promise(r => setTimeout(r, wait)); try { return new T.WebGLRenderer(o); } catch (e) { why = e; }
   } throw why;
 }

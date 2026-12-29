@@ -10,7 +10,8 @@ import { scanner } from './scanner.js';
 import { reportBoard } from './report.js';
 import { Account } from './account.js';
 import { gesture, ease } from './fingers.js';
-import { launch, scene, renderer, camera, openVR, early } from './stage.js';
+import { launch, scene, renderer, camera, openVR, early, power } from './stage.js';
+import { Pace } from './power.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
@@ -47,15 +48,17 @@ const store = (() => { try { localStorage.setItem('rm2', '1'); return localStora
 let rank = cleanRank(+(store?.getItem('rm2-rank') || 0)) || +(/[?&]debug\b/.test(location.search) && !/[?&]ask\b/.test(location.search) && location.hostname === 'localhost'); // which badge this moderator picked
 const params = new URLSearchParams(location.search);
 
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = power.now.shadow > 0; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping;
 const rig = new T.Group(); rig.add(camera); scene.add(rig);
-const size = () => { if (renderer.xr.isPresenting) return; renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', size); size();
+const size = () => { if (renderer.xr.isPresenting) return; renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', size);
+const pace = new Pace(r => { if (!renderer.xr.isPresenting) renderer.setPixelRatio(r); }, 1), lighten = () => { const P = power.now; pace.ratio = Math.min(devicePixelRatio, P.ratio); renderer.setPixelRatio(pace.ratio); size(); }; lighten();
 
 const soft = p => p.catch(e => { console.warn(e); return null; }); // the game goes on without it
 const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadMonster()), soft(loadRobot()), soft(loadGiga())]); asset.shapes = shapes(asset.meshes, monster, ...bodies);
 const lobby = new T.Group(); scene.add(lobby); // everything that belongs to the forest
 const forest = buildForest(scene, phys, lobby, asset); let arena = null; const floorAt = (x, z, y, exact) => arena ? arena.floor(x, z, y, exact) : height(x, z);
-renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+const shadows = () => { const n = power.now.shadow; renderer.shadowMap.enabled = n > 0; scene.traverse(o => { if (o.isDirectionalLight && o.castShadow && n && o.shadow.mapSize.x > n) { o.shadow.mapSize.setScalar(n); o.shadow.map?.dispose(); o.shadow.map = null; } }); renderer.shadowMap.needsUpdate = true; };
+renderer.shadowMap.autoUpdate = false; shadows(); power.watch(renderer, () => { lighten(); shadows(); });
 const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, height, asset, wallet, () => attire(true), sound); phys.step(STEP);
 const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset);
 fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P = asset.meshes.face_skin.geo.pos; let z = -9; for (let i = 0; i < P.length; i += 3) if (Math.hypot(P[i] - x, P[i + 1] - y) < .05) z = Math.max(z, P[i + 2]); return [x, y - .012, (z > 0 ? z : asset.meshes[n].center[2] + .03) + .004]; }); // where tears start
@@ -531,6 +534,7 @@ function frame(now, xr, spare) {
     if (sendBodies <= 0) { sendBodies = 1 / 20; const all = full <= 0; if (all) full = 1; const L = []; for (const a of sim.all()) for (const [b, rb] of a.rb) if (!rb.isKinematic() && (all || !rb.isSleeping())) L.push({ a: a.model.id, b, p: rb.translation(), q: rb.rotation() }); if (L.length) net.cast({ t: 'b', d: packBodies(L) }, !all); }
   }
   forest.shadeMesh.visible = arena.area !== 'blackout';
+  if (!spare && !input.vr && !document.hidden && !film.rec && (!params.has('debug') || params.has('pace'))) pace.tick(dt);
   if (!spare) film.tick(dt, wait, yawOf(me.head.q));
   renderer.render(scene, camera);
 }
@@ -549,6 +553,7 @@ function hush() { const c = sound.c; if (!c) return; if (document.hidden || inpu
 document.addEventListener('visibilitychange', hush);
 const begin = () => { input.playing = true; $('title').hidden = true; sound.start(); setTimeout(() => clips.fetch(), 5000); };
 $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
+if (power.level) { const b = $('full'); b.hidden = false; b.onclick = () => { power.keep(0); location.reload(); }; }
 const vr = $('vr');
 const seekVR = async () => { const h = await findHeadset(navigator.xr); vr.textContent = h.ok ? 'Enter VR' : 'Try VR again'; vr.disabled = false; $('note').textContent = h.ok ? '' : headsetHelp(navigator.userAgent, h.why); return h.ok; };
 const can = await seekVR(); navigator.xr?.addEventListener?.('devicechange', seekVR); // Quest Link may start after this page did

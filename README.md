@@ -147,3 +147,7 @@ Names from Meta, the scanner, reports and bans need the server in `server/` (see
 ## Store app
 
 `android/` is the app for the Meta Horizon Store. `app.webmanifest` and `icons/` belong to it.
+
+## When the graphics card gives up
+
+`js/power.js`: if the browser takes the graphics card away in the middle of the game, the picture comes back by itself, and on a computer the game stays lighter from then on (a button on the title page undoes that). Slow computers also get a coarser picture while playing. Checked by `test/e2e/graphics.cjs`.
