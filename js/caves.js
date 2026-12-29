@@ -10,12 +10,16 @@ import { Train, plates, whereabouts, stand, LINK } from './train.js';
 import { curtain, plume, motes, flames } from './cavefx.js';
 import { portal, areaAt } from './areas.js';
 import { front } from './badge.js';
+import { Chains } from './chains.js';
+import { HELD, kindOf, moreOf } from './props.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), turn = a => new T.Quaternion().setFromAxisAngle(UP, a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), R = (a, b) => a + Math.random() * (b - a);
 /** The air: [red, green, blue of what is too far away to see, how thick it is]. The last three are under water. */
 const AIR = { deep: [.004, .006, .010, .012], geode: [.009, .003, .018, .012], lava: [.045, .012, .004, .014], flood: [.003, .012, .011, .016], lab: [.006, .008, .008, .012], sea0: [.008, .10, .15, .11], sea1: [.10, .02, .20, .14], sea2: [.008, .085, .07, .13] };
 /** What floats around in it. */
 const DUST = { deep: { color: [.35, .45, .55], many: .4, up: .02, wild: .25, size: .006 }, geode: { color: [1.3, .4, 2.4], many: .85, up: .05, wild: .5, size: .010 }, lava: { color: [2.8, .75, .08], many: .95, up: .60, wild: .5, size: .010 }, flood: { color: [.25, .8, .65], many: .5, up: .03, wild: .3, size: .007 }, lab: { color: [.4, .5, .5], many: .25, up: -.03, wild: .1, size: .005 }, sea: { color: [.35, .65, .75], many: .9, up: .30, wild: .10, size: .013 } };
+/** The caves that chains hang in: [x from, x to, z from, z to, y from, y to]. They are drawn while you are in the same one. */
+const HALLS = [[-36, 20, -48, 0, -12, 112], [4, 47, 14, 80, -47, 14], [30, 80, -14, 52, -42, -10], [2, 66, -72, -22, -47, -14]].map(([a, b, c, d, y0, y1]) => [a, b, c, d, y0 + BASE, y1 + BASE]);
 const CARD = ['BLUE', 'RED'], HOT = .42, SCOOP = [.62, -.9, .95, -.2, 1.0];
 
 /** What the screen shows for light this bright: the renderer's filmic curve. The fog of everything with ordinary materials is mixed in after that. */
@@ -68,13 +72,19 @@ export class Caves {
     const f = S.fire[0]; add({ at: [f[0], f[1] + BASE + .5, f[2]], box: [.16, .2, .16], n: 14, life: 1.7, size: [.012, .004], v: [0, 1.3, 0], spread: .3, color: [3.5, 1.2, .15], a: 1, hard: true, add: true }); add({ at: [f[0], f[1] + BASE + 1.2, f[2]], box: [.15, .1, .15], n: 16, life: 4.5, size: [.15, .8], v: [.08, .7, 0], spread: .1, color: [.030, .028, .028], a: .30 });
     this.sparks = S.sparks.map(p => { const o = add({ at: [p[0], p[1] + BASE, p[2]], n: 34, life: .75, size: [.014, .005], v: [0, .5, 0], spread: 1.5, g: 7, color: [2.4, 3.4, 5], a: 1, hard: true, add: true, once: true }); return { o, p: at(p), wait: R(1, 4) }; });
     this.steam = [-1, 1].map(s => add({ at: [DOOR.x + .5, DOOR.y + BASE + .3, DOOR.z + s * 1.5], box: [.1, .3, .2], n: 40, life: 2.4, size: [.10, .85], v: [1.5, .45, -s * .3], spread: .5, color: [.30, .33, .35], a: .42, once: true }));
-    this.spray = add({ at: [0, 0, 0], box: [.18, .05, .18], n: 54, life: 1.1, size: [.10, .55], v: [0, 1.9, 0], spread: .9, g: 3.5, color: [.32, .50, .55], a: .5, once: true }); v.g.add(this.cap = this.top()); this.puff = add({ at: [0, 0, 0], box: [.1, .1, .1], n: 24, life: 1.6, size: [.08, .5], v: [0, 1.0, 0], spread: .3, color: [.12, .07, .05], a: .6, once: true }); this.show();
+    this.spray = add({ at: [0, 0, 0], box: [.18, .05, .18], n: 54, life: 1.1, size: [.10, .55], v: [0, 1.9, 0], spread: .9, g: 3.5, color: [.32, .50, .55], a: .5, once: true }); v.g.add(this.cap = this.top()); this.puff = add({ at: [0, 0, 0], box: [.1, .1, .1], n: 24, life: 1.6, size: [.08, .5], v: [0, 1.0, 0], spread: .3, color: [.12, .07, .05], a: .6, once: true }); this.chains = new Chains(); this.chains.hang(v.g, (v.head.ropes || []).map(([x, a, z, b]) => [x, a + BASE, z, b + BASE]), HALLS, (p, out) => v.light(p, out)); this.show();
   }
   /** Where everything that moves is right now. */
   show() {
     const v = this.view, a = ajar(this.open, this.t); this.train.carts.forEach((c, i) => { const o = this.carts[i]; o.position.copy(c.p); o.quaternion.copy(c.q); v.lit(o, o.position, .02); });
     for (const o of this.gates) { o.position.copy(o.home).addScaledVector(o.way, a * (DOOR.w / 2 + .02)); v.lit(o, V(DOOR.x + 1.4, o.home.y + 1.6, DOOR.z), this.alarm * .05); if (a !== o.a) { o.a = a; o.body.setTranslation(o.position, true); } }
     hatAt(this.time, this.hat.position); this.hat.rotation.set(.06 * Math.sin(this.time * 1.1), this.time * .11, .05 * Math.sin(this.time * .83)); v.lit(this.hat, this.hat.position, .06); this.keys.forEach((o, n) => this.put(o, n));
+  }
+
+  /** The chains go on dangling. own: which ones you hold and where, see Grips. */
+  swing(dt, own) {
+    if (!this.chains || this.A.area !== 'caves') return; const { players, me, sound } = this.G, L = own; for (const P of players.values()) { const near = P.ready && areaAt(P.cur.head.p.y) === 'caves', was = P.hung || [0, 0]; P.hung = [0, 1].map(i => (near && kindOf(P.flags.held?.[i] || 0) === HELD.chain ? P.flags.held[i] : 0)); P.hung.forEach((n, i) => { if (n) L.push({ n: moreOf(n), p: P.cur.hands[i].p }); if (n !== was[i]) sound.play('rattle', P.cur.hands[i].p.clone(), n ? .8 : .4); }); }
+    this.chains.tick(dt, L, me.head.p);
   }
 
   // ---------------------------------------------------------------- the keycards

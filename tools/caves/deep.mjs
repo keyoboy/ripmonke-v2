@@ -1,10 +1,17 @@
 // The deep half of the caves: the railway down through the rift, the last station, the flooded cave, the lava and the blast door.
 import { mat, hex } from './kit.mjs'; import { RAIL, GAP, LAVA, WATER, rails } from '../../js/caveplan.js'; import { PIERS, molten } from './field.mjs';
-import { C, M, gem, lit, beam, lantern, bracket, crate, barrel, shrooms, drip, ladder, walk, frame, board, cart, skull, bones, hat, pick, tnt } from './things.mjs'; import { grow, yaw, track } from './fill.mjs';
+import { C, M, gem, lit, beam, lantern, bracket, crate, barrel, shrooms, drip, ladder, walk, frame, board, cart, skull, bones, hat, pick, tnt } from './things.mjs'; import { grow, yaw, track } from './fill.mjs'; import { BEAMS } from './ropes.mjs';
 const TAU = Math.PI * 2, SIGN = (c, r) => [c / 2, r / 4, (c + 1) / 2, (r + 1) / 4];
 /** Points along the railway, at even steps: { p, d } (place and direction, level). */
 export function along(from, to, step) { const P = rails(from, to), out = []; let left = 0; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], D = b.map((v, k) => v - a[k]), L = Math.hypot(D[0], D[1], D[2]); for (; left < L; left += step) out.push({ p: [0, 1, 2].map(k => a[k] + D[k] * left / L), d: [D[0] / L, D[1] / L, D[2] / L], at: a[3] + D[3] * left / L }); left -= L; } return out; }
 
+/** Logs from wall to wall over the rift, with an iron band wherever a chain is fastened. */
+function hoists(K, cast) {
+  for (const [y, z, x, L] of BEAMS) {
+    const a = cast([x, y, z], [-1, 0, 0]), b = cast([x, y, z], [1, 0, 0]); if (!a || !b) throw new Error('no walls for a beam at ' + z); const x0 = a.p[0] - .7, x1 = b.p[0] + .7; K.bar([x0, y + .05, z], [x1, y - .05, z + .06], .19, .16, 9, M.timber); K.solid(x1 - x0, .3, .3, (x0 + x1) / 2, y, z);
+    for (const s of [x0 + .8, x1 - .8]) K.bar([s, y + .1, z], [s + (s < x ? -.7 : .7), y - 1.3, z], .07, .06, 6, M.dark, { soft: true }); for (const q of L) K.at([q, y, z], 0, k => { for (const d of [-.07, .07]) k.at([d, 0, 0], [0, 0, 1.571], m => m.turn([[.200, -.028], [.206, 0], [.200, .028]], 10, M.black)); k.pipe([[-.07, -.17, 0], [-.05, -.29, 0], [.05, -.29, 0], [.07, -.17, 0]], .024, 5, M.black, { step: .1 }); });
+  }
+}
 export function railway(K, H, cast) {
   const R = K.R, down = ([x, y, z]) => [x, y - .1, z]; track(K, rails(5, GAP[0]).map(down)); track(K, rails(GAP[1], RAIL.length - 1).map(down));
   // timbers and lamps in the tunnels
@@ -17,7 +24,7 @@ export function railway(K, H, cast) {
   const w = along(12, 13, 3)[0]; K.at([w.p[0] + 1.4, w.p[1] - .1, w.p[2] + 1.3], yaw([-1, 0, .3]), k => board(k, .84, .42, SIGN(1, 3), { post: 1.2 }));
   // the rift: old bridges, chains, crystals and glowing cracks
   walk(K, [17.4, -4.6, 27], [29.2, -5.2, 28.4], 1.0, { sag: 1.1, gone: .2, beam: false }); walk(K, [16.6, -15.4, 55.6], [29.6, -14.6, 53.2], 1.0, { sag: 1.3, gone: .3, beam: false }); walk(K, [18.4, -30.4, 62], [28.4, -30.0, 60.4], .9, { sag: .8, gone: .35, beam: false });
-  for (const [x, z, l] of [[21, 34, 13], [24.6, 47, 16], [22.4, 56, 11], [24, 25, 9], [20.8, 66, 12]]) { const h = cast([x, 0, z], [0, 1, 0]); if (h) K.chain(h.p, [x, h.p[1] - l, z], M.black, { link: .34, r: .03 }); }
+  hoists(K, cast); // the chains themselves: ropes.mjs
   H.around(20, [23, -8, 46], 'wall', h => grow(K, h, R.int(5, 10), R(.6, 2.2), R(.10, .22), R.pick([[C.amber, 0xff6a20], [C.red, 0xff6a20], [C.violet, C.pink]]), { power: 1.7, soft: true }), { apart: 4, far: 60 }); H.around(14, [23, -24, 40], 'wall', h => grow(K, h, R.int(5, 9), R(.6, 1.7), R(.10, .2), [C.red, 0xff6a20], { power: 1.6, soft: true }), { apart: 4, far: 60 });
   K.lamp(23, 2, 50, [.70, .52, .72], 22, { size: 3, reach: 40, from: 0 }); K.lamp(23, -4, 30, [.70, .52, .72], 14, { size: 3, reach: 34, from: 0 }); for (const [x, y, p] of [[32, -12.7, 9], [28.4, -17, 12], [27.9, -23, 12], [27.6, -30, 12], [27.2, -37, 14]]) K.lamp(x, y, 45, [1, .33, .07], p, { size: .7, reach: 22, flick: 1, from: .6 }); for (const z of [24, 33, 42, 51, 60, 68]) K.lamp(23, LAVA + 2, z, [1, .32, .06], 30, { size: 2.6, reach: 34, flick: 1, from: 2 });
 }
@@ -52,8 +59,7 @@ export function lavaCaves(K, H, cast) {
   // six-sided columns along the walls, like organ pipes
   H.around(34, [38, -36, -47], 'wall', h => K.at([h.p[0], h.p[1], h.p[2]], R(0, 6), k => { for (let i = 0; i < R.int(3, 6); i++) { const a = R(0, TAU), d = R(.1, .75), l = R(1.4, 5), r = R(.22, .38); k.bar([Math.cos(a) * d, -l * .6, Math.sin(a) * d], [Math.cos(a) * d, l * .4, Math.sin(a) * d], r, r, 6, hot, { flat: true, soft: true, turn: R(0, 1) }); } }), { apart: 2.4, ok: p => p[1] < -31 });
   H.around(40, [38, -33, -47], 'roof', h => K.at(h.p, 0, k => { const l = R(.6, 1) ** 2 * 4; drip(k, l, l * R(.10, .17) + .06, hot); }), { apart: 2 }); H.around(16, [38, -34, -47], 'wall', h => grow(K, h, R.int(5, 9), R(.6, 1.9), R(.10, .2), [C.red, 0xff6a20], { power: 1.4, soft: true, up: .3 }), { apart: 4 });
-  // chains over the stepping stones: something to swing on
-  for (const [x, z, y] of [[40.9, -41.4, -38.4], [38.6, -45.2, -38.2], [33.4, -48.2, -38.2], [28.4, -48.8, -38.4]]) { const h = cast([x, -36, z], [0, 1, 0]); if (h) { K.chain(h.p, [x, y, z], M.black, { link: .30, r: .026 }); K.at([x, (h.p[1] + y) / 2, z], 0, k => k.solid(.07, h.p[1] - y, .07)); K.at([x, y - .08, z], [0, R(0, 3), 1.571], k => k.turn([[.09, -.02], [.12, -.02], [.12, .02], [.09, .02], [.09, -.02]], 10, M.iron, { sharp: true })); } }
+  for (let i = 0; i < 4; i++) R(0, 3); // keeps everything after this where it always was. The chains over the stepping stones: ropes.mjs
   // the miners got this far, and no further
   H.stand(36.8, -48.8, -38, .3, k => { k.at([0, .05, 0], [1.4, .6, 0], q => bones(q, 8)); k.at([.3, .02, .2], .5, q => skull(q)); k.at([-.4, .02, .3], [1.3, .4, 0], q => pick(q)); }); H.stand(40.6, -32.6, -36.4, -.5, k => { crate(k, .46); k.at([.05, .39, .02], .4, q => lantern(q, { power: 4 })); k.at([.55, 0, .15], 0, q => barrel(q)); }); K.at([33.4, LAVA + .05, -56.2], .8, k => k.spot('hat'));
   // a rusty walkway towards the door

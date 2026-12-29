@@ -25,9 +25,18 @@ varying vec3 vP; varying vec3 vN; varying vec4 vL; varying vec4 vD; varying vec4
 #ifdef PROPS
 varying vec2 vU; flat varying float vK;
 #endif
-void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normal;
+#ifdef MANY
+varying vec3 vI;
+#endif
+void main(){
+#ifdef MANY
+mat4 M=modelMatrix*instanceMatrix; vI=instanceColor;
+#else
+mat4 M=modelMatrix;
+#endif
+vec4 w=M*vec4(position,1.); vP=w.xyz; vN=normal;
 #ifdef MOVES
-vN=normalize(mat3(modelMatrix)*normal);
+vN=normalize(mat3(M)*normal);
 #endif
  vL=light; vD=toward; vC=tint; vA=aux;
 #ifdef PROPS
@@ -69,13 +78,17 @@ void main(){
 }`;
 const PROPS = `${COMMON}
 uniform float uAlarm;
-#ifdef MOVES
+#ifdef MANY
+varying vec3 vI;
+#elif defined(MOVES)
 uniform vec3 uUp; uniform vec3 uDown;
 #endif
 varying vec3 vP; varying vec3 vN; varying vec4 vL; varying vec4 vD; varying vec4 vC; varying vec4 vA; varying vec2 vU; flat varying float vK;
 void main(){
  vec3 p=vP-vec3(0.,uBase,0.), N=normalize(vN), V=normalize(cameraPosition-vP); if(dot(N,V)<0.&&vK>21.5) N=-N;
-#ifdef MOVES
+#ifdef MANY
+ vec3 E=vI*(1.+.45*N.y);
+#elif defined(MOVES)
  vec3 E=mix(uDown,uUp,N.y*.5+.5)*(.25+.75*vL.r);
 #else
  vec3 E=vL.rgb*vL.rgb*${f(BRIGHT)};
@@ -102,6 +115,9 @@ const shader = (fragmentShader, o = {}) => new T.ShaderMaterial({ uniforms: look
 export const rock = shader(ROCK), props = shader(PROPS, { defines: { PROPS: 1 }, side: T.DoubleSide });
 /** Things that move are lit from above and from below, the same everywhere: up and down are colours. */
 export const mover = () => { const up = { value: new T.Vector3(.3, .3, .3) }, down = { value: new T.Vector3(.1, .1, .1) }, m = shader(PROPS, { defines: { PROPS: 1, MOVES: 1 }, side: T.DoubleSide }); m.uniforms = { ...look, uUp: up, uDown: down }; return Object.assign(m, { up: up.value, down: down.value }); };
+
+/** Many of the same thing that all move (an InstancedMesh). The colour of each is the light that falls on it. */
+export const many = () => shader(PROPS, { defines: { PROPS: 1, MOVES: 1, MANY: 1 } });
 
 /** The sheet of pictures (tools/caves/textures.py) as a pile of layers. The three kinds of stone also get their slopes worked out, for the bumps. */
 export function* layers(image, fur) {

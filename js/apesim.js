@@ -315,7 +315,7 @@ export class ApeSim {
   }
   /** Other maps have edges to walk off, and the giant tree has a hole in its floor. An ape stops there and turns to where the ground goes on, or stays where it is when it doesn't. */
   brink(a, p, scared) {
-    const firm = (y, r) => this.phys.ground({ x: p.x + Math.sin(y) * r, y: p.y, z: p.z + Math.cos(y) * r }, 1.5) !== null, open = y => firm(y, .3) && firm(y, .5 + a.walk * .45), want = a.yaw + (scared ? a.dodge || 0 : 0), u = a.rb.get(0).linvel(), sp = Math.hypot(u.x, u.z); if (scared) a.scan = .1;
+    const firm = (y, r) => this.phys.ground({ x: p.x + Math.sin(y) * r, y: p.y, z: p.z + Math.cos(y) * r }, 1.5) !== null, open = y => firm(y, .3) && firm(y, .5 + a.walk * .45) && firm(y + .7, .42) && firm(y - .7, .42) /* room for its shoulders: or it walks along the edge, closer and closer */, want = a.yaw + (scared ? a.dodge || 0 : 0), u = a.rb.get(0).linvel(), sp = Math.hypot(u.x, u.z); if (scared) a.scan = .1;
     const turn = [0, .6, -.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, Math.PI].find(d => open(want + d)); a.halt = turn === undefined || !open(a.anim.yaw) || (sp > .3 && !firm(Math.atan2(u.x, u.z), .3 + sp * .4)); /* it can still slide towards an edge that it no longer looks at */ a.veer = turn || 0; if (!scared) { a.yaw = want + a.veer; if (turn === undefined) a.walk = 0; }
   }
   /** What a calm ape does next. */

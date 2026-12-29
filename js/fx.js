@@ -156,6 +156,7 @@ class Synth {
     if (k === 'stroke') { h(0, .32, 'bandpass', R(380, 620), R(240, 360), 1.2, .55); for (let i = 0; i < 4; i++) t(R(.02, .28), R(.03, .06), 'sine', R(300, 620), R(620, 1100), .06); }
     if (k === 'drip') { const f = R(900, 1700); t(0, .05, 'sine', f, f * 1.7, .16); t(.02, .10, 'sine', f * .6, f * 1.05, .08); for (const [a, g] of [[.16, .05], [.33, .025]]) t(a, .07, 'sine', f, f * 1.6, g); }
     if (k === 'bell') { for (const a of [0, .28]) for (const [f, g, l] of [[1318, .30, 1.1], [2637, .16, .7], [3956, .08, .4], [5290, .05, .25]]) t(a, l, 'sine', f, f * .998, g); h(0, .03, 'highpass', 5200, 3000, 1, .4); h(.28, .03, 'highpass', 5200, 3000, 1, .4); }
+    if (k === 'rattle') { for (let i = 0; i < 7; i++) { const a = i * R(.018, .034) + R(0, .01), f = R(1900, 4200); h(a, R(.025, .05), 'bandpass', f, f * .7, 9, R(.5, 1.1)); t(a, R(.07, .16), 'sine', f, f * .985, R(.05, .11)); } h(0, .22, 'bandpass', 900, 520, 2, .35); }
     if (k === 'steam') { h(0, 1.6, 'highpass', 2600, 5200, .7, .7); h(0, 1.3, 'bandpass', 900, 1700, 1, .35); } if (k === 'alarm') for (let i = 0; i < 3; i++) { t(i * .5, .24, 'square', 620, 640, .10); t(i * .5 + .25, .24, 'square', 470, 480, .10); t(i * .5, .48, 'sawtooth', 155, 157, .10); }
     if (k === 'gate') { t(0, 1.55, 'sawtooth', 38, 52, .30); h(0, 1.55, 'lowpass', 320, 200, 1.4, 1); for (let i = 0; i < 9; i++) h(i * .17 + R(0, .04), .06, 'bandpass', R(700, 1700), 500, 4, .5); }
     if (k === 'wheels') { for (const a of [0, .055]) { h(a, .045, 'bandpass', R(900, 1500), 420, 2, .8); t(a, .06, 'sine', 105, 60, .5); } } if (k === 'shriek') { h(0, 1.1, 'bandpass', R(2300, 2900), R(3200, 3900), 14, .9); t(0, 1.1, 'sawtooth', R(1150, 1350), R(1500, 1750), .035); }
@@ -167,7 +168,7 @@ class Synth {
     if (k === 'grab') h(0, .06, 'lowpass', 900, 300, 1, .6); if (k === 'slap') { h(0, .05, 'lowpass', 1500, 260, 1, .7); t(0, .06, 'sine', 120, 60, .3); } if (k === 'click') { t(0, .05, 'square', 900, 700, .12); } if (k === 'unlock') [523, 659, 784, 1046].forEach((f, i) => t(i * .09, .35, 'triangle', f, f, .3)); if (k === 'heal') { [392, 587, 784, 1175].forEach((f, i) => t(i * .06, .3, 'sine', f, f * 1.02, .3)); wet(4); } if (k === 'blades') { h(0, .25, 'bandpass', 2400, 6000, 4, .6); t(0, .5, 'sine', 3100, 2900, .08); } if (k === 'creak') t(0, .12, 'sawtooth', R(90, 160), R(70, 120), .06);
   }
 }
-const KINDS = ['punch', 'rip', 'smash', 'snap', 'stretch', 'squelch', 'crack', 'slam', 'die', 'slice', 'grab', 'slap', 'gun', 'chip', 'case', 'zap', 'clang', 'spawn', 'thump', 'heal', 'step', 'heart', 'bubble', 'sizzle', 'morph', 'splash', 'stroke', 'drip', 'bell', 'wheels', 'pop', 'squeak'], SAID = ['scream', 'yelp', 'whimper', 'wail', 'sob'], PITCH = [.88, 1.0, 1.12, 1.25], TAKES = 3, SHORT = 1.7, MOST = 28;
+const KINDS = ['punch', 'rip', 'smash', 'snap', 'stretch', 'squelch', 'crack', 'slam', 'die', 'slice', 'grab', 'slap', 'gun', 'chip', 'case', 'zap', 'clang', 'spawn', 'thump', 'heal', 'step', 'heart', 'bubble', 'sizzle', 'morph', 'splash', 'stroke', 'drip', 'bell', 'wheels', 'pop', 'squeak', 'rattle'], SAID = ['scream', 'yelp', 'whimper', 'wail', 'sob'], PITCH = [.88, 1.0, 1.12, 1.25], TAKES = 3, SHORT = 1.7, MOST = 28;
 const P_ = a => !!a?.positionX; // older browsers move a sound in another way
 export class Sound {
   start() {

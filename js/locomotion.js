@@ -11,6 +11,8 @@ export const SOAR = { speed: 6, fast: 11, grip: 7, hit: 1.6, wide: 240 }; // fly
  * drag: [slow, fast], stroke: how hard a hand pushes, max: as fast as strokes get you, speed and fast: with the stick or the keys, grip: how quickly you get to that speed.
  */
 export const SWIM = { line: .07, deep: .37, up: [1.7, .2, 1.25], hop: 4.1, drag: [.9, .66], stroke: .55, max: 3.6, speed: 2.3, fast: 3.5, grip: 3.2 };
+/** Hanging on a chain. g: how hard it pulls you down there, heavy: how much the chain weighs against you (so much of what your hand does moves you instead of the chain), push: how hard you can swing yourself on, fast: no further than this speed that way, max: nor any faster at all, drag: what you lose on your own, throw: how you fly off. */
+export const SWING = { g: 14, heavy: .55, push: 3.2, fast: 8.5, max: 12.5, drag: .05, throw: 1.06 };
 export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a second), and how long you must be off the ground first
 const T = () => new Vector3(), UPRIGHT = new Quaternion();
 
@@ -26,6 +28,7 @@ export class Locomotion {
     this.maxJump = 6.5; this.jumpMul = 1.12; this.armLength = 1.15;
     this.tilt = new Quaternion(); this.spin = [0, 0]; this.air = 0; this.levelling = false; // rolling over in the air
     this.events = []; this.water = null; /* the water you are in: swim() */ this.wet = 0; /* how much of you is in it (0 to 1) */ this.under = false; /* your head too */ this.fall = Infinity; /* no faster than this downwards */ this.fly = null; /* flying: how fast you want to go, and nothing pulls you down */ this.handsSolid = true; // off for mouse and keyboard
+    this.hang = [null, null]; // the chains you hold: grasp()
   }
   /**
    * Limp: neither your hands nor your feet move you. You look out of your own neck, wherever the rest of you lies, and only your real head still moves the view a little.
@@ -43,7 +46,7 @@ export class Locomotion {
     const lean = headL.clone().sub(L.base), n = lean.length(); if (n > LEAN) { lean.setLength(LEAN); L.base.copy(headL).sub(lean); }
     const c = n > 1e-5 && this.cast(L.at, lean, .09); if (c) lean.multiplyScalar(c.t * .95);
     L.view.copy(L.at).add(lean); this.offset.copy(L.view).sub(headL); L.offset.copy(this.offset);
-    this.vel.set(0, 0, 0); this.grounded = false; this.air = 0; this.lastHead = null; this.history.length = 0; this.events.length = 0;
+    this.vel.set(0, 0, 0); this.hang = [null, null]; this.grounded = false; this.air = 0; this.lastHead = null; this.history.length = 0; this.events.length = 0;
     handsL.forEach((p, i) => { const h = this.hands[i]; h.last = null; h.touching = false; h.pos.copy(p).add(this.offset); });
   }
   /**
@@ -80,7 +83,7 @@ export class Locomotion {
    * x: to the right, y: forwards (-1 to 1). headL: the head in rig space before this roll, yaw: where it looks. Call before update().
    */
   flip(dt, x, y, headL, yaw) {
-    const held = this.grounded || (!this.fly && (this.wet > .5 || this.hands.some(h => h.touching))); /* while you fly you stay the way you rolled, only the ground puts you upright */ this.air = held ? 0 : this.air + dt; const fly = this.air > FLY, was = this.tilt.clone(), a = 2 * Math.acos(Math.min(1, Math.abs(was.w)));
+    const held = this.grounded || this.hang.some(Boolean) || (!this.fly && (this.wet > .5 || this.hands.some(h => h.touching))); /* while you fly you stay the way you rolled, only the ground puts you upright */ this.air = held ? 0 : this.air + dt; const fly = this.air > FLY, was = this.tilt.clone(), a = 2 * Math.acos(Math.min(1, Math.abs(was.w)));
     if (held && a > .01) this.levelling = true; if (this.levelling) { this.spin = [0, 0]; this.tilt.slerp(UPRIGHT, 1 - Math.exp(-dt * 11)); if (a < .02) { this.tilt.identity(); this.levelling = false; } }
     else {
       const k = 1 - Math.exp(-dt * 10); this.spin = [this.spin[0] + ((fly ? x : 0) * SPIN - this.spin[0]) * k, this.spin[1] + ((fly ? y : 0) * SPIN - this.spin[1]) * k]; if (Math.abs(this.spin[0]) + Math.abs(this.spin[1]) < .01) return;
@@ -120,14 +123,34 @@ export class Locomotion {
     if (W.up > 0 && this.bump && h > -.2 && v.y < SWIM.hop) v.y = SWIM.hop; // up onto the edge
     const slow = Math.exp(-(SWIM.drag[0] + SWIM.drag[1] * v.length()) * s * dt); v.multiplyScalar(slow); if (Math.abs(h - SWIM.line) < .22 && Math.abs(v.y) < 1.2) v.y *= Math.exp(-dt * 2.6 * s);
   }
+  /** Hand i closes around a chain that hangs from a, s metres down it. at: where that is right now. */
+  grasp(i, a, at, s) { this.hang[i] = { a, s, x: at.clone(), v: this.vel.clone(), lost: 0 }; this.hands[i].touching = false; this.shoved = -1; }
+  /** Lets go of it. You fly on the way you were swinging. */
+  letGo(i) {
+    if (!this.hang[i]) return; this.hang[i] = null; const h = this.hands[i]; h.last = null; h.touching = false; if (this.hang.some(Boolean) || !this.history.length) return;
+    let t = 0; const v = T(); for (const [u, d] of this.history) { v.addScaledVector(u, d); t += d; } v.multiplyScalar(SWING.throw / t); if (v.length() > SWING.max) v.setLength(SWING.max); this.vel.copy(v);
+  }
+  /** Swings you on. w: which way you want to go, level (up to 1 long). It only pushes when you are already going there, so that every swing takes you a little higher. */
+  pump(dt, w) { if (w.lengthSq() < .02) return; const v = this.vel.dot(w) / w.length(); if (v > -.3 && v < SWING.fast) this.vel.addScaledVector(w, SWING.push * dt); }
+  /**
+   * What the chains in your hands make of your next step (move, which it changes): your hand and that link of the chain stay together, and the chain is only so long.
+   * raw: your real hands. free: nothing else pushes or pulls you, so your speed comes out of it as well.
+   */
+  dangle(dt, raw, move, free) {
+    const L = []; this.hang.forEach((h, i) => { if (h) { h.v.y -= SWING.g * dt; L.push({ h, p: raw[i], x: h.x.clone().addScaledVector(h.v, dt) }); } }); const mine = free ? SWING.heavy / (1 + SWING.heavy) : 0, gap = T();
+    const tight = ({ h, x }) => { gap.copy(x).sub(h.a); const d = gap.length(); if (d > h.s) x.copy(h.a).addScaledVector(gap, h.s / d); };
+    for (let n = 0; n < 12; n++) for (const c of L) { tight(c); gap.copy(c.x).sub(c.p).sub(move); move.addScaledVector(gap, mine); c.x.addScaledVector(gap, mine - 1); }
+    for (const c of L) { c.x.copy(c.p).add(move); tight(c); move.copy(c.x).sub(c.p); }
+    const v = move.length() / dt; if (v > SWING.max) move.multiplyScalar(SWING.max / v); if (free) this.vel.copy(move).multiplyScalar(Math.exp(-dt * SWING.drag) / dt);
+  }
   /** Somewhere else in one go, without anybody noticing: you keep your speed, your grip and whatever you were doing. */
-  shift(d) { this.offset.add(d); this.lastHead?.add(d); for (const h of this.hands) { h.last?.add(d); h.pos.add(d); } for (const L of [this.limp, this.held]) if (L) { L.at.add(d); L.view.add(d); L.offset.add(d); } this.jumps++; }
+  shift(d) { this.offset.add(d); this.lastHead?.add(d); for (const h of this.hands) { h.last?.add(d); h.pos.add(d); } for (const h of this.hang) if (h) { h.a.add(d); h.x.add(d); } for (const L of [this.limp, this.held]) if (L) { L.at.add(d); L.view.add(d); L.offset.add(d); } this.jumps++; }
   /** Upright at once, with the head where it is. */
   upright(headL) { this.offset.add(headL.clone().applyQuaternion(this.tilt)).sub(headL); this.tilt.identity(); this.spin = [0, 0]; this.levelling = false; }
   /** Knocked flying: for a moment your hands hold on to nothing. */
-  shove(v) { this.vel.copy(v); this.shoved = .32; this.history.length = 0; for (const h of this.hands) h.touching = false; }
+  shove(v) { this.hang = [null, null]; this.vel.copy(v); this.shoved = .32; this.history.length = 0; for (const h of this.hands) h.touching = false; }
   teleport(p, headLocal) {
-    this.jumps = (this.jumps || 0) + 1; this.tilt.identity(); this.spin = [0, 0]; this.air = 0; this.levelling = false;
+    this.jumps = (this.jumps || 0) + 1; this.hang = [null, null]; this.tilt.identity(); this.spin = [0, 0]; this.air = 0; this.levelling = false;
     this.offset.set(p.x - headLocal.x, p.y - headLocal.y, p.z - headLocal.z);
     this.vel.set(0, 0, 0); this.history.length = 0; this.lastHead = null; this.water = null; this.wet = 0; this.under = false; this.arms = null;
     for (const h of this.hands) { h.last = null; h.touching = false; }
@@ -152,15 +175,16 @@ export class Locomotion {
     this.events.length = 0;
     dt = Math.min(dt, .05);
     const head = headL.clone().add(this.offset);
-    const raw = handsL.map(h => {
+    this.off.forEach((gone, i) => { if (gone) this.hang[i] = null; }); const tied = i => !!this.hang[i];
+    const raw = handsL.map((h, i) => {
       const p = h.clone().add(this.offset), d = p.clone().sub(head);
-      if (d.length() > this.armLength) p.copy(head).add(d.setLength(this.armLength));
+      if (d.length() > this.armLength && !tied(i)) p.copy(head).add(d.setLength(this.armLength));
       return p;
     });
     if (!this.lastHead) { this.lastHead = head.clone(); for (const h of this.hands) h.last = null; }
     // A hand (re)starts from the head outwards, so it can never begin under the ground or inside a tree.
-    raw.forEach((p, i) => { const h = this.hands[i]; if (!h.last || h.last.y < this.floor(h.last.x, h.last.z) - .12) { h.last = this.reach(head, p); h.pos.copy(h.last); h.touching = false; } });
-    const start = this.offset.clone(), soft = raw.map((p, i) => { const s = this.soft(p) || this.shoved > 0 || (this.levelling && Math.abs(this.tilt.w) < .97), h = this.hands[i]; if (h.soft && !s) { h.last.copy(this.reach(head, p)); h.touching = false; } return h.soft = s; });
+    raw.forEach((p, i) => { const h = this.hands[i]; if (tied(i)) { h.last = p.clone(); return; } if (!h.last || h.last.y < this.floor(h.last.x, h.last.z) - .12) { h.last = this.reach(head, p); h.pos.copy(h.last); h.touching = false; } });
+    const start = this.offset.clone(), soft = raw.map((p, i) => { const s = tied(i) || this.soft(p) || this.shoved > 0 || (this.levelling && Math.abs(this.tilt.w) < .97), h = this.hands[i]; if (h.soft && !s) { h.last.copy(this.reach(head, p)); h.touching = false; } return h.soft = s; });
     // a tracking glitch must not fling the player
     raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(this.reach(head, p)); this.hands[i].touching = false; } });
 
@@ -183,7 +207,8 @@ export class Locomotion {
     for (const m of push) move.add(m);
     if (push.length === 2) move.multiplyScalar(.5);
     if (push.length) this.vel.set(0, 0, 0);
-    else { if (this.fly) this.vel.lerp(this.fly, 1 - Math.exp(-dt * (this.shoved > -.6 ? SOAR.hit : SOAR.grip))); else if (this.wet > 0) this.float(dt, head, raw, oars); else this.vel.y -= G * dt; if (this.vel.y < -this.fall) this.vel.y = -this.fall; move.addScaledVector(this.vel, dt); }
+    else { if (this.fly) this.vel.lerp(this.fly, 1 - Math.exp(-dt * (this.shoved > -.6 ? SOAR.hit : SOAR.grip))); else if (this.wet > 0) this.float(dt, head, raw, oars); else this.vel.y -= (this.hang.some(Boolean) ? SWING.g : G) * dt; if (this.vel.y < -this.fall) this.vel.y = -this.fall; move.addScaledVector(this.vel, dt); }
+    if (this.hang.some(Boolean)) this.dangle(dt, raw, move, !push.length);
 
     // keep head and body out of walls; headset motion counts too
     const headMove = head.clone().sub(this.lastHead).add(move);
@@ -206,7 +231,10 @@ export class Locomotion {
     const delta = this.offset.clone().sub(start);
 
     raw.forEach((p, i) => {
-      const h = this.hands[i]; p.add(delta);
+      const h = this.hands[i], c = this.hang[i]; p.add(delta);
+      if (c) { // the chain goes where the hand is, as far as it reaches. Something in between for too long, and it slips out of your hand
+        const was = c.x.clone(), d = T().copy(p).sub(c.a), l = d.length(); c.x.copy(p); if (l > c.s) c.x.copy(c.a).addScaledVector(d, c.s / l); c.v.copy(c.x).sub(was).divideScalar(dt); if (c.v.length() > SWING.max) c.v.setLength(SWING.max); c.lost = c.x.distanceTo(p) > .35 ? c.lost + dt : 0; h.last.copy(p); h.pos.copy(c.x); h.touching = false; if (c.lost > .3) this.letGo(i); return;
+      }
       if (!this.handsSolid || this.off[i] || soft[i] || slip) { h.last.copy(p); h.pos.copy(p); h.touching = false; return; }
       const s = this.sweep(h.last, p.clone().sub(h.last), HAND_R, true);
       if (s.hit) { now[i] = true; h.n.copy(s.hit); }

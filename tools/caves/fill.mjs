@@ -1,5 +1,5 @@
 // What stands, hangs, grows and lies around in the caves, from the top of the drop down to the mine. deep.mjs has the rest.
-import { Kit, mat, hex } from './kit.mjs'; import { HOLE, rails } from '../../js/caveplan.js'; import { C, M, gem, lit, beam, lantern, bracket, crate, barrel, shroom, shrooms, drip, ladder, walk, frame, board, cart, skull, bones, hat, pick, tnt } from './things.mjs'; import { railway, station, flooded, lavaCaves } from './deep.mjs'; import { gate, lab } from './lab.mjs';
+import { hung } from './ropes.mjs'; import { Kit, mat, hex } from './kit.mjs'; import { HOLE, rails } from '../../js/caveplan.js'; import { C, M, gem, lit, beam, lantern, bracket, crate, barrel, shroom, shrooms, drip, ladder, walk, frame, board, cart, skull, bones, hat, pick, tnt } from './things.mjs'; import { railway, station, flooded, lavaCaves } from './deep.mjs'; import { gate, lab } from './lab.mjs';
 const TAU = Math.PI * 2, SIGN = (c, r) => [c / 2, r / 4, (c + 1) / 2, (r + 1) / 4]; // the mine's signs: two next to each other, four rows
 export const yaw = n => Math.atan2(n[0], n[2]);
 
@@ -131,5 +131,5 @@ function mine(K, H, cast) {
 const DICE = { pool: 836829328, shards: 214300319, geode: -1247156750, mine: 1529682066, railway: 1012622290, station: -1705946470, flooded: -109940538, lavaCaves: -1743990694, gate: -1830653559, lab: -266684845 };
 export async function fill(cast) {
   const K = new Kit(11), H = helper(K, cast), lap = {}; const only = process.env.ONLY?.split(','); for (const f of [drop, pool, shards, geode, mine, railway, station, flooded, lavaCaves, gate, lab]) { if (only && !only.includes(f.name)) continue; const n = K.idx.length; if (DICE[f.name]) K.R.state(DICE[f.name]); await f(K, H, cast); lap[f.name] = (K.idx.length - n) / 3; }
-  console.log('       ', JSON.stringify(lap)); return K;
+  K.ropes = hung(cast); console.log('       ', JSON.stringify(lap)); return K;
 }
