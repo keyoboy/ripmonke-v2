@@ -21,8 +21,8 @@ const pc = onPC(navigator.userAgent), soon = (p, ms) => Promise.race([p, new Pro
 /** Copies of everything painted, for when a computer restarts its graphics. */
 export const keep = pc ? new Keep().start() : null;
 export const scene = new T.Scene(), renderer = await graphics();
-/** Keeps a computer awake while its browser gets the shaders ready. */
-export const patience = pc ? new Patience(renderer) : null; if (pc) renderer.debug.checkShaderErrors = /[?&]debug\b/.test(location.search); // every question has to wait for the graphics card
+/** Keeps the picture going while the browser gets shaders ready. */
+export const patience = new Patience(renderer, pc ? {} : { most: 15000, silent: 6000 }); renderer.debug.checkShaderErrors = /[?&]debug\b/.test(location.search); // every question has to wait for the graphics card
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); document.getElementById('view').append(renderer.domElement);
 export const camera = new T.PerspectiveCamera(78, 1, .04, 200);
 /** What the window shows while a PC headset is on. */
@@ -50,10 +50,12 @@ export async function openVR() {
   const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); power.moving = true; // a laptop with two graphics cards moves the picture to the one of the headset now
   try { await renderer.xr.setSession(s); } catch (e) { s.end().catch(() => {}); throw e; } finally { power.moving = false; } watch.open(); return s;
 }
+/** Draws the loading screen over everything that was drawn before: curtain.draw(ms). There is none in a browser. */
+export const curtain = { draw: null };
 /** The Store app's session, already showing the loading screen; null in a browser or when it could not start. */
 export const early = !launch.app ? Promise.resolve(null) : (async () => {
   try {
     if (!await navigator.xr?.isSessionSupported('immersive-vr')) return null; const s = await openVR(), room = loadingRoom(), cam = new T.PerspectiveCamera(78, 1, .04, 50);
-    renderer.setAnimationLoop(t => { room.tick(t); renderer.render(room.s, cam); }); document.body.dataset.loadingvr = '1'; return s;
+    renderer.setAnimationLoop(curtain.draw = t => { room.tick(t); renderer.render(room.s, cam); }); document.body.dataset.loadingvr = '1'; return s;
   } catch { return null; }
 })();

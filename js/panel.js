@@ -11,9 +11,14 @@ export class Panel {
     this.sx = metres; this.sy = metres * h / w;
     this.mesh = new T.Mesh(new T.PlaneGeometry(this.sx, this.sy), new T.MeshBasicMaterial({ map: this.tex, transparent: true, fog: false, toneMapped: false }));
     const back = new T.Mesh(new T.BoxGeometry(this.sx * .975, this.sy * .975, .014), new T.MeshBasicMaterial({ color: 0x080302, fog: false })); back.position.z = -.0085; this.mesh.add(back);
-    this.items = []; this.hot = null; this.armed = [true, true]; this.wait = 0; this.draw = () => {}; let first = true; ink(() => { if (!first) this.refresh(); first = false; });
+    this.old = false; this.spots = []; this.mesh.onBeforeRender = () => { if (this.old) this.refresh(); }; this.hot = null; this.armed = [true, true]; this.wait = 0; this.draw = () => {}; let first = true; ink(() => { if (!first) this.refresh(); first = false; });
   }
-  refresh() { this.items = []; const x = this.x; x.clearRect(0, 0, this.w, this.h); x.drawImage(backdrop(this.w, this.h), 0, 0); this.draw(this); this.tex.needsUpdate = true; }
+  /** What can be pressed on it right now. */
+  get items() { if (this.old) this.refresh(); return this.spots; }
+  set items(L) { this.spots = L; }
+  /** Something it shows is different now. Painting a big board takes a while, so it waits until somebody looks at it, however often that happens until then. */
+  later() { this.old = true; }
+  refresh() { this.old = false; this.spots = []; const x = this.x; x.clearRect(0, 0, this.w, this.h); x.drawImage(backdrop(this.w, this.h), 0, 0); this.draw(this); this.tex.needsUpdate = true; }
   text(s, x, y, size, col = C.text, align = 'left', max) { words(this.x, s, x, y, size * 1.08, col, { align, max }); }
   title(s, size = 62) { const c = this.x; wet(c, s, this.w / 2, 61, size * 1.02, C.blood, { max: this.w - 110 }); smear(c, 46, this.w - 46, 118, 6); }
   /** A dark hole to show or type something in. */
@@ -21,7 +26,7 @@ export class Panel {
   button(id, label, x, y, w, h, fn, o = {}) {
     const hot = this.hot === id && !o.disabled, runs = !o.disabled && (hot || WET.includes(o.fill)) && !(hot && o.fill && !WET.includes(o.fill)); slab(this.x, x, y, w, h, o.disabled ? { fill: '#100807', stroke: '#34201b' } : { fill: hot && (!o.fill || WET.includes(o.fill)) ? (o.fill === C.kill ? '#e0251a' : C.pick) : o.fill || C.panel, stroke: hot ? '#ffd9c4' : o.stroke || (WET.includes(o.fill) ? '#e0382a' : C.line), wet: runs, glow: hot });
     if (label) this.text(label, o.align === 'left' ? x + 24 : x + w / 2, y + h / 2, o.size || 38, o.disabled ? '#75594c' : hot && !o.fill ? '#fff' : o.col || C.text, o.align || 'center', w - 24 - (o.pad || 0));
-    if (!o.disabled) this.items.push({ id, x, y, w, h, fn });
+    if (!o.disabled) this.spots.push({ id, x, y, w, h, fn });
   }
   /** note: what it does, in small letters below. */
   toggle(id, label, y, on, fn, { h = 92, size = 38, note } = {}) {

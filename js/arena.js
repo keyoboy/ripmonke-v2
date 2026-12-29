@@ -62,7 +62,7 @@ export class Arena {
     if (a !== was) { this.touring = false; g.fx.moved(); this.heights.clear(); } this.area = a; this.cool = 1.2; g.turnTo(s.yaw, s.p); g.lobby.visible = a === 'forest'; for (const [k, p] of Object.entries(this.places)) p.g.visible = k === a;
     g.scene.background = P ? new T.Color(P.bg) : this.sky.bg; g.scene.fog = P ? (P.fog ? new T.FogExp2(P.bg, P.fog) : null) : this.sky.fog; this.veil.material.color.set(a === 'blackout' ? 0 : 0xffffff); this.veil.material.opacity = 1; if (was !== a) { g.sound.play('portal'); g.buzz(0, .7, 140); g.buzz(1, .7, 140); } this.held = HOLD; g.whole(true); this.quitAt = 0; this.wish = null; if ((a === 'caves') !== (was === 'caves')) this.caves.here(a === 'caves'); g.moved();
   }
-  /** A computer may still be getting the shaders of a new map ready. It stays dark until the picture is complete, but not for ever. */
+  /** The shaders of a new map may still be on their way. It stays dark until the picture is complete, but not for ever. */
   hold(dt) {
     if (!(this.held > 0)) return false; if (this.g.whole()) { this.held = 0; return false; } this.held -= dt; const v = this.veil.material; v.opacity = 1; v.color.lerp(NIGHT, Math.min(1, dt * 5)); return true;
   }

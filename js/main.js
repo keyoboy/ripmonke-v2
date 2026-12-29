@@ -10,7 +10,7 @@ import { scanner } from './scanner.js';
 import { reportBoard } from './report.js';
 import { Account } from './account.js';
 import { gesture, ease } from './fingers.js';
-import { launch, scene, renderer, camera, openVR, early, power, watch, adapt, keep, patience } from './stage.js';
+import { launch, scene, renderer, camera, openVR, early, curtain, power, watch, adapt, keep, patience } from './stage.js';
 import { Pace } from './power.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
@@ -63,10 +63,10 @@ const forest = buildForest(scene, phys, lobby, asset); let arena = null; const f
 const shadows = () => { const n = power.now.shadow; renderer.shadowMap.enabled = n > 0; scene.traverse(o => { if (o.isDirectionalLight && o.castShadow && n && o.shadow.mapSize.x > n) { o.shadow.mapSize.setScalar(n); o.shadow.map?.dispose(); o.shadow.map = null; } }); renderer.shadowMap.needsUpdate = true; };
 /** Everything painted comes back from its copies. When it went wrong so early that some have none, only starting again helps. */
 const repaint = () => keep?.back().then(n => { if (!n || net.role !== 'solo') return; const last = +sessionStorage.getItem('rm2-again') || 0; if (Date.now() - last > 60000) { sessionStorage.setItem('rm2-again', Date.now()); location.reload(); } }).catch(e => console.warn('painting again', e));
-const rest = {}, NONE = new Set(); if (patience?.on) scene.add(meanwhile(looks())); // rest: the shaders of everything that is not in the first picture
+const rest = {}, NONE = new Set(), isPC = onPC(navigator.userAgent); // rest: the shaders of everything that is not in the first picture, see warm()
 renderer.shadowMap.autoUpdate = false; shadows(); power.watch(renderer, () => { lighten(); shadows(); repaint(); }); renderer.domElement.addEventListener('webglcontextlost', () => { keep?.gone(); Object.assign(rest, { done: false, list: null, wait: [] }); const s = renderer.xr.getSession(); if (s && watch.pc && !power.moving) { s.end().catch(() => {}); $('note').textContent = 'Your graphics card stopped for a moment. Click Enter VR to go back in.'; } }); // nothing can be shown in the headset any more
 const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, height, asset, wallet, i => { attire(true); const { slot } = ITEMS[i] || {}; if ((slot === 'left' || slot === 'right') && wallet.on(i)) say(input.vr ? 'SQUEEZE IT WITH YOUR OTHER HAND TO HOLD IT' : 'PRESS G TO HOLD IT', 5); }, sound); phys.step(STEP);
-const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset);
+const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset); const message = t => { const o = nameTag(t, true); o.material.depthTest = false; o.material.fog = false; o.renderOrder = 51; /* above every veil */ o.scale.multiplyScalar(1.5); return o; }; scene.add(meanwhile([...looks(), [flesh.mat, false, 3]], [message(''), nameTag('')]));
 fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P = asset.meshes.face_skin.geo.pos; let z = -9; for (let i = 0; i < P.length; i += 3) if (Math.hypot(P[i] - x, P[i + 1] - y) < .05) z = Math.max(z, P[i + 2]); return [x, y - .012, (z > 0 ? z : asset.meshes[n].center[2] + .03) + .004]; }); // where tears start
 
 const storm = new Storm({ scene, sound, buzz, floor: (x, z, y) => floorAt(x, z, y), sparks: fx.sparks });
@@ -228,7 +228,7 @@ let film = null, voice = null, talk, op = null, desktop, board, menu, pad, repor
 const wipe = () => { asked.length = 0; carry.clear(); clips.clear(); sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); flesh.clear(); };
 const over = () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0, mine()); furs.clear(); look(0, outfit()); arena.reset(); }; // back from somebody else's room
 const net = new Net({
-  changed: () => { if (ready) meet(); board?.refresh(); menu?.refresh(); arena?.places.monster?.pc.refresh(); desktop?.refresh(); talk?.refresh(); }, call: c => { if (voice) voice.ring(c); else c.close(); }, joined: (id, name) => addPlayer(id, name), left: id => { if (!ice) dropPlayer(id); }, pose: setPose, wear: look,
+  changed: () => { if (ready) meet(); for (const p of [board, menu, arena?.places.monster?.pc, desktop, talk]) p?.later(); }, call: c => { if (voice) voice.ring(c); else c.close(); }, joined: (id, name) => addPlayer(id, name), left: id => { if (!ice) dropPlayer(id); }, pose: setPose, wear: look,
   heal: healFor, shoot: (id, m) => { const p = players.get(id), sane = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), h = m.h ? 1 : 0; if (!p?.ready || !p.flags[h ? 'gunR' : 'gunL'] || limp(id) || broken(id).gone[h] || !sane(m.p) || !sane(m.d) || V(...m.d).length() < .5 || V(...m.p).distanceTo(p.cur.head.p) > 3.5) return; bullet(hands, { p: V(...m.p), d: V(...m.d), player: id, i: h, hurt: p.flags.hurt }); }, game: (id, m) => arena.asked(id, m),
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
   cam: (id, m) => { tripods.hear(id, m); net.cast(tripods.all.has(id) ? { t: 'cam', d: m.d, s: m.s, f: m.f, r: m.r, id } : { t: 'cam', id }); },
@@ -261,7 +261,7 @@ const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.
   if (suited !== acct.suit && acct.state === 'ok') { suited = acct.suit; state.shape = null; if (net.role !== 'client') reshape(net.me, mine()); if (input.playing) say(suited ? `A MODERATOR TURNED YOU INTO ${['', 'GIGAMONK', 'THRAGG'][suited]}!` : 'YOU ARE AN APE AGAIN', 5); } // a room hears it from your card
   if (warded !== acct.ward && acct.state === 'ok') { warded = acct.ward; if (warded && net.role !== 'client') shield(net.me); if (input.playing) say(warded ? 'A MODERATOR MADE YOU INVINCIBLE!' : 'YOU ARE NOT INVINCIBLE ANY MORE', 5); }
   if (opped !== acct.op) { opped = acct.op; if (!opped) shutOp(); if (input.playing && acct.state === 'ok') say(opped ? `A MODERATOR GAVE YOU THE OP MENU! PRESS ${pads.name('menu', input.vr)}` : 'THE MODERATORS TOOK THE OP MENU BACK', 8); op?.refresh(); }
-  if (asking && acct.mod) letIn(); else if (asking && acct.asked === 'no') { say(acct.last ? 'THE MODERATORS SAID NO. THAT WAS YOUR LAST REQUEST' : 'THE MODERATORS SAID NO. YOU CAN ASK ONE MORE TIME', 6); sound.play('deny'); } asking = acct.asked === 'ask' && !acct.mod; attire(); board?.refresh(); reports?.refresh(); pad?.refresh();
+  if (asking && acct.mod) letIn(); else if (asking && acct.asked === 'no') { say(acct.last ? 'THE MODERATORS SAID NO. THAT WAS YOUR LAST REQUEST' : 'THE MODERATORS SAID NO. YOU CAN ASK ONE MORE TIME', 6); sound.play('deny'); } asking = acct.asked === 'ask' && !acct.mod; attire(); for (const p of [board, reports, pad]) p?.later();
 } });
 // a card that somebody copied opens nothing, and an old one may say more than its owner may still do
 if (acct.on) { net.gate = async (c, ask) => { const o = await acct.read(c); if (!o) return null; const { gone, off, deop } = await acct.check([o.p], o.m ? [o.p] : [], o.o ? [o.p] : []); if (deop.length) o.o = 0; if (gone.includes(o.p) || (o.pub && !await acct.owns(o, ask, net.peer?.id))) return null; return { ...o, m: o.pub && !off.includes(o.p) ? o.m : 0, o: o.pub ? o.o : 0 }; }; net.prove = (n, room) => acct.sign(`${n} ${room}`); net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
@@ -271,7 +271,7 @@ const shutMenu = () => { state.unlocked = false; attire(); if (menu) menu.mesh.v
 /** Without the OP menu there is no hammer and no pull. */
 const shutOp = () => { state.pull = false; state.hammer = -1; pull?.clear(); if (op) op.mesh.visible = false; };
 const become = s => { state.shape = s; order({ do: 'model', s }); };
-const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.refresh(); };
+const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.later(); };
 const pidOf = c => { try { return JSON.parse(atob(c.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).p; } catch { return ''; } };
 setInterval(async () => { if (acct.on && ['host', 'client'].includes(net.role)) { const all = [...net.peers.values()].filter(P => P.pid), { gone, struck, off, deop } = await acct.check(all.map(P => P.pid), all.filter(P => P.mod).map(P => P.pid), all.filter(P => P.op).map(P => P.pid)), plain = gone.filter(p => !struck.includes(p)); if (plain.length) net.expel(plain); for (const P of all) if (struck.includes(P.pid)) smite(P.id); if (off.length) net.demote(off); if (deop.length) net.deop(deop); } }, params.has('debug') && local8 ? 3000 : 45000);
 function mirrorOp(id, op) {
@@ -305,7 +305,7 @@ op = opMenu(state, { vr: () => input.vr, alone: () => !state.unlocked, playing: 
   pull: () => { state.pull = !state.pull; if (!state.pull) pull.clear(); else if (!net.others().length) say('NOBODY ELSE IS HERE YET', 3); },
   hammer: i => { state.hammer = state.hammer === i ? -1 : i; smack.wait = HAMMER.rest; if (state.hammer < 0) return; state[i ? 'gunR' : 'gunL'] = false; menu.refresh(); sound.play('clang', me.hands[i].p, .8); buzz(i, .9, 120); say('CAREFUL: WHOEVER IT TOUCHES IS BANNED', 4); },
 }); op.mesh.visible = false; scene.add(op.mesh); const shutMenus = () => { menu.mesh.visible = op.mesh.visible = false; };
-let hint = null; const unsay = () => { scene.remove(hint); hint.material.map.dispose(); hint.material.dispose(); hint = null; }, say = (t, s = 6) => { if (hint) unsay(); hint = nameTag(t, true); hint.material.depthTest = false; hint.material.fog = false; hint.renderOrder = 51; /* above every veil */ hint.scale.multiplyScalar(1.5); hint.userData.t = s; scene.add(hint); };
+let hint = null; const unsay = () => { scene.remove(hint); hint.material.map.dispose(); hint.material.dispose(); hint = null; }, say = (t, s = 6) => { if (hint) unsay(); hint = message(t); hint.userData.t = s; scene.add(hint); };
 /** The OP menu stands to the right of the mod menu like the page of an open book, turned towards you. */
 const beside = () => { const m = menu.mesh, x = V(1, 0, 0).applyQuaternion(m.quaternion).multiplyScalar(menu.sx / 2 + .008), q = op.mesh.quaternion.copy(m.quaternion).multiply(new T.Quaternion().setFromAxisAngle(UP, input.vr ? -.5 : -.3)); op.mesh.position.copy(m.position).add(x).add(V(op.sx / 2, 0, 0).applyQuaternion(q)); };
 function toggleMenu() {
@@ -329,7 +329,7 @@ const warm = (W, skip) => {
   if (wait.length < 4 && W.list.length) { const had = new Set(P), n = P.length; renderer.compile({ traverse: f => { while (W.list.length && P.length === n) f(W.list.pop()); }, traverseVisible: () => { /* the lights come from the scene */ } }, camera, scene); for (const p of P) if (!had.has(p)) wait.push(p); }
   return !W.list.length && !wait.length;
 };
-arena = new Arena({ whole: fresh => { if (fresh && patience) { patience.quiet = 0; Object.assign(rest, { done: false, list: null }); } /* another map has other lights, and every shader is made for its lights */ return patience?.calm ?? true; }, inView: v => inView(v), avatar: id => avatarOf(id), scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, pockets: () => pockets, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, ward: id => sim.ward(id), renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (...a) => sim.flood(...a), bathe: (...a) => sim.bathe(...a), haul: (...a) => sim.haul(...a), pass: (...a) => sim.pass(...a), warm, apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; if (op) op.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
+arena = new Arena({ whole: fresh => { if (fresh) { patience.quiet = 0; Object.assign(rest, { done: false, list: null, since: performance.now(), skip: new Set([lobby, ...Object.values(arena.places).map(P => P.g)].filter(g => !g.visible)) }); } /* another map has other lights, and every shader is made for its lights */ return patience.calm && (rest.done || patience.on && (isPC || performance.now() - rest.since > 3000)); /* each one costs a headset a picture, so it stays dark a little longer for those you don't see yet. Without patience the game stands still for every one, so then it waits for all of them */ }, inView: v => inView(v), avatar: id => avatarOf(id), scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, pockets: () => pockets, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, ward: id => sim.ward(id), renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (...a) => sim.flood(...a), bathe: (...a) => sim.bathe(...a), haul: (...a) => sim.haul(...a), pass: (...a) => sim.pass(...a), warm, apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; if (op) op.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
 function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
 // the camera sees your whole body, hats and all, but not the things that only float in front of you
 film = new Camera({ renderer, scene, me, sound, say, vr: () => input.vr, cast: phys.cast, here: p => areaAt(p.y) === arena.area, tell: m => { if (net.role === 'client') net.send(m); else if (net.role === 'host') net.cast({ ...m, id: 0 }); }, hand: () => (loco.off[0] ? (loco.off[1] ? -1 : 1) : 0), up: () => UP.clone().applyQuaternion(loco.tilt), cam: () => (myAvatar.cam?.g.visible ? myAvatar.cam : null), dress: view => {
@@ -626,9 +626,9 @@ function frame(now, xr, spare) {
   forest.shadeMesh.visible = arena.area !== 'blackout';
   if (!spare && !input.vr && !document.hidden && !film.rec && (!params.has('debug') || params.has('pace'))) pace.tick(dt);
   if (!spare) film.tick(dt, wait, yawOf(me.head.q));
-  renderer.render(scene, camera); if (!spare) watch.tick(dt, me.head); if (patience?.on && !rest.done && patience.calm) rest.done = warm(rest, NONE); // what you have not looked at yet
+  renderer.render(scene, camera); if (!spare) watch.tick(dt, me.head); if (!rest.done && patience.calm) rest.done = warm(rest, rest.skip || NONE); // what you have not looked at yet
 }
-renderer.setAnimationLoop((now, xr) => { frame(now, xr); drawn = performance.now(); });
+renderer.setAnimationLoop((now, xr) => { frame(now, xr); curtain.draw?.(now); /* in the Store app, until everything is there */ drawn = performance.now(); });
 // Browsers stop drawing a hidden tab or a headset that was taken off. Friends still need the apes to move,
 // so a small worker (its timer is not slowed down) keeps the game going meanwhile.
 let rested = 0;
@@ -643,15 +643,16 @@ addEventListener('pagehide', e => { if (!e.persisted) net.stop(); });
 function unseen() { return document.hidden && !(input.vr && watch.pc); }
 function hush() { const c = sound.c; if (!c) return; if (unseen() || input.wait && net.role === 'solo') c.suspend(); else c.resume(); }
 document.addEventListener('visibilitychange', hush);
-const begin = () => { input.playing = true; $('title').hidden = true; sound.start(); setTimeout(() => clips.fetch(), 5000); };
+const begin = () => { input.playing = true; curtain.draw = null; $('title').hidden = true; sound.start(); setTimeout(() => clips.fetch(), 5000); };
 $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
 if (power.level) { const b = $('full'); b.hidden = false; b.onclick = () => { power.keep(0); location.reload(); }; }
 const vr = $('vr');
-const seekVR = async () => { const h = await findHeadset(navigator.xr); if (h.ok) { await adapt(); if (patience && !patience.calm) { vr.textContent = 'Getting ready…'; await patience.settle(); } } vr.textContent = h.ok ? 'Enter VR' : 'Try VR again'; vr.disabled = false; $('note').textContent = h.ok ? '' : headsetHelp(navigator.userAgent, h.why); return h.ok; };
-if (patience) await patience.settle(60000, (n, of) => { $('load').textContent = `Getting the graphics ready… ${n} of ${of}. The first time takes longest.`; }); // the page stays awake meanwhile
+const seekVR = async () => { const h = await findHeadset(navigator.xr); if (h.ok) { await adapt(); if (!patience.calm) { vr.textContent = 'Getting ready…'; await patience.settle(); } } vr.textContent = h.ok ? 'Enter VR' : 'Try VR again'; vr.disabled = false; $('note').textContent = h.ok ? '' : headsetHelp(navigator.userAgent, h.why); return h.ok; };
+// The page stays awake meanwhile. A headset gets everything ready now, so that nothing is left for the middle of a game. On a computer one shader can take a second, so what is not in the first picture comes while you play, on the side
+const many = () => (rest.done || isPC && patience.on ? 0 : (rest.list?.length ?? 1) + (rest.wait?.length || 0)); await patience.settle(isPC ? 60000 : 25000, (n, of) => { $('load').textContent = `Getting the graphics ready… ${n} of ${of}. The first time takes longest.`; }, many);
 const can = await seekVR(); navigator.xr?.addEventListener?.('devicechange', seekVR); // Quest Link may start after this page did
 $('desk').disabled = false; $('load').hidden = true;
-$('pcvr').hidden = !onPC(navigator.userAgent);
+$('pcvr').hidden = !isPC;
 const enter = async (from = openVR) => { const was = vr.textContent, late = watch.pc && setTimeout(() => { $('note').textContent = 'Put your headset on and wait. The first start can take a minute.'; }, 5000); vr.disabled = true; vr.textContent = 'Starting VR…'; try { const s = await from(); if (!s) return false; begin(); hush(); $('note').textContent = ''; if (watch.pc) { $('watching').hidden = false; setTimeout(() => { $('watching').hidden = true; }, 9000); } if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { film.stop(); film.hide(); input.playing = false; menu.mesh.visible = talk.mesh.visible = false; $('title').hidden = false; $('paused').hidden = $('watching').hidden = true; size(); setTimeout(hush, 50); }); return true; } catch (e) { $('note').textContent = vrTrouble(e, navigator.userAgent); return false; } finally { clearTimeout(late); vr.disabled = false; vr.textContent = was; } };
 addEventListener('keydown', e => { if (e.code === 'Escape' && input.vr) renderer.xr.getSession()?.end().catch(() => {}); }); // from the keyboard of the computer
 vr.onclick = async () => {
