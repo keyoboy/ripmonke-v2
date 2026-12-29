@@ -127,7 +127,9 @@ function mine(K, H, cast) {
   H.stand(-73.6, 15.4, 7, .4, k => { grow(K, { p: k.world(0, 0, 0), n: [0, 1, .1] }, 9, 1.5, .17, [C.amber, C.amber], { power: 3 }); }); H.stand(-24.6, 71.6, 6.6, -1.6, k => { crate(k, .5, { open: true }); for (let i = 0; i < 16; i++) k.lump(.08, R(-.18, .18), .34 + R(0, .08), R(-.18, .18), M.ore); k.at([.6, 0, .2], 1, q => { bones(q, 6); q.at([.1, .02, 0], 1, t => skull(t)); }); k.at([.2, 0, .6], 0, q => lantern(q, { power: 3 })); });
 }
 
+/** Where the dice stand when a part begins. So a change in one part leaves everything in the others where it was. */
+const DICE = { pool: 836829328, shards: 214300319, geode: -1247156750, mine: 1529682066, railway: 1012622290, station: -1705946470, flooded: -109940538, lavaCaves: -1743990694, gate: -1830653559, lab: -266684845 };
 export async function fill(cast) {
-  const K = new Kit(11), H = helper(K, cast), lap = {}; const only = process.env.ONLY?.split(','); for (const f of [drop, pool, shards, geode, mine, railway, station, flooded, lavaCaves, gate, lab]) { if (only && !only.includes(f.name)) continue; const n = K.idx.length; await f(K, H, cast); lap[f.name] = (K.idx.length - n) / 3; }
+  const K = new Kit(11), H = helper(K, cast), lap = {}; const only = process.env.ONLY?.split(','); for (const f of [drop, pool, shards, geode, mine, railway, station, flooded, lavaCaves, gate, lab]) { if (only && !only.includes(f.name)) continue; const n = K.idx.length; if (DICE[f.name]) K.R.state(DICE[f.name]); await f(K, H, cast); lap[f.name] = (K.idx.length - n) / 3; }
   console.log('       ', JSON.stringify(lap)); return K;
 }

@@ -20,7 +20,7 @@ export function tunnel(L, o = {}) {
   const S = L.slice(1).map((b, i) => { const a = L[i], X = b[0] - a[0], Z = b[2] - a[2]; return { a, b, X, Z, l: X * X + Z * Z || 1e-9 }; }), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const [x, y, z, w, h] of L) { [x - w, y - .5, z - w].forEach((v, i) => { lo[i] = Math.min(lo[i], v); }); [x + w, y + h, z + w].forEach((v, i) => { hi[i] = Math.max(hi[i], v); }); }
   let fy = 0; const shape = (x, y, z) => { // looks for the piece that is closest, up and down count too: tunnels wind over themselves
     let best = 1e9; for (const s of S) { const t = clamp(((x - s.a[0]) * s.X + (z - s.a[2]) * s.Z) / s.l), f = mix(s.a[1], s.b[1], t), w = mix(s.a[3], s.b[3], t), h = mix(s.a[4], s.b[4], t), u = Math.hypot(x - s.a[0] - s.X * t, z - s.a[2] - s.Z * t) / w, v = (y - f - h * .42) / (h * .58), q = Math.sqrt(u * u + v * v), d = (q - 1) * Math.min(w, h * .58); if (d < best) { best = d; fy = f; } } return best; };
-  return { ...box(lo, hi), rough: .55, bumpy: .5, k: .7, ...o, shape, floor: () => fy, ends: [L[0], L.at(-1)] };
+  return { ...box(lo, hi), rough: .55, bumpy: .5, k: .7, ...o, shape, floor: () => fy, ends: [L[0], L.at(-1)], line: L };
 }
 /** Straight down: [height, radius] from the top. */
 function bore(x0, z0, L, o) { const R = Math.max(...L.map(l => l[1])); return { ...box([x0 - R, L.at(-1)[0], z0 - R], [x0 + R, L[0][0] + 2, z0 + R]), rough: 1, bumpy: 0, k: .1, ...o, shape: (x, y, z) => { const r = lerpList(L, y), a = smooth(98, 84, y), d = Math.hypot(x - x0 - a * .7 * Math.sin(y * .11), z - z0 - a * .7 * Math.cos(y * .083)); return Math.max(d - r, L.at(-1)[0] - y); }, floor: () => -1e3 }; }
@@ -63,7 +63,7 @@ export const VOIDS = [
   hall([23.5, -26, 7], [11, 6.8, 9], -30.02, { bumpy: .3 }), hall([22.4, -26.6, 17.5], [2.6, 2.3, 4], -28.6, { rough: .5 }),
   tunnel([[31, -30, 10.4, 2, 3.4], [36.5, -29.9, 8.6, 2, 3.4], [41, -29.8, 5, 2.2, 3.6]]),
   ...cavern([54, -25.4, 9], [19, 12, 16], drowned, 47, 7, { rough: 1.15 }), hall([62.5, -26, 18], [12, 9.4, 10.5], drowned),
-  tunnel([[64.5, -39, 21, 2, 3.2], [69, -38.8, 27, 1.6, 2.7], [73, -38.2, 32.6, 1.6, 2.7], [72.4, -36, 38.4, 1.9, 3.2], [70.5, -32.6, 42.4, 2.2, 3.6]]), hall([69, -29, 44.6], [6, 4.2, 5.4], (x, z) => -29.9 - 3.6 * smooth(3.4, 1.2, far(x, z, 70.6, 42.2))),
+  tunnel([[60.5, -36.4, 16.2, 2.2, 3.2], [64.5, -37.4, 21, 2.2, 3.4], [69, -38.8, 27, 1.7, 2.8], [73, -38.2, 32.6, 1.6, 2.7], [72.4, -36, 38.4, 1.9, 3.2], [70.5, -32.6, 42.4, 2.2, 3.6]]), hall([69, -29, 44.6], [6, 4.2, 5.4], (x, z) => -29.9 - 3.6 * smooth(3.4, 1.2, far(x, z, 70.6, 42.2))),
   tunnel([[50, -29.8, -5, 2, 3.4], [47, -30.6, -13, 1.7, 3.1], [49.4, -33.6, -20, 1.7, 3.1], [46, -37.2, -26.4, 1.8, 3.2], [42.4, -39.2, -31.6, 2.2, 3.8]]),
   ...cavern([39, -33.6, -46.5], [22.5, 14.5, 19], embers, 58, 7, { rough: 1.5, kind: 'column' }), hall([21, -34.4, -55], [13, 10, 12], embers, { rough: 1.3, kind: 'column' }),
   tunnel([[15.5, -39.2, -57, 2.6, 4.6], [9, -39.05, -58, 3, 4.8]], { rough: .4, bumpy: .2 }), room([8.6, -36, -58], [5.4, 3.4, 4.4], 1, -39.02, { rough: .4, bumpy: .1, k: .4 }),
@@ -90,7 +90,9 @@ const BOULDERS = []; { const R = random(4242), halls = VOIDS.filter(v => v.hi[0]
   const v = R.pick(halls), x = R(v.lo[0], v.hi[0]), z = R(v.lo[2], v.hi[2]), f = v.floor(x, z), r = R(.5, 1) ** 2.2 * 2.6; if (inWay(x, f, z, r)) continue; const d = Math.min(...halls.filter(h => Math.abs(h.floor(x, z) - f) < .1).map(h => h.shape(x, f + .8, z))); if (d > -.4 || d < -3.6 - r) continue; if (BOULDERS.some(b => Math.hypot(b.x - x, b.z - z) < (b.r + r) * .8)) continue;
   const a = R(0, 6.28), sx = r * R(.8, 1.3), sy = r * R(.6, 1), sz = r * R(.8, 1.2), y = f + sy * R(.05, .45); BOULDERS.push({ x, z, r, lo: [x - r * 1.5, y - r * 1.5, z - r * 1.5], hi: [x + r * 1.5, y + r * 1.5, z + r * 1.5], k: .22, rough: 0, dist: (px, py, pz) => { const X = px - x, Y = py - y, Z = pz - z, u = (X * Math.cos(a) + Z * Math.sin(a)) / sx, w = (Z * Math.cos(a) - X * Math.sin(a)) / sz, q = Math.hypot(u, Y / sy, w); const e = (q - 1) * Math.min(sx, sy, sz); return e > 1.5 ? e : e + Math.min(.5, r * .34) * facets(px * .9 / Math.min(1.5, r) + a, py * .9 / Math.min(1.5, r), pz * .9 / Math.min(1.5, r)); } });
 } }
-const LO = 3, SOLIDS = [...PILLARS, ...BOULDERS], all = [...VOIDS, ...SOLIDS]; for (const p of all) { p.lo = p.lo.map(x => x - LO); p.hi = p.hi.map(x => x + LO); }
+/** No boulder in a tunnel, nor in front of one: they would look like dead ends. */
+const free = b => !VOIDS.some(v => v.line?.some((p, i, L) => { if (!i) return false; const a = L[i - 1], X = p[0] - a[0], Z = p[2] - a[2], t = clamp(((b.x - a[0]) * X + (b.z - a[2]) * Z) / (X * X + Z * Z || 1)); return Math.abs((b.lo[1] + b.hi[1]) / 2 - mix(a[1], p[1], t)) < 4 && Math.hypot(b.x - a[0] - X * t, b.z - a[2] - Z * t) < mix(a[3], p[3], t) + .5 + b.r * 1.3; }));
+const LO = 3, SOLIDS = [...PILLARS, ...BOULDERS.filter(free)], all = [...VOIDS, ...SOLIDS]; for (const p of all) { p.lo = p.lo.map(x => x - LO); p.hi = p.hi.map(x => x + LO); }
 export const BOUNDS = { lo: [-80, -49, -76], hi: [80, 107, 80] };
 /** What there is to look at inside a box. */
 export const near = (lo, hi) => [VOIDS, SOLIDS].map(L => L.filter(p => p.lo.every((v, i) => v <= hi[i] && p.hi[i] >= lo[i])));

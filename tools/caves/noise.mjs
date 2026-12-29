@@ -16,7 +16,7 @@ export const ridged = (x, y, z, n = 3) => { let s = 0, a = .55; for (let i = 0; 
 export const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; }, smax = (a, b, k) => -smin(-a, -b, k);
 /** The same random numbers for the same seed. */
-export const random = seed => { let s = seed >>> 0 || 1; const r = () => { s = Math.imul(s ^ (s >>> 15), 2246822519) ^ Math.imul(s ^ (s >>> 13), 3266489917); s ^= s >>> 16; return (s >>> 0) / 4294967296; }; const f = (a = 0, b = 1) => a + r() * (b - a); f.pick = l => l[Math.floor(r() * l.length)]; f.int = (a, b) => a + Math.floor(r() * (b - a + 1)); return f; };
+export const random = seed => { let s = seed >>> 0 || 1; const r = () => { s = Math.imul(s ^ (s >>> 15), 2246822519) ^ Math.imul(s ^ (s >>> 13), 3266489917); s ^= s >>> 16; return (s >>> 0) / 4294967296; }; const f = (a = 0, b = 1) => a + r() * (b - a); f.pick = l => l[Math.floor(r() * l.length)]; f.int = (a, b) => a + Math.floor(r() * (b - a + 1)); f.state = v => (v === undefined ? s : (s = v)); return f; };
 const hash = (x, y, z, k) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 1440662683) + Math.imul(k, 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1103515245); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 /** Broken stone: every piece has a flat face that looks its own way. About -1 to 1. */
 export function facets(x, y, z) {
