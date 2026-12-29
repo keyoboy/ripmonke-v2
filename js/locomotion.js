@@ -8,13 +8,14 @@ const TORN = 5; // metres: whoever is suddenly that far from the hand that carri
 export const SOAR = { speed: 6, fast: 11, grip: 7, hit: 1.6, wide: 240 }; // flying: metres a second, the same with a boost, how quickly you get there or stop, how quickly after a blow, and how far out you can go
 /**
  * Water. line: how high your head floats above it, deep: from there down your whole body is wet, up: how fast it lifts you (metres a second, every second) near the surface, far below it, and far below it when you just let yourself drift, hop: out of it onto the edge,
- * drag: [slow, fast], stroke: how hard a hand pushes, max: as fast as strokes get you, speed and fast: with the stick or the keys, grip: how quickly you get to that speed.
+ * drag: [slow, fast] for whoever fell in or only drifts, glide: the same while you swim with your hands, stroke: how hard a hand pushes, side: how much of that is left when it cuts through with its edge, back: and when it goes forward again,
+ * max: as fast as strokes get you, speed and fast: with the stick or the keys, grip: how quickly you get to that speed, rise: no faster than this up through the surface, slide: with your head deeper than this your hands may slide along the rock, see slides(), shove: a hand as quick as this pushes you off it.
  */
-export const SWIM = { line: .07, deep: .37, up: [1.7, .2, 1.25], hop: 4.1, drag: [.9, .66], stroke: .55, max: 3.6, speed: 2.3, fast: 3.5, grip: 3.2 };
+export const SWIM = { line: .07, deep: .37, up: [1.7, .2, 1.25], hop: 4.1, drag: [.9, .66], glide: [.5, .16], stroke: .8, side: .6, back: .2, max: 7, speed: 4, fast: 6.5, grip: 3.2, rise: 1.4, slide: .35, shove: 2.4 };
 /** Hanging on a chain. g: how hard it pulls you down there, heavy: how much the chain weighs against you (so much of what your hand does moves you instead of the chain), push: how hard you can swing yourself on, fast: no further than this speed that way, max: nor any faster at all, drag: what you lose on your own, throw: how you fly off. */
 export const SWING = { g: 14, heavy: .55, push: 3.2, fast: 8.5, max: 12.5, drag: .05, throw: 1.06 };
 export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a second), and how long you must be off the ground first
-const T = () => new Vector3(), UPRIGHT = new Quaternion();
+const T = () => new Vector3(), UPRIGHT = new Quaternion(), STILL = new Vector3();
 
 export class Locomotion {
   /** floor(x, z) is the terrain height; hands are never left below it. fence(p) moves a head that is out of bounds back in and says which way that is, or null. */
@@ -112,16 +113,27 @@ export class Locomotion {
   }
   /** What the water does to your speed in dt. u: how your hands move against your head (metres a second). */
   float(dt, head, hands, u) {
-    const W = this.water, h = head.y - W.y, s = this.wet, v = this.vel, clamp = t => Math.max(0, Math.min(1, t));
-    this.idle = W.want.lengthSq() > .01 || (u && u.some(m => m.length() > 1.1)) ? 0 : (this.idle || 0) + dt; const low = SWIM.up[1] + (SWIM.up[2] - SWIM.up[1]) * clamp(this.idle - .8);
+    const W = this.water, h = head.y - W.y, s = this.wet, v = this.vel, clamp = t => Math.max(0, Math.min(1, t)), want = W.want.clone(), n = want.length();
+    if (v.length() > SWIM.max + 1) this.dive = true; else if (v.length() < 3) this.dive = false; // you fell in, and the water stops you first
+    this.rowed = u && u.some(m => m.length() > .8) ? 0 : (this.rowed ?? 9) + dt; // since the last stroke
+    this.idle = n > .1 || (u && u.some(m => m.length() > 1.1)) ? 0 : (this.idle || 0) + dt; const low = SWIM.up[1] + (SWIM.up[2] - SWIM.up[1]) * clamp(this.idle - .8);
     v.y -= G * (1 - s) * dt; if (h < SWIM.line) v.y += clamp((SWIM.line - h) / .25) * (SWIM.up[0] + (low - SWIM.up[0]) * clamp((-h - .9) / 1.6)) * dt;
     if (u) u.forEach((m, i) => {
-      const p = hands[i], n = m.length(); if (this.off[i] || this.hands[i].touching || p.y > W.y || n < .3) return; const d = m.clone().divideScalar(-n), flat = W.palms ? .3 + .7 * Math.abs(W.palms[i].dot(d)) : .8, back = d.dot(W.ahead || d) < 0 ? .3 : 1; // bringing your hand forward again costs less than the stroke gave you
-      const go = v.dot(d); if (go < SWIM.max) v.addScaledVector(d, Math.min(SWIM.max - go, Math.min(n, 4) ** 2 * SWIM.stroke * flat * back * dt));
+      const p = hands[i], l = m.length(), f = Math.min(l, 4); if (this.off[i] || this.hands[i].touching || p.y > W.y || l < .3) return; const d = m.clone().divideScalar(-l), flat = W.palms ? SWIM.side + (1 - SWIM.side) * Math.abs(W.palms[i].dot(d)) : .8, back = d.dot(W.ahead || d) < 0 ? SWIM.back : 1; // bringing your hand forward again costs less than the stroke gave you
+      const go = v.dot(d); if (go < SWIM.max) v.addScaledVector(d, Math.min(SWIM.max - go, (f + f * f) * SWIM.stroke * flat * back * dt));
     });
-    if (W.want.lengthSq() > .01) { const k = (1 - Math.exp(-dt * SWIM.grip)) * s, f = v.length() > 5 ? .2 : 1; v.addScaledVector(W.want.clone().sub(v), k * f); }
+    if (want.y > 0) want.y = Math.min(want.y, SWIM.rise + Math.max(0, -h) * 2.6);
+    if (n > .1) { const l = want.length(), on = v.dot(want) / l, to = want.clone().multiplyScalar(Math.max(1, on / l)); /* with your hands you may be faster than that */ v.addScaledVector(to.sub(v), (1 - Math.exp(-dt * SWIM.grip)) * s * (this.dive ? .2 : 1)); }
     if (W.up > 0 && this.bump && h > -.2 && v.y < SWIM.hop) v.y = SWIM.hop; // up onto the edge
-    const slow = Math.exp(-(SWIM.drag[0] + SWIM.drag[1] * v.length()) * s * dt); v.multiplyScalar(slow); if (Math.abs(h - SWIM.line) < .22 && Math.abs(v.y) < 1.2) v.y *= Math.exp(-dt * 2.6 * s);
+    const D = this.dive || this.rowed > .8 ? SWIM.drag : SWIM.glide; v.sub(want); v.multiplyScalar(Math.exp(-(D[0] + D[1] * v.length()) * s * dt)).add(want); /* the water only slows what the stick doesn't give you anyway */ if (Math.abs(h - SWIM.line) < .22 && Math.abs(v.y) < 1.2) v.y *= Math.exp(-dt * 2.6 * s);
+  }
+  /**
+   * Does hand i slide along the rock instead of holding on to it? Only deep in the water: while the stick swims for you, when it goes forward for the next stroke, and when you glide faster than it pulls you.
+   * It holds on again once it has left the rock, because whatever holds a hand that is inside pushes you out at once.
+   */
+  slides(i, p, head) {
+    const W = this.water, h = this.hands[i], o = this.oar?.[i] || STILL; if (!W || !this.handsSolid || this.off[i] || this.hang[i]) return h.slid = false; const v = this.vel.length();
+    if (head.y < W.y - SWIM.slide && (W.want.lengthSq() > .1 || (o.length() < SWIM.shove && o.dot(W.ahead) > .15) || (v > 1 && -o.dot(this.vel) < v * v))) return h.slid = true; return h.slid = !!h.slid && this.reach(head, p).distanceTo(p) > .01;
   }
   /** Hand i closes around a chain that hangs from a, s metres down it. at: where that is right now. */
   grasp(i, a, at, s) { this.hang[i] = { a, s, x: at.clone(), v: this.vel.clone(), lost: 0 }; this.hands[i].touching = false; this.shoved = -1; }
@@ -184,7 +196,7 @@ export class Locomotion {
     if (!this.lastHead) { this.lastHead = head.clone(); for (const h of this.hands) h.last = null; }
     // A hand (re)starts from the head outwards, so it can never begin under the ground or inside a tree.
     raw.forEach((p, i) => { const h = this.hands[i]; if (tied(i)) { h.last = p.clone(); return; } if (!h.last || h.last.y < this.floor(h.last.x, h.last.z) - .12) { h.last = this.reach(head, p); h.pos.copy(h.last); h.touching = false; } });
-    const start = this.offset.clone(), soft = raw.map((p, i) => { const s = tied(i) || this.soft(p) || this.shoved > 0 || (this.levelling && Math.abs(this.tilt.w) < .97), h = this.hands[i]; if (h.soft && !s) { h.last.copy(this.reach(head, p)); h.touching = false; } return h.soft = s; });
+    const start = this.offset.clone(), slid = raw.map((p, i) => this.slides(i, p, head)), soft = raw.map((p, i) => { const s = tied(i) || slid[i] || this.soft(p) || this.shoved > 0 || (this.levelling && Math.abs(this.tilt.w) < .97), h = this.hands[i]; if (h.soft && !s) { h.last.copy(this.reach(head, p)); h.touching = false; } return h.soft = s; });
     // a tracking glitch must not fling the player
     raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(this.reach(head, p)); this.hands[i].touching = false; } });
 
@@ -235,6 +247,7 @@ export class Locomotion {
       if (c) { // the chain goes where the hand is, as far as it reaches. Something in between for too long, and it slips out of your hand
         const was = c.x.clone(), d = T().copy(p).sub(c.a), l = d.length(); c.x.copy(p); if (l > c.s) c.x.copy(c.a).addScaledVector(d, c.s / l); c.v.copy(c.x).sub(was).divideScalar(dt); if (c.v.length() > SWING.max) c.v.setLength(SWING.max); c.lost = c.x.distanceTo(p) > .35 ? c.lost + dt : 0; h.last.copy(p); h.pos.copy(c.x); h.touching = false; if (c.lost > .3) this.letGo(i); return;
       }
+      if (slid[i]) p.copy(this.reach(this.lastHead, p)); // but never into it
       if (!this.handsSolid || this.off[i] || soft[i] || slip) { h.last.copy(p); h.pos.copy(p); h.touching = false; return; }
       const s = this.sweep(h.last, p.clone().sub(h.last), HAND_R, true);
       if (s.hit) { now[i] = true; h.n.copy(s.hit); }
