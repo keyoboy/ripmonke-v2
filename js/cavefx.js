@@ -59,3 +59,12 @@ export function flames(at, wide = .52, high = 1.25) {
   const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: look, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, vertexShader: 'varying vec2 u; varying vec3 vP; void main(){ u=uv; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: `varying vec2 u; varying vec3 vP; uniform float uT; uniform highp sampler2DArray uTex;
 void main(){ float x=(u.x-.5)*2., y=u.y, s=vP.x*.7+vP.z*.9, w=texture(uTex,vec3(u.x*.30+s*.2,y*.17-uT*.33,12.)).g*.62+texture(uTex,vec3(u.x*.62-s*.3,y*.34-uT*.62,13.)).g*.38, f=smoothstep(0.,.42,w*1.55-y*.98-abs(x)*(.62+y*.7)-.06); vec3 c=mix(vec3(1.5,.16,.01),vec3(2.6,1.35,.32),f*f)*f; gl_FragColor=vec4(c,1.);${END}}` })); m.renderOrder = 6; return m;
 }
+
+/** What rises where a stream of lava or water lands. at: [x, y, z] in the world. */
+export const landing = (hot, [x, y, z]) => (hot ? [
+  { at: [x, y + .1, z], box: [.9, .1, .9], n: 44, life: 1.5, size: [.024, .008], v: [0, 2.8, 0], spread: 1.3, g: 6, color: [4.5, 1.3, .15], a: 1, hard: true, add: true }, { at: [x, y + .4, z], box: [1.2, .2, 1.2], n: 20, life: 5, size: [.5, 2.4], v: [0, 1.1, 0], spread: .3, color: [.11, .035, .018], a: .30 },
+] : [
+  { at: [x, y + .1, z], box: [1.5, .1, .8], n: 46, life: 2.6, size: [.25, 1.5], v: [0, .75, .25], spread: .5, color: [.16, .30, .34], a: .34 }, { at: [x, y + .05, z], box: [1.3, .05, .5], n: 60, life: .8, size: [.018, .010], v: [0, 2.6, .4], spread: 1.1, g: 9.8, color: [.55, .85, .95], a: .7, hard: true, add: true },
+]).map(plume);
+/** A fire with its embers and its smoke. at: the middle of the wood on the ground. */
+export const bonfire = (at, wide, high) => [flames(at, wide, high), plume({ at: [at.x, at.y + .5, at.z], box: [.16, .2, .16], n: 14, life: 1.7, size: [.012, .004], v: [0, 1.3, 0], spread: .3, color: [3.5, 1.2, .15], a: 1, hard: true, add: true }), plume({ at: [at.x, at.y + 1.2, at.z], box: [.15, .1, .15], n: 16, life: 4.5, size: [.15, .8], v: [.08, .7, 0], spread: .1, color: [.030, .028, .028], a: .30 })];

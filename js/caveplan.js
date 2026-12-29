@@ -26,8 +26,8 @@ export const FALLS = [
 ];
 /** Seconds something takes to fall down there, and the place [x, z] where it lands. */
 export const drops = f => Math.sqrt((f.at[1] - f.y) / 4.9), lands = f => [f.at[0] + f.to[0] * f.v * drops(f), f.at[2] + f.to[1] * f.v * drops(f)];
-/** The two keycards where they wait to be found (blue in the water, red in the hat on the lava), the readers they belong in, and the bells of the train. The file with the caves says the same (see its spots). */
-export const CARDS = [[72.272, -38, 31.681], [33.4, -41.95, -56.2]], READERS = [[4.241, -38.48, -55.48], [4.239, -38.48, -60.52]], BELLS = [[-43.95, 6.3, 44.57], [20.297, -28.75, 8.789]];
+/** The two keycards where they wait to be found (blue in the water, red in the hat on the lava) and the key to the third level (in the broken tank in the lab), the readers and the padlock they belong in, and the bells of the train. The file with the caves says the same (see its spots). */
+export const CARDS = [[72.272, -38, 31.681], [33.4, -41.95, -56.2], [-32, -37.74, -52.3]], READERS = [[4.241, -38.48, -55.48], [4.239, -38.48, -60.52], [30, -29.31, -5.87]], BELLS = [[-43.95, 6.3, 44.57], [20.297, -28.75, 8.789]];
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
 /** The line that the wheels follow: RAIL with its corners rounded, and an arc through the air over the gap. Points [x, y, z, which point of RAIL that is, with decimals]. */
 export const LINE = (() => {
@@ -43,5 +43,9 @@ export const LINE = (() => {
 export const rails = (from, to) => LINE.filter(p => p[3] >= from - 1e-6 && p[3] <= to + 1e-6);
 /** The blast door: the middle of its foot, looking along +x. Behind it (to -x) is the lab, as deep as its floor. */
 export const DOOR = { x: 3.4, y: -39, z: -58, w: 3.6, h: 3.3 };
+/** The gate in the tunnel that the rails leave the last station through: the middle of its foot. Behind it (to -z) the third level begins, see abyssplan.js. */
+export const GATE = { x: 30, y: -30.05, z: -6.4, w: 2.7, h: 2.5 };
+/** Its wings hang this far in front of its middle and above its foot, and they swing back this far (radians). */
+export const WING = { z: .42, y: .24, open: 1.52 };
 /** The rooms of the lab: [x from, floor, z from, x to, ceiling, z to]. */
 export const LAB = { lock: [-4, -39, -61, 2.8, -35.6, -55], hall: [-50, -39, -60, -4.3, -35.8, -56], desk: [-19.7, -39, -55.7, -6, -35.8, -45.5], flesh: [-50, -39, -55.7, -20, -32, -38], robots: [-30, -39, -77, -7, -33, -60.3], cell: [-43, -39, -76, -30.3, -34, -62], cold: [-62, -39, -64, -50.3, -35.4, -52] };

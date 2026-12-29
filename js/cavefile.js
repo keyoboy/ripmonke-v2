@@ -15,6 +15,10 @@ export function* unpack(b) {
 }
 /** The file is zipped: unzips it. */
 export const unzip = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+/** Fetches one and unzips it. size: about how long it is, part(k): how much of it is there, 0 to 1. */
+export async function bring(url, size, part) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const all = +r.headers.get('content-length') || size, L = [], S = r.body.getReader(); for (let n = 0; ;) { const { done, value } = await S.read(); if (done) break; L.push(value); n += value.length; part(Math.min(1, n / all)); } return unzip(new Blob(L));
+}
 /** The numbers of a corner, and what they are: see tools/caves/pack.mjs. */
 export const LAYOUT = [['position', Uint16Array, 4, false], ['normal', Int8Array, 4, true], ['light', Uint8Array, 4, true], ['toward', Int8Array, 4, true], ['tint', Uint8Array, 4, true], ['aux', Uint8Array, 4, true]];
 export const GRID = 1024, BRIGHT = 6;

@@ -8,9 +8,9 @@ import { ink, words } from './theme.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), PI = Math.PI, clamp = x => Math.max(0, Math.min(1, x));
 /**
- * What a hand can hold. Others get it as one number: the kind, and 16 times a detail (up to 1023). `left` and `right` are what hangs on that arm; which thing that is they know from your clothes. `chain`: the detail is which one, see chains.js.
+ * What a hand can hold. Others get it as one number: the kind, and 16 times a detail (up to 1023). `left` and `right` are what hangs on that arm; which thing that is they know from your clothes. `pick`: the pickaxe from the mine, see pick.js. `chain`: the detail is which one, see chains.js.
  */
-export const HELD = { none: 0, left: 1, right: 2, chain: 5 };
+export const HELD = { none: 0, left: 1, right: 2, pick: 3, chain: 5 };
 export const pack = (kind, more = 0) => kind | more << 4, kindOf = n => n & 15, moreOf = n => n >> 4;
 const NEAR = .07; // how far from a thing your fist may be to take it
 const FIST = V(.030, -.004, -.026), GUN = 1.12; // the middle of a closed left hand
@@ -76,7 +76,7 @@ const SOFT = new Set(['monk', 'gigaplush']);
 
 /** Your own two hands: taking a thing off your arm, or out of the other hand, using it and letting go. */
 export class Pockets {
-  /** g: { av() -> your avatar, hands: where your hands are, sound, buzz(hand, how hard, ms) } */
+  /** g: { av() -> your avatar, hands: where your hands are, sound, buzz(hand, how hard, ms), more(i) -> what else hand i could take right now, as a kind, or 0, tool() -> do you have the pickaxe? } */
   constructor(g) { this.g = g; this.held = [0, 0]; this.was = [true, true]; this.pulled = [false, false]; this.t = [0, 0]; }
   /** Which thing is in this hand, or null. */
   id(i) { const k = kindOf(this.held[i]); return k === HELD.left || k === HELD.right ? this.g.av().arms?.[k - 1]?.id || null : null; }
@@ -88,21 +88,21 @@ export class Pockets {
   drop(i) { if (!this.held[i]) return; this.held[i] = 0; this.t[i] = 0; this.g.sound.play('grab', this.g.hands[i].p, .4); }
   /** The hand goes off with what it holds: the flag jumps out of the toy gun, a plush squeaks. */
   use(i) { const id = this.id(i); if (id === 'toygun') { if (this.t[i] > 0) return; this.t[i] = OUT; this.g.buzz(i, .8, 70); } else if (SOFT.has(id)) { this.t[i] = .28; this.g.buzz(i, .3, 40); } }
-  /** The next thing in turn, for a keyboard: what is on your left arm in your right hand, then the other way round, then nothing. */
+  /** The next thing in turn, for a keyboard: the pickaxe, what is on your left arm in your right hand, then the other way round, then nothing. */
   next(free = [true, true]) {
-    const arms = this.g.av().arms || [], L = [0, 1].filter(k => arms[k] && free[1 - k]), now = [0, 1].map(i => kindOf(this.held[i])).find(k => k === HELD.left || k === HELD.right); for (const i of [0, 1]) if ([HELD.left, HELD.right].includes(kindOf(this.held[i]))) this.drop(i);
-    const k = now ? L[L.indexOf(now - 1) + 1] : L[0]; if (k === undefined) return !!now; this.take(1 - k, k + 1); return true;
+    const arms = this.g.av().arms || [], own = n => kindOf(n) > 0 && kindOf(n) <= HELD.pick, L = [[HELD.pick, 1, this.g.tool?.()], [HELD.left, 1, arms[0]], [HELD.right, 0, arms[1]]].filter(([, i, on]) => on && free[i]), now = kindOf(this.held.find(own) || 0); for (const i of [0, 1]) if (own(this.held[i])) this.drop(i);
+    const to = now ? L[L.findIndex(o => o[0] === now) + 1] : L[0]; if (!to) return !!now; this.take(to[1], to[0]); return true;
   }
   /** What hand i would take right now, as a kind, or 0. */
   reach(i) {
-    const av = this.g.av(), k = 1 - i, p = V(FIST.x * (i ? -1 : 1), FIST.y, FIST.z).applyQuaternion(this.g.hands[i].q).add(this.g.hands[i].p), o = kindOf(this.held[k]); if ((o === HELD.left || o === HELD.right) && av.fist?.[k]) return gap(av.fist[k].o, p) < NEAR ? o : 0;
+    const av = this.g.av(), k = 1 - i, p = V(FIST.x * (i ? -1 : 1), FIST.y, FIST.z).applyQuaternion(this.g.hands[i].q).add(this.g.hands[i].p), o = kindOf(this.held[k]); if (o === HELD.pick && av.fist?.[k] && gap(av.fist[k].o, p) < NEAR) return o; if ((o === HELD.left || o === HELD.right) && av.fist?.[k]) return gap(av.fist[k].o, p) < NEAR ? o : 0;
     const A = av.arms?.[k]; return A && A.o.visible && av.root.visible && gap(A.o, p) < NEAR ? k + 1 : 0;
   }
   /** squeeze, trig: what the buttons do. free: hands that have nothing else to do. auto: hands take and let go by themselves (not with a keyboard). */
   tick(dt, squeeze, trig, free, auto) {
     for (const i of [0, 1]) {
       const k = kindOf(this.held[i]); if (k && (!free[i] || (k < 3 && !this.id(i)))) this.drop(i); if (this.t[i] > 0) this.t[i] = Math.max(0, this.t[i] - dt);
-      if (auto) { const s = squeeze[i], fresh = s && !this.was[i]; this.was[i] = s || !free[i]; if (this.held[i] && !s) this.drop(i); else if (fresh && free[i] && !this.held[i]) { const w = this.reach(i); if (w) { if (kindOf(this.held[1 - i]) === w) this.held[1 - i] = 0; this.take(i, w); } } }
+      if (auto) { const s = squeeze[i], fresh = s && !this.was[i]; this.was[i] = s || !free[i]; if (this.held[i] && !s) this.drop(i); else if (fresh && free[i] && !this.held[i]) { const w = this.reach(i) || this.g.more?.(i); if (w) { if (kindOf(this.held[1 - i]) === w) this.held[1 - i] = 0; this.take(i, w); } } }
       if (this.held[i]) { if (trig[i] && !this.pulled[i]) this.use(i); this.pulled[i] = trig[i]; if (SOFT.has(this.id(i)) && trig[i] && this.t[i] > 0) this.t[i] = Math.max(this.t[i], .1); }
     }
   }

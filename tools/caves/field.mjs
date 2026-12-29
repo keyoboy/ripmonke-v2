@@ -1,36 +1,7 @@
-// The shape of the caves: a number for every point, below zero in the open and above zero in the rock.
-import { HOLE, RAIL, GAP, LAVA } from '../../js/caveplan.js';
-import { perlin, fbm, ridged, facets, columns, clamp, mix, smooth, smin, smax, random } from './noise.mjs';
+// The shape of the caves under the giant tree, and what else the builder has to know about them. What halls and tunnels are is in shapes.mjs.
+import { HOLE, RAIL, GAP, LAVA, WATER, DROP, DOOR, LAB, GATE } from '../../js/caveplan.js';
+import { perlin, clamp, mix, smooth } from './noise.mjs'; import { lerpList, box, hall, room, tunnel, bore, cavern, col, far, boulders, free, world } from './shapes.mjs';
 
-const lerpList = (L, x) => { if (x >= L[0][0]) return L[0][1]; for (let i = 1; i < L.length; i++) if (x >= L[i][0]) { const [a, u] = L[i - 1], [b, v] = L[i]; return mix(v, u, smooth(b, a, x)); } return L.at(-1)[1]; };
-const box = (lo, hi) => ({ lo, hi });
-
-/** An egg-shaped hall. floor: a height, or a function of x and z. */
-export function hall(c, r, floor, o = {}) {
-  const m = Math.min(...r), f = typeof floor === 'function' ? floor : () => floor;
-  return { ...box(c.map((x, i) => x - r[i]), c.map((x, i) => x + r[i])), rough: 1, bumpy: 1, k: 1.4, ...o, shape: (x, y, z) => { const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], d = (z - c[2]) / r[2], q = Math.sqrt(a * a + b * b + d * d), g = Math.sqrt((a / r[0]) ** 2 + (b / r[1]) ** 2 + (d / r[2]) ** 2); return g < 1e-6 ? -m : Math.max(-m, (q - 1) * q / g); }, floor: f };
-}
-/** A room with straighter walls. */
-export function room(c, h, round, floor, o = {}) {
-  const f = typeof floor === 'function' ? floor : () => floor;
-  return { ...box(c.map((x, i) => x - h[i]), c.map((x, i) => x + h[i])), rough: 1, bumpy: 1, k: 1, ...o, shape: (x, y, z) => { const a = Math.abs(x - c[0]) - h[0] + round, b = Math.abs(y - c[1]) - h[1] + round, d = Math.abs(z - c[2]) - h[2] + round; return Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(d, 0)) + Math.min(0, Math.max(a, b, d)) - round; }, floor: f };
-}
-/** A tunnel through points [x, floor, z, half width, height]. */
-export function tunnel(L, o = {}) {
-  const S = L.slice(1).map((b, i) => { const a = L[i], X = b[0] - a[0], Z = b[2] - a[2]; return { a, b, X, Z, l: X * X + Z * Z || 1e-9 }; }), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const [x, y, z, w, h] of L) { [x - w, y - .5, z - w].forEach((v, i) => { lo[i] = Math.min(lo[i], v); }); [x + w, y + h, z + w].forEach((v, i) => { hi[i] = Math.max(hi[i], v); }); }
-  let fy = 0; const shape = (x, y, z) => { // looks for the piece that is closest, up and down count too: tunnels wind over themselves
-    let best = 1e9; for (const s of S) { const t = clamp(((x - s.a[0]) * s.X + (z - s.a[2]) * s.Z) / s.l), f = mix(s.a[1], s.b[1], t), w = mix(s.a[3], s.b[3], t), h = mix(s.a[4], s.b[4], t), u = Math.hypot(x - s.a[0] - s.X * t, z - s.a[2] - s.Z * t) / w, v = (y - f - h * .42) / (h * .58), q = Math.sqrt(u * u + v * v), d = (q - 1) * Math.min(w, h * .58); if (d < best) { best = d; fy = f; } } return best; };
-  return { ...box(lo, hi), rough: .55, bumpy: .5, k: .7, ...o, shape, floor: () => fy, ends: [L[0], L.at(-1)], line: L };
-}
-/** Straight down: [height, radius] from the top. */
-function bore(x0, z0, L, o) { const R = Math.max(...L.map(l => l[1])); return { ...box([x0 - R, L.at(-1)[0], z0 - R], [x0 + R, L[0][0] + 2, z0 + R]), rough: 1, bumpy: 0, k: .1, ...o, shape: (x, y, z) => { const r = lerpList(L, y), a = smooth(98, 84, y), d = Math.hypot(x - x0 - a * .7 * Math.sin(y * .11), z - z0 - a * .7 * Math.cos(y * .083)); return Math.max(d - r, L.at(-1)[0] - y); }, floor: () => -1e3 }; }
-
-/** A hall that is not just an egg: smaller hollows break out of its sides and its roof. */
-function cavern(c, r, floor, seed, n = 7, o = {}) {
-  const R = random(seed), out = [hall(c, r, floor, o)]; for (let i = 0; i < n; i++) { const a = (i + R(.1, .9)) / n * 6.2832, up = R(-.45, .5), k = R(.7, .9), m = R(.26, .42), w = r.map((x, j) => (j === 1 ? Math.max(3, x * m * R(1, 1.5)) : Math.max(3.2, x * m))); out.push(hall([c[0] + Math.cos(a) * r[0] * k * Math.sqrt(1 - up * up), c[1] + up * r[1], c[2] + Math.sin(a) * r[2] * k * Math.sqrt(1 - up * up)], w, floor, o)); }
-  for (let i = 0; i < 3; i++) out.push(hall([c[0] + R(-.5, .5) * r[0], c[1] + r[1] * R(.68, .85), c[2] + R(-.5, .5) * r[2]], [r[0] * R(.2, .32), r[1] * R(.28, .5), r[2] * R(.2, .32)], floor, o)); return out;
-}
-const far = (x, z, a, b) => Math.hypot(x - a, z - b);
 /** The lake under the drop. Its shore is not a circle. */
 export const lake = (x, z) => { const a = (x + 6) / 15, b = (z + 24.6) / 13.4; return Math.hypot(a, b) * (1 + .16 * perlin(a * 1.7 + 4, b * 1.7, 2.2) + .06 * perlin(a * 5, b * 5, 7)); };
 const beach = (x, z) => { const e = lake(x, z); return mix(-8.6, .5, smooth(.52, 1.07, e)) + clamp(e - 1.07, 0, 2) * 1.5; };
@@ -68,8 +39,6 @@ export const VOIDS = [
   ...cavern([39, -33.6, -46.5], [22.5, 14.5, 19], embers, 58, 7, { rough: 1.5, kind: 'column' }), hall([21, -34.4, -55], [13, 10, 12], embers, { rough: 1.3, kind: 'column' }),
   tunnel([[15.5, -39.2, -57, 2.6, 4.6], [9, -39.05, -58, 3, 4.8]], { rough: .4, bumpy: .2 }), room([8.6, -36, -58], [5.4, 3.4, 4.4], 1, -39.02, { rough: .4, bumpy: .1, k: .4 }),
 ];
-/** Rock that stands in the open: [x, z, foot, top, radius at the foot, radius at the top]. */
-const col = (x, z, y0, y1, r0, r1 = r0 * .8, o = {}) => ({ lo: [x - r0 - 1, y0 - 1, z - r0 - 1], hi: [x + r0 + 1, y1 + 1, z + r0 + 1], k: .5, rough: .35, ...o, dist: (px, py, pz) => { const t = clamp((py - y0) / (y1 - y0)), r = mix(r0, r1, t) * (o.flat ? 1 : .62 + .62 * Math.abs(2 * t - 1) ** 2.2 + .07 * Math.sin(py * 2.1 + x) + .05 * Math.sin(py * 5.3 + z)); return Math.max((Math.hypot(px - x, pz - z) - r) * .9, py - y1, y0 - py); } });
 export const PIERS = [ // where you can walk over the lava, from the landing in the south to the far side
   [41.5, -36.6, 1.5], [40.2, -39.2, .95], [42.4, -41.6, .85], [40.4, -44, 1.0], [37.6, -45.6, .9], [36.6, -48.6, 2.4], [33.4, -46.6, .8], [30.6, -48.4, .95], [28, -50.4, .85], [25.4, -52.2, 1.1], [46, -43.4, .8], [48.8, -46, 1.6],
 ];
@@ -86,30 +55,29 @@ const PILLARS = [
 /** Boulders that fell off the walls and lie at their feet, but never where people walk. */
 const PATHS = [[10.5, -9, 18, -11.5, 4.2], [8, -14, 9, -14, 2.4], [-20, -14, -16, -14, 2], [-4, -10, 14, -9, 3], [-18, -27, -4, -9, 3.4], [-50, -46, -38, -38, 3], [-58, -17, -58, 9, 3], [-55, 30, -40, 44, 4.5], [-60, 46, -30, 45, 3.2], [14, 8, 33, 10, 4], [30, 5, 30, -4, 3], [38, 6, 50, -5, 3.4], [42, -32, 42, -37, 3.4], [42, -33, 22, -55, 3], [22, -55, 12, -57, 4]];
 const inWay = (x, y, z, R) => PATHS.some(([a, b, c, d, r]) => { const X = c - a, Z = d - b, t = clamp(((x - a) * X + (z - b) * Z) / (X * X + Z * Z)); return Math.hypot(x - a - X * t, z - b - Z * t) < r + R * .9; }) || VOIDS.some(v => v.ends?.some(e => Math.abs(e[1] - y) < 5 && Math.hypot(e[0] - x, e[2] - z) < 3.2 + R));
-const BOULDERS = []; { const R = random(4242), halls = VOIDS.filter(v => v.hi[0] - v.lo[0] > 16 && v.floor(0, 0) > -900 && v !== rift); for (let i = 0; i < 9000 && BOULDERS.length < 170; i++) {
-  const v = R.pick(halls), x = R(v.lo[0], v.hi[0]), z = R(v.lo[2], v.hi[2]), f = v.floor(x, z), r = R(.5, 1) ** 2.2 * 2.6; if (inWay(x, f, z, r)) continue; const d = Math.min(...halls.filter(h => Math.abs(h.floor(x, z) - f) < .1).map(h => h.shape(x, f + .8, z))); if (d > -.4 || d < -3.6 - r) continue; if (BOULDERS.some(b => Math.hypot(b.x - x, b.z - z) < (b.r + r) * .8)) continue;
-  const a = R(0, 6.28), sx = r * R(.8, 1.3), sy = r * R(.6, 1), sz = r * R(.8, 1.2), y = f + sy * R(.05, .45); BOULDERS.push({ x, z, r, lo: [x - r * 1.5, y - r * 1.5, z - r * 1.5], hi: [x + r * 1.5, y + r * 1.5, z + r * 1.5], k: .22, rough: 0, dist: (px, py, pz) => { const X = px - x, Y = py - y, Z = pz - z, u = (X * Math.cos(a) + Z * Math.sin(a)) / sx, w = (Z * Math.cos(a) - X * Math.sin(a)) / sz, q = Math.hypot(u, Y / sy, w); const e = (q - 1) * Math.min(sx, sy, sz); return e > 1.5 ? e : e + Math.min(.5, r * .34) * facets(px * .9 / Math.min(1.5, r) + a, py * .9 / Math.min(1.5, r), pz * .9 / Math.min(1.5, r)); } });
-} }
-/** No boulder in a tunnel, nor in front of one: they would look like dead ends. */
-const free = b => !VOIDS.some(v => v.line?.some((p, i, L) => { if (!i) return false; const a = L[i - 1], X = p[0] - a[0], Z = p[2] - a[2], t = clamp(((b.x - a[0]) * X + (b.z - a[2]) * Z) / (X * X + Z * Z || 1)); return Math.abs((b.lo[1] + b.hi[1]) / 2 - mix(a[1], p[1], t)) < 4 && Math.hypot(b.x - a[0] - X * t, b.z - a[2] - Z * t) < mix(a[3], p[3], t) + .5 + b.r * 1.3; }));
-const LO = 3, SOLIDS = [...PILLARS, ...BOULDERS.filter(free)], all = [...VOIDS, ...SOLIDS]; for (const p of all) { p.lo = p.lo.map(x => x - LO); p.hi = p.hi.map(x => x + LO); }
-export const BOUNDS = { lo: [-80, -49, -76], hi: [80, 107, 80] };
-/** What there is to look at inside a box. */
-export const near = (lo, hi) => [VOIDS, SOLIDS].map(L => L.filter(p => p.lo.every((v, i) => v <= hi[i] && p.hi[i] >= lo[i])));
-/** The caves without any roughness. */
-export function plain(x, y, z, [V, C]) { let d = 1e3; for (const p of V) d = smin(d, smax(p.shape(x, y, z), p.floor(x, z) - y, p.k), .9); for (const c of C) d = Math.max(d, -c.dist(x, y, z)); return d; }
-/** How far the rock stands out or back, by kind of stone. */
-const STONE = {
-  lime(x, y, z) { const wx = x + 1.3 * perlin(x * .17, y * .17, z * .17 + 7), wz = z + 1.3 * perlin(x * .17 + 31, y * .17, z * .17), s = Math.abs(((y * .55 + 1.6 * perlin(x * .07, y * .05, z * .07) + 100) % 1) - .5) * 2; return 2.3 * fbm(wx * .12, y * .13, wz * .12, 2) + 1.15 * (.52 - ridged(wx * .3, y * .34, wz * .3, 3)) + .34 * (smooth(.15, .85, s) - .5) + .16 * perlin(x * 1.2, y * 1.2, z * 1.2); },
-  shard(x, y, z) { return 1.7 * fbm(x * .14, y * .14, z * .14, 2) + .95 * facets(x * .36, y * .33, z * .36) + .42 * facets(x * .95 + 7, y * .85, z * .95) + .05 * perlin(x * 2, y * 2, z * 2); },
-  column(x, y, z) { return 1.8 * fbm(x * .13, y * .1, z * .13, 2) + 1.5 * columns(x * .92, y * .5, z * .92) + .34 * facets(x * .8, y * .7, z * .8); },
-};
-export function field(x, y, z, [V, C]) {
-  if (!V.length) return 1e3; const near = {}; let d = 1e3; const ground = .55 * fbm(x * .28, 3.3, z * .28, 3) + .13 * perlin(x * 1.1, 8, z * 1.1);
-  const stone = k => near[k] ??= STONE[k](x, y, z);
-  for (const p of V) { const s = p.shape(x, y, z); if (s > 5 || s < -9) { if (s < -9) d = smin(d, smax(s, p.floor(x, z) + ground * p.bumpy - y, p.k), .9); continue; } const calm = p.k === .1 ? smooth(100.5, 94, y) : 1; d = smin(d, smax(s + stone(p.kind || 'lime') * p.rough * calm + .03 * calm, p.floor(x, z) + ground * p.bumpy - y, p.k), .9); }
-  if (C.length) { const r = stone(V[0].kind || 'lime'); for (const c of C) d = smax(d, -(c.dist(x, y, z) + r * c.rough * .6), c.k); } return d;
-}
-export { LAVA, GAP };
-/** Whether a point lies on the floor of one of the halls or tunnels, and not on a wall or on a boulder. */
-export const onFloor = (x, y, z, [V]) => V.some(p => { const s = p.shape(x, y + .5, z); return s < 1 && Math.abs(p.floor(x, z) - y) < .55; });
+const BOULDERS = boulders(4242, 170, VOIDS.filter(v => v.hi[0] - v.lo[0] > 16 && v.floor(0, 0) > -900 && v !== rift), inWay), SOLIDS = [...PILLARS, ...BOULDERS.filter(b => free(b, VOIDS))];
+/** Where there is rock to look for, and where there is anything at all: the lab lies behind the rock. */
+export const BOUNDS = { lo: [-80, -49, -76], hi: [80, 107, 80] }, ALL = { lo: [-80, -49, -91], hi: BOUNDS.hi };
+export const { near, plain, field, onFloor } = world(VOIDS, SOLIDS);
+
+/** What the stone looks like around a place: [x, y, z, how far that reaches, colour, basalt]. */
+export const LAND = [
+  [-3, 7, -21, 24, [.36, .41, .45], 0], [13, 6, -11, 9, [.40, .42, .42], 0], [-4.4, 30, -22, 12, [.31, .34, .38], 0], [-4.4, 62, -22, 18, [.30, .30, .34], 0], [-4.4, 86, -22, 10, [.36, .30, .25], 0], [-4.4, 101, -22, 7, [.30, .20, .12], 0],
+  [-28, 3, -31, 6, [.34, .35, .40], 0], [-47, 6, -42, 13, [.31, .27, .42], 0], [-59, 5, -24, 7, [.33, .28, .42], 0], [-54, 9, -3, 19, [.35, .28, .44], 0], [-60, 6, 20, 8, [.42, .32, .28], 0], [-46, 10, 42, 18, [.50, .36, .24], 0], [-72, 7, 22, 9, [.48, .34, .23], 0], [-36, 7, 66, 11, [.48, .34, .23], 0],
+  [-14, 1, 53, 9, [.44, .32, .23], 0], [6, -7, 63, 9, [.36, .27, .21], 0], [23, -14, 45, 17, [.25, .20, .19], 1], [23, -36, 45, 16, [.21, .16, .15], 1], [43, -15, 52, 10, [.34, .26, .21], 0], [2, -26, 28, 10, [.36, .28, .23], 0], [23, -26, 7, 12, [.40, .32, .26], 0],
+  [38, -27, 6, 6, [.33, .34, .30], 0], [56, -27, 11, 18, [.27, .37, .33], 0], [71, -37, 32, 9, [.24, .36, .33], 0], [69, -29, 44, 7, [.32, .40, .35], 0], [48, -31, -13, 6, [.32, .29, .27], 0], [46, -36, -25, 6, [.25, .21, .20], 1], [38, -34, -47, 22, [.19, .165, .16], 1], [21, -35, -55, 12, [.20, .17, .165], 1], [9, -36, -58, 6, [.31, .31, .32], 0], [29, -28, -12, 6, [.36, .28, .23], 0],
+];
+/** Rock that is left out, although there is a hollow behind it: at the blast door, where rooms begin, and at the gate, where the third level goes on (abyss.mjs). */
+export const gone = (x, y, z) => (x < DOOR.x - .65 && y < DOOR.y + 6 && z < DOOR.z + 6) || (z < GATE.z - .2 && z > -20 && x > 22 && x < 34 && y > -33.5 && y < -25);
+/** Everything above this is open. */
+export const ROOF = DROP;
+/** How high water stands around a point, and whether the stone is dry there anyway. */
+export const level = (x, y, z) => (x < -34 ? WATER.pond : y > -20 ? WATER.pool : x > 34 && z > -13 ? WATER.flood : -900), arid = (x, y, z, basalt) => (x < -34 && z > 10) || basalt || (y < -8 && x < 36);
+/** Cracks that glow, right above the lava. blot: a little noise. */
+export const cracks = (x, y, z, blot) => ((y < LAVA + 9 && z > 14) || z < -28 ? smooth(LAVA + 3.4, LAVA + .2, y + 1.1 * blot) : 0);
+/** Sheets of lava, for the light: [height, x from, x to, z from, z to, how fine, is it there at x, z?]. */
+export const SEAS = [[LAVA, 14, 62, -68, -29, 1.2, (x, z) => molten(x, z) < 1.08], [LAVA, 15, 32, 14, 78, 1.2, () => true]];
+/** Rooms that are not hollows in the rock: [x from, floor, z from, x to, ceiling, z to]. */
+export const ROOMS = Object.values(LAB);
+/** How many triangles the rock may have, and how big the pieces are that all of it is cut into. */
+export const TRIS = 210000, SIDE = 15;

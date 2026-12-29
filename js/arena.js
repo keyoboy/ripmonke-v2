@@ -1,6 +1,6 @@
 // Portals, places and the player's side of the game modes. The rules themselves are in rounds.js.
 import * as T from '../vendor/three.module.js';
-import { AREA, MODES, NAMES, areaAt, known, buildHub, portal, clock } from './areas.js';
+import { AREA, MODES, NAMES, SPOTS, areaAt, known, buildHub, portal, clock } from './areas.js';
 import { buildCanyon, acidAt } from './canyon.js';
 import { buildHex } from './hex.js';
 import { buildFacility, plan, Dots } from './facility.js';
@@ -11,8 +11,9 @@ import { buildBackrooms, maze } from './backrooms.js';
 import { buildLounge } from './lounge.js';
 import { raiseSchool } from './school.js';
 import { buildParkour } from './parkour.js';
-import { Caves, seaAt, overLava } from './caves.js';
-import { BASE, LAVA } from './caveplan.js';
+import { Caves, seaAt, lavaAt } from './caves.js';
+import { BASE } from './caveplan.js';
+import { SEA, EDGE } from './abyssplan.js';
 import { Suit } from './monster.js';
 import { PAY } from './wallet.js';
 import { C, words } from './theme.js';
@@ -34,19 +35,19 @@ export class Arena {
     this.whole = new Map(); this.who = null; this.out = false; for (const m of MODES) Object.assign(this.info[m], { ph: 'idle', time: 0, ids: [], last: '' }); if (this.touring) this.mine = null; else if (this.area === 'monster') { this.mine = null; this.ask('go', { m: 'monster' }); } else if (this.mine) { this.mine = null; this.to(this.area === 'forest' ? 'forest' : 'hub'); }
   }
   name(id) { return this.g.net.everyone().find(p => p.id === id)?.name || 'MONKE'; }
-  snapshot() { return [...MODES.map(m => this.rounds[m].info()), this.caves.rules.info()]; }
+  snapshot() { return [...MODES.map(m => this.rounds[m].info()), this.caves.rules.info(), this.caves.mines.rules.info()]; }
   /** Colours everything you see for a moment. */
   flash(color, k) { this.veil.material.color.set(color); this.veil.material.opacity = k; }
   place(a) {
     const g = this.g; if (a === 'forest') return null; if (a === 'school') while (!this.places.school) this.ahead(Infinity); if (!this.places[a]) { this.places[a] = a === 'hub' ? buildHub(g.scene, g.phys) : BUILD[a](g.scene, g.phys, g, this); if (a === 'blackout') this.addHound(); g.phys.step(1 / 72); } return this.places[a];
   }
-  /** Gets a place ready for apes, which need its ground even when whoever runs the room has never been there. False while it is still being built. */
-  ready(a) {
-    if (a === 'forest') return true; if (a === 'caves') { if (!this.caves.whole) this.caves.load(); return this.caves.whole; } if (a === 'school' && !this.places.school?.whole) { this.ahead(6); if (!this.places.school?.whole) return false; } if (!this.places[a]) { this.place(a); const P = this.places[a]; P.g.visible = a === this.area; if (a === 'hex' && this.info.hex.ph === 'play') for (const i of this.rounds.hex.tiles.keys()) P.drop(i); }
+  /** Gets a place ready for apes, which need its ground even when whoever runs the room has never been there. False while it is still being built. y: how high up in it, because the third level of the mine is a file of its own. */
+  ready(a, y = 0) {
+    if (a === 'forest') return true; if (a === 'caves') { const C = this.caves, o = C.whole && y < BASE + EDGE ? C.mines : C; if (!o.whole) o.load(); return o.whole; } if (a === 'school' && !this.places.school?.whole) { this.ahead(6); if (!this.places.school?.whole) return false; } if (!this.places[a]) { this.place(a); const P = this.places[a]; P.g.visible = a === this.area; if (a === 'hex' && this.info.hex.ph === 'play') for (const i of this.rounds.hex.tiles.keys()) P.drop(i); }
     if (a === 'hex' && this.places.hex.going.size && !['play', 'over'].includes(this.info.hex.ph)) this.places.hex.reset(); return true;
   }
   /** Ground for what falls off a player, or for a whole limp player, in a place this game may never have been to. The school takes a while, so it starts out as a bare floor. */
-  footing(a) { if (!this.ready(a)) this.slabs[a] ||= this.g.phys.addBox(V(0, AREA[a] - (a === 'caves' ? 46 : .5), 0), [90, .5, 90]); else if (this.slabs[a]) { this.g.phys.remove(this.slabs[a]); this.slabs[a] = null; } }
+  footing(a, y = 0) { const low = a === 'caves' && y < BASE + EDGE, k = low ? 'abyss' : a; if (!this.ready(a, y)) this.slabs[k] ||= this.g.phys.addBox(V(0, AREA[a] - (low ? 93 : a === 'caves' ? 46 : .5), 0), [90, .5, 90]); else if (this.slabs[k]) { this.g.phys.remove(this.slabs[k]); this.slabs[k] = null; } }
   /** The school is by far the biggest place. It is built a few milliseconds at a time while a moderator has the menu open, so that going there doesn't stop the picture, and the rooms at the far end while they are already there. */
   ahead(ms = 3) {
     if (this.places.school?.whole) return; const { scene, phys } = this.g, end = performance.now() + ms; this.raising ||= raiseSchool(scene, phys);
@@ -75,17 +76,19 @@ export class Arena {
   ask(m, more) { const { net } = this.g; if (m === 'go') { this.deaf = 0; this.touring = false; } if (net.role === 'client') net.send({ t: m, ...more }); else this.asked(net.me, { t: m, ...more }); }
   asked(id, m) { // host only; everything a friend sends is checked here
     if (!this.rounds) return; const P = id === this.g.net.me ? this.g.me : this.g.players.get(id)?.cur; if (!P) return;
-    if (m.t === 'cave') this.caves.rules?.asked(id, m); else if (m.t === 'go' && MODES.includes(m.m)) { for (const k of MODES) if (k !== m.m) this.rounds[k].leave(id); if (!this.rounds[m.m].enter(id)) this.rounds[m.m].tell(); } else if (m.t === 'quit') for (const k of MODES) this.rounds[k].leave(id); else if (m.t === 'noise') this.rounds.blackout.noise(id, P.head.p); else if (m.t === 'start') this.rounds.monster.press(id);
+    if (m.t === 'cave') (m.do === 'lever' || m.do === 'mine' ? this.caves.mines.rules : this.caves.rules)?.asked(id, m); else if (m.t === 'go' && MODES.includes(m.m)) { for (const k of MODES) if (k !== m.m) this.rounds[k].leave(id); if (!this.rounds[m.m].enter(id)) this.rounds[m.m].tell(); } else if (m.t === 'quit') for (const k of MODES) this.rounds[k].leave(id); else if (m.t === 'noise') this.rounds.blackout.noise(id, P.head.p); else if (m.t === 'start') this.rounds.monster.press(id);
   }
-  gone(id) { if (this.rounds) for (const k of MODES) this.rounds[k].leave(id); this.caves.rules?.gone(id); this.caves.heads.delete(id); }
+  gone(id) { if (this.rounds) for (const k of MODES) this.rounds[k].leave(id); this.caves.rules?.gone(id); this.caves.mines.rules?.last.delete(id); this.caves.heads.delete(id); }
   /** Out of any round. Old news from the host may still say you are in it, so don't listen to that for a moment. */
   drop() { this.mine = this.who = this.home = null; this.got = 0; this.next = null; this.ask('quit'); if (this.g.net.role === 'client') this.deaf = 1.5; }
   leave() { if (!this.playing) return; this.drop(); this.to('hub'); }
   /** Moderators can look around anywhere without a round. */
   visit(a) {
-    if (!known(a)) return; const to = a === 'lab' ? 'caves' : a; if (to === 'caves' && !this.caves.whole) { this.wish = a; this.caves.load(); return; } this.drop(); this.hound?.show(false); this.touring = false; this.to(to, a === 'lab' ? 1 : this.spot(a)); if (!MODES.includes(a)) return; this.touring = true; const on = this.info[a].ph === 'play';
+    if (!known(a)) return; const to = SPOTS[a] ? 'caves' : a, C = this.caves; if (to === 'caves' && !this.there(a)) { this.wish = a; (C.whole ? C.mines : C).load(); return; } this.drop(); this.hound?.show(false); this.touring = false; this.to(to, SPOTS[a] || this.spot(a)); if (!MODES.includes(a)) return; this.touring = true; const on = this.info[a].ph === 'play';
     if (a === 'hex' && !on) this.places.hex.reset(); if (a === 'blackout') { this.places.blackout.reset(); const vr = this.g.input.vr; Dots.px.value = vr ? 1.7 : 1.1; this.charge = 1; this.hound?.show(on); this.fresh = true; this.g.say(vr ? 'HOLD RIGHT TRIGGER TO SCAN' : 'HOLD LEFT CLICK TO SCAN', 4); }
   }
+  /** Is this part of the caves built? */
+  there(a) { const C = this.caves; return C.whole && (!(SPOTS[a] > 1) || C.mines.whole); }
   /** Where a visitor lands: in the backrooms that is the maze, not the shut waiting room. */
   spot(a) { return a === 'monster' ? 1000 + Math.floor(Math.random() * this.place(a).spots.length) : 0; }
   /** Two presses leave, for players without the menu. */
@@ -120,7 +123,7 @@ export class Arena {
   pay(dt) { const { wallet, sound } = this.g, m = this.mine; if (!m || m === 'monster' || this.info[m].ph !== 'play') return; this.purse = (this.purse || 0) + dt; if (this.purse > PAY.every) { this.purse -= PAY.every; wallet.earn(PAY.coins); this.got = (this.got || 0) + PAY.coins; sound.play('coin', null, .5); } }
   // ---- news from the host
   on(m) {
-    const { net, say, sound, loco, me, fx, buzz } = this.g, own = m.id === net.me, here = m.m === this.area; if (m.t === 'cave') { this.caves.hear(m); return; }
+    const { net, say, sound, loco, me, fx, buzz } = this.g, own = m.id === net.me, here = m.m === this.area; if (m.t === 'cave') { this.caves.hear(m); return; } if (m.t === 'mine') { this.caves.mines.hear(m); return; }
     if (m.t === 'g') {
       const I = this.info[m.m]; if (!I) return; const was = I.ph; Object.assign(I, m); if (m.m === 'hex' && was !== m.ph && m.ph === 'play' && (this.touring || !here)) this.places.hex?.reset(); if (this.touring && here && was !== m.ph) { if (m.m === 'blackout') { this.hound?.show(m.ph === 'play'); this.fresh = true; } } if (this.deaf > 0) return; if (m.m === 'monster') return this.hunt(m, was); const s = m.ids.find(x => x[0] === net.me);
       if (s && s[1] && this.mine !== m.m && (m.ph === 'wait' || m.ph === 'play')) { this.mine = m.m; this.to(m.m, m.ids.findIndex(x => x[0] === net.me)); if (m.m === 'hex') this.places.hex.reset(); if (m.m === 'blackout') { this.places.blackout.reset(); this.hound?.show(false); const vr = this.g.input.vr; Dots.px.value = vr ? 1.7 : 1.1; say(vr ? 'HOLD RIGHT TRIGGER TO SCAN' : 'HOLD LEFT CLICK TO SCAN', 4); this.next = [4, vr ? 'A OR B: BIG SCAN' : 'RIGHT CLICK: BIG SCAN', 3, 'IT CAN HEAR BIG SCANS']; } if (m.m === 'acid') say('CLIMB! PUNCH THE OTHERS OFF!', 6); if (m.m === 'hex') say("KEEP MOVING! TILES DROP BEHIND YOU", 6); }
@@ -141,7 +144,7 @@ export class Arena {
   }
   /** Somebody died in the middle of a round: they are out of it, and whole again in a moment. */
   slain(id) { if (this.rounds) for (const m of MODES) { const R = this.rounds[m]; if (R.ph === 'play' && R.ids.get(id)?.alive) { this.whole.set(id, WHOLE); R.out(id, m === 'monster' ? 'monster' : 'ko'); } } }
-  simulate(dt) { const A = this.info.acid; if (A.ph === 'play' || A.ph === 'over') this.g.flood(AREA.acid + acidAt(A.time), dt); for (const [id, t] of this.whole) if (t > dt) this.whole.set(id, t - dt); else { this.whole.delete(id); this.g.renew(id); } if (this.rounds) for (const m of MODES) this.rounds[m].step(dt); this.caves.rules?.step(dt); if (this.caves.whole) { this.g.bathe(dt, seaAt); this.g.flood(BASE + LAVA, dt, 'caves', overLava); this.caves.pass(); } }
+  simulate(dt) { const A = this.info.acid; if (A.ph === 'play' || A.ph === 'over') this.g.flood(AREA.acid + acidAt(A.time), dt); for (const [id, t] of this.whole) if (t > dt) this.whole.set(id, t - dt); else { this.whole.delete(id); this.g.renew(id); } if (this.rounds) for (const m of MODES) this.rounds[m].step(dt); this.caves.rules?.step(dt); this.caves.mines.rules?.step(dt); if (this.caves.whole) { this.g.bathe(dt, seaAt); this.g.flood(lavaAt, dt, 'caves'); this.caves.pass(); } }
   // ---- lidar
   others() { const L = []; for (const p of this.g.players.values()) if (p.ready && areaAt(p.cur.head.p.y) === 'blackout') L.push(p.cur.head.p); return L; }
   burst() { if (this.area !== 'blackout') return false; if (this.charge < 1) { this.g.sound.play('deny'); return true; } this.charge = 0; this.bang = 9; this.g.sound.play('ping'); this.g.buzz(1, 1, 220); this.ask('noise'); return true; }
@@ -158,8 +161,8 @@ export class Arena {
     const alive = I => I.ids.filter(x => x[1]).length; if (this.area === 'hub') this.places.hub.portals.parkour.label.write('3 LEVELS OVER THE VOID'); if (this.area === 'hub') for (const m of MODES) { const I = this.info[m], L = this.places.hub.portals[m].label; L.write(m === 'monster' ? (I.ph === 'play' ? `ROUND ON, ${I.ids.length} INSIDE` : I.ids.length ? `${I.ids.length} INSIDE` : 'WALK IN TO PLAY') : I.ph === 'wait' ? `STARTS IN ${Math.max(0, Math.ceil(WAIT - I.time))}` : I.ph === 'play' ? `${alive(I)} LEFT` : I.last || 'WALK IN TO PLAY'); }
     const P = this.places[this.area]; if (P?.tick) P.tick(dt, this.info[this.area]); if (this.area !== 'hex') this.places.hex?.tick(dt); /* apes may be standing on those tiles */ let text = ''; this.pay(dt); if (this.area === 'hub') text = `${g.wallet.purse} COINS`;
     if (this.area === 'parkour' && g.input.playing && this.cool < .9) text = P.play(dt, p, { goto: s => { this.cool = 1.2; g.turnTo(s.yaw, s.p); this.veil.material.color.set(0xffffff); this.veil.material.opacity = .8; g.moved(); }, leave: () => this.to('hub'), say, sound });
-    this.caves.build(this.area === 'caves' ? 8 : this.wish ? 12 : 3); if (this.area === 'forest') this.caves.mouth(dt); if (this.area === 'caves') { text = this.caves.run(dt); const o = this.cool < 0 && g.input.playing && this.caves.outs?.some(o => o.through(p)); if (o) { text = ''; this.to('forest'); } else if (p.y < BASE - 56 || areaAt(p.y) !== 'caves') this.to('caves'); }
-    if (this.wish) { const C = this.caves; if (C.whole) this.visit(this.wish); else if (C.phase === 'failed') { say(`${NAMES[this.wish]} DID NOT LOAD. TRY AGAIN`, 4); sound.play('deny'); this.wish = null; } else text = `LOADING THE ${NAMES[this.wish]}   ·   ${Math.round(C.got * 100)}%`; }
+    this.caves.build(this.area === 'caves' ? 8 : this.wish ? 12 : 3); if (this.area === 'forest') this.caves.mouth(dt); if (this.area === 'caves') { text = this.caves.run(dt); const o = this.cool < 0 && g.input.playing && this.caves.outs?.some(o => o.through(p)); if (o) { text = ''; this.to('forest'); } else if (p.y < BASE + SEA - 8 || areaAt(p.y) !== 'caves') this.to('caves', p.y < BASE + EDGE ? 2 : 0); }
+    if (this.wish) { const C = this.caves, L = C.whole ? C.mines : C, two = SPOTS[this.wish] > 1; if (this.there(this.wish)) this.visit(this.wish); else if (L.phase === 'failed') { say(`${NAMES[this.wish]} DID NOT LOAD. TRY AGAIN`, 4); sound.play('deny'); this.wish = null; } else { L.load(); text = `LOADING THE ${NAMES[this.wish]}   ·   ${Math.round((two ? (C.whole ? .5 : 0) + L.got / 2 : L.got) * 100)}%`; } }
     if (this.area === 'monster' && !this.touring) text = this.hunted(dt, this.info.monster, p);
     else if (this.playing) {
       const I = this.info[this.area], s = I.ids.find(x => x[0] === g.net.me); if (I.ph === 'wait') { const n = Math.max(0, Math.ceil(WAIT - I.time)); text = `STARTS IN ${n}   ·   ${alive(I)} PLAYER${alive(I) === 1 ? '' : 'S'}`; if (n !== this.count && n <= 3 && n > 0) sound.play('click'); this.count = n; }

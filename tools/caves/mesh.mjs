@@ -1,6 +1,6 @@
 // Finds the surface between rock and air and lays a skin of triangles over it.
 import { workerData, parentPort, isMainThread } from 'node:worker_threads'; import { fileURLToPath } from 'node:url';
-import { field, plain, near, BOUNDS } from './field.mjs'; import { crew, shared } from './crew.mjs';
+import { field, plain, near, BOUNDS } from './world.mjs'; import { crew, shared } from './crew.mjs';
 const N = 8, M = N + 1, M3 = M ** 3; // cells along a block, and points
 
 if (!isMainThread && workerData?.skin) {

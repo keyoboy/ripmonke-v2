@@ -14,4 +14,4 @@ export const ROPES = [
   [46.4, 10.6, -30.6, -28], [50.2, 12.6, -30.6, -28], [54.6, 13.2, -30.6, -28], [59.0, 11.8, -30.6, -28], [62.8, 9.0, -30.6, -28], [58.6, 5.8, -30.6, -28], [53.8, 5.2, -30.6, -28],
 ];
 /** [x, top, z, bottom] of every chain. */
-export const hung = cast => ROPES.map(([x, z, low, y, beam]) => { const h = beam ? null : cast([x, y, z], [0, 1, 0]); if (!beam && !h) throw new Error(`no roof over ${x} ${z}`); return [x, beam ? y : h.p[1], z, low].map(v => +v.toFixed(3)); });
+export const hung = (cast, L = ROPES) => L.map(([x, z, low, y, beam]) => { const h = beam ? null : cast([x, y, z], [0, 1, 0]); if (!beam && !h) throw new Error(`no roof over ${x} ${z}`); return [x, beam ? y : h.p[1], z, low].map(v => +v.toFixed(3)); });

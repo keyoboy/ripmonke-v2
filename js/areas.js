@@ -9,10 +9,12 @@ export const TITLE = { acid: 'FLOOR IS ACID MODE', blackout: 'BLACKOUT', hex: 'H
 /** How high you can fly on each map before you would come out in the one above it. */
 export const TOP = { caves: LID - 6, monster: -136, acid: -62, hub: -26, forest: 43, blackout: 75, hex: 134, lounge: 168, school: 199, parkour: 275 };
 export const areaAt = y => (y < LID ? 'caves' : y < -130 ? 'monster' : y < -56 ? 'acid' : y < -20 ? 'hub' : y < 50 ? 'forest' : y < 80 ? 'blackout' : y < 140 ? 'hex' : y < 172 ? 'lounge' : y < 204 ? 'school' : 'parkour');
-/** The same places by name, for the menu and the den. Positions further out than 400 are refused by readPose. The lab is a part of the caves. */
-export const NAMES = { ...TITLE, forest: 'FOREST', hub: 'GAME MODES ROOM', lounge: 'MODERATOR DEN', school: 'SECRET SCHOOL', caves: 'CAVES', lab: 'LAB' };
+/** The same places by name, for the menu and the den. Positions further out than 420 are refused by readPose. The lab, the third level and the saucer are parts of the caves. */
+export const NAMES = { ...TITLE, forest: 'FOREST', hub: 'GAME MODES ROOM', lounge: 'MODERATOR DEN', school: 'SECRET SCHOOL', caves: 'CAVES', lab: 'LAB', abyss: 'LEVEL 3 OF THE MINE', saucer: 'CRASHED SAUCER' };
+/** The parts of the caves that have a name, and which spot there you get to: see Caves.spawn. */
+export const SPOTS = { lab: 1, abyss: 2, saucer: 3 };
 /** Can somebody be sent there? */
-export const known = a => a === 'forest' || a === 'lab' || (typeof a === 'string' && Object.hasOwn(AREA, a));
+export const known = a => a === 'forest' || (typeof a === 'string' && (Object.hasOwn(AREA, a) || Object.hasOwn(SPOTS, a)));
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 
 /** Collects boxes, quads and tubes into one mesh with colours per corner. */

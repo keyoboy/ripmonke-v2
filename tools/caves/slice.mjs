@@ -1,8 +1,7 @@
 // Cuts the finished caves into pieces, works out which of them can be seen from where, and turns everything into small numbers.
-import { GRID, BRIGHT } from '../../js/cavefile.js'; import { Rays } from './rays.mjs'; import { plain, near, BOUNDS as ROCK } from './field.mjs'; import { LAB } from '../../js/caveplan.js'; import { build } from './rays.mjs'; import { crew, shared } from './crew.mjs';
+import { GRID, BRIGHT } from '../../js/cavefile.js'; import { Rays } from './rays.mjs'; import { plain, near, ALL as BOUNDS, ROOMS, SIDE } from './world.mjs'; import { build } from './rays.mjs'; import { crew, shared } from './crew.mjs';
 import { workerData, parentPort, isMainThread } from 'node:worker_threads'; import { fileURLToPath } from 'node:url';
-const SIDE = 15, CELL = 5; // metres: a piece, and a place to look from
-const BOUNDS = { lo: [ROCK.lo[0], ROCK.lo[1], -91], hi: ROCK.hi }, inside = p => Object.values(LAB).some(b => p.every((v, i) => v > b[i] + .15 && v < b[i + 3] - .15)); // the lab lies behind the rock
+const CELL = 5, inside = p => ROOMS.some(b => p.every((v, i) => v > b[i] + .15 && v < b[i + 3] - .15)); // metres: a place to look from. SIDE is a piece
 const by = (v, k = 1) => Math.max(0, Math.min(255, Math.round(v * 255 * k))), sb = v => Math.max(-127, Math.min(127, Math.round(v * 127))), to = (v, s) => Math.round(v / s) * s, up = (v, s) => Math.min(255, Math.round(v / s) * s), sg = (v, s) => Math.max(-126, Math.min(126, Math.round(v / s) * s)); // coarser steps where nobody can see it: the file gets much smaller
 if (!isMainThread && workerData?.sight) {
   const { tree, dims, W, rays, owner, shade, open, seen, air } = workerData, R = new Rays(tree);
@@ -16,8 +15,8 @@ if (!isMainThread && workerData?.sight) {
   });
 }
 export async function slice({ R, K, L, nr, nk, block, encoder, lap, draft }) {
-  const spot = (x, y, z) => [x, y, z].map((v, i) => Math.floor((v - BOUNDS.lo[i]) / SIDE)), tag = (P, a, b, c) => spot((P[a * 3] + P[b * 3] + P[c * 3]) / 3, (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3, (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3).join(), parts = new Map(), of = k => { if (!parts.has(k)) parts.set(k, { k: k.split(',').map(Number), rock: [], prop: [], pane: [], hit: [], hpos: [] }); return parts.get(k); }, home = [];
-  const sort = (P, I, kind, from = 0) => { for (let t = 0; t < I.length; t += 3) { const p = of(tag(P, I[t], I[t + 1], I[t + 2])); p[kind === 'prop' && K.mats[K.of[I[t]]].clear ? 'pane' : kind].push(I[t], I[t + 1], I[t + 2]); if (kind !== 'hit') home[from + t / 3] = p; } }; sort(R.pos, R.idx, 'rock'); sort(K.pos, K.idx, 'prop', R.idx.length / 3);
+  const spot = (x, y, z) => [x, y, z].map((v, i) => Math.floor((v - BOUNDS.lo[i]) / SIDE)), tag = (P, a, b, c) => spot((P[a * 3] + P[b * 3] + P[c * 3]) / 3, (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3, (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3).join(), extra = v => K.apart?.(v) ?? '', parts = new Map(), of = k => { if (!parts.has(k)) parts.set(k, { k: k.split(',').slice(0, 3).map(Number), rock: [], prop: [], pane: [], hit: [], hpos: [] }); return parts.get(k); }, home = [];
+  const sort = (P, I, kind, from = 0) => { for (let t = 0; t < I.length; t += 3) { const p = of(tag(P, I[t], I[t + 1], I[t + 2]) + (kind === 'prop' ? extra(I[t]) : '')); p[kind === 'prop' && K.mats[K.of[I[t]]].clear ? 'pane' : kind].push(I[t], I[t + 1], I[t + 2]); if (kind !== 'hit') home[from + t / 3] = p; } }; sort(R.pos, R.idx, 'rock'); sort(K.pos, K.idx, 'prop', R.idx.length / 3);
   const hands = (P, I) => { for (let t = 0; t < I.length; t += 3) { const p = of(tag(P, I[t], I[t + 1], I[t + 2])); for (let k = 0; k < 3; k++) { p.hit.push(p.hpos.length / 3); p.hpos.push(P[I[t + k] * 3], P[I[t + k] * 3 + 1], P[I[t + k] * 3 + 2]); } } }; hands(R.hit.pos, R.hit.idx); hands(K.cpos, K.cidx);
   const all = [...parts.values()].filter(p => p.rock.length || p.prop.length || p.pane.length || p.hit.length); all.forEach((p, i) => { p.i = i; }); const lists = [], chunks = [];
   const encode = (v, idx, prop) => { // v: which old corners, in the order they are used
@@ -50,5 +49,5 @@ export async function slice({ R, K, L, nr, nk, block, encoder, lap, draft }) {
   const near6 = [1, -1, dims[0], -dims[0], dims[0] * dims[1], -dims[0] * dims[1]], own = D.seen.slice(); for (let k = 0; k < total; k++) if (D.open[k]) for (const d of near6) if (D.open[k + d]) for (let i = 0; i < W; i++) D.seen[k * W + i] |= own[(k + d) * W + i]; // and what the places next to it see: nothing may pop up late
   const where = new Uint16Array(total), sets = [], air = []; let id = 0; for (let k = 0; k < total; k++) if (D.open[k]) { where[k] = ++id; sets.push(...D.seen.slice(k * W, k * W + W)); air.push(...D.air.slice(k * 6, k * 6 + 6)); }
   lap(`${id} places to look from, on average ${(sets.reduce((s, v) => s + v.toString(2).replaceAll('0', '').length, 0) / id).toFixed(1)} pieces in sight`);
-  lists.push([where, 1], [Uint8Array.from(sets), W], [Uint8Array.from(air), 6]); return { head: { chunks, dims, lo: BOUNDS.lo, cell: CELL, w: W, spots: K.spots, ropes: K.ropes, movers }, lists };
+  lists.push([where, 1], [Uint8Array.from(sets), W], [Uint8Array.from(air), 6]); return { head: { chunks, dims, lo: BOUNDS.lo, cell: CELL, w: W, spots: K.spots, ropes: K.ropes, veins: K.veins, movers }, lists };
 }

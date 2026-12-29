@@ -1,0 +1,46 @@
+// What happens in the third level of the mine, for whoever runs the room: whether the flying saucer is open, and how much is left of
+// the gems in the rock. Like caverules.js, it only has to know where everybody's head and hands are.
+import { Vector3, Quaternion, Euler } from '../vendor/three.module.js';
+import { BASE } from './caveplan.js';
+import { SAUCER, HATCH, LEVERS } from './abyssplan.js';
+
+const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+/** Hits until a vein breaks, seconds between two hits, seconds until it has grown back (the last of them you see it grow), and how far from it your head may be. */
+export const VEIN = { hits: 4, wait: .2, back: 180, grow: 25, reach: 4.2 };
+/** Seconds the hatch of the saucer needs, and how far it is open (0 to 1) t seconds after it began to open or to shut. */
+export const FOLD = 2.6, folded = (open, t) => (open ? ease(t / FOLD) : 1 - ease(t / FOLD));
+/** How big what is left of a vein is, after n hits and t seconds since the last one. */
+export const sizeOf = (n, t = 0) => (n < VEIN.hits ? 1 - n * .09 : .2 + .8 * ease((t - VEIN.back + VEIN.grow) / VEIN.grow));
+
+/** From the saucer into the world: it lies there crooked. */
+export const SHIP = { p: V(SAUCER.x, SAUCER.y + BASE, SAUCER.z), q: new Quaternion().setFromEuler(new Euler(SAUCER.tilt[0], SAUCER.turn, SAUCER.tilt[1], 'YXZ')) };
+const back = SHIP.q.clone().invert();
+export const aboard = p => p.clone().sub(SHIP.p).applyQuaternion(back), ashore = (x, y, z) => V(x, y, z).applyQuaternion(SHIP.q).add(SHIP.p);
+export const lever = i => ashore(...LEVERS[i].slice(0, 3));
+/** Would the hatch squash somebody whose head is at p when it shuts? */
+export const underfoot = p => { const l = aboard(p); return Math.abs(l.x) < HATCH.w / 2 + .3 && l.y > -1.6 && l.y < 2.7 && l.z > HATCH.z - .45 && l.z < HATCH.z + 2.7; };
+
+export class MineRules {
+  /** o: { emit(message), pose(id) -> { head, hands } or null, here() -> everybody in the caves, veins() -> where they are: [[x, y, z, …]…] with heights as in the plan, or null as long as this game has not built them } */
+  constructor(o) { Object.assign(this, o); this.open = false; this.t = 99; this.worn = new Map(); /* vein -> { n: hits, t: seconds since the last one } */ this.last = new Map(); this.time = 0; this.sync = 0; }
+  /** Is anything not the way it was at the start? */
+  get used() { return this.open || this.worn.size > 0; }
+  info(more) { const r = x => Math.round(x * 100) / 100; return { t: 'mine', h: [this.open ? 1 : 0, r(Math.min(this.t, 99))], v: [...this.worn].map(([i, w]) => [i, w.n, r(w.t)]), ...more }; }
+  tell(more) { this.sync = 0; this.emit(this.info(more)); }
+  /** Everything as it was. */
+  clear() { this.worn.clear(); if (this.open) this.t = 0; this.open = false; this.tell(); }
+  asked(id, m) {
+    const P = this.pose(id); if (!P) return; const near = (p, r) => P.head.p.distanceTo(p) < r || P.hands.some(h => h.p.distanceTo(p) < r);
+    if (m.do === 'lever') { const i = m.i === 1 ? 1 : 0; if (!near(lever(i), 2.8) || this.t < FOLD) return; if (this.open && this.crowded()) { this.tell({ no: [id, i] }); return; } this.open = !this.open; this.t = 0; this.tell({ pull: [id, i] }); }
+    else if (m.do === 'mine') {
+      const L = this.veins(), v = Number.isInteger(m.n) && L?.[m.n]; if (!v || this.time - (this.last.get(id) ?? -9) < VEIN.wait || !near(V(v[0], v[1] + BASE, v[2]), VEIN.reach)) return; const w = this.worn.get(m.n) || { n: 0, t: 0 }; if (w.n >= VEIN.hits) return;
+      this.last.set(id, this.time); w.n++; w.t = 0; this.worn.set(m.n, w); this.emit({ t: 'mine', hit: [id, m.n, w.n] });
+    }
+  }
+  crowded() { return this.here().some(id => { const P = this.pose(id); return P && underfoot(P.head.p); }); }
+  step(dt) {
+    this.time += dt; this.t += dt; this.sync += dt; for (const [i, w] of this.worn) if ((w.t += dt) > (w.n < VEIN.hits ? 30 : VEIN.back)) this.worn.delete(i); // a vein that nobody goes on with is whole again after a while
+    if (!this.open && this.t < FOLD * .85 && this.crowded()) { this.open = true; this.t = FOLD * (1 - Math.min(1, this.t / FOLD)); this.tell(); } // somebody is in the way: it goes back down
+    if (this.used && this.sync > 5) this.tell();
+  }
+}

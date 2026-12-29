@@ -226,12 +226,12 @@ export class ApeSim {
     }
   }
   /** Out of the map it belongs to: every map has its own heights, with nothing in between. */
-  fell(a, rb) { const y = rb.translation().y; return !(areaAt(y) === a.area && y > BASE - 60); }
-  /** The acid stands this high. Apes die in it, and a moment later nothing is left of them. The lava in the caves is the same, but not everywhere: over(p) says where. */
-  flood(y, dt, area = 'acid', over = null) {
+  fell(a, rb) { const y = rb.translation().y; return !(areaAt(y) === a.area && y > BASE - 116); }
+  /** The acid stands this high. Apes die in it, and a moment later nothing is left of them. The lava in the caves is the same, but not everywhere: there y is a function that says how high it stands at a point, or null. */
+  flood(y, dt, area = 'acid') {
     for (const a of this.apes.values()) {
-      if (a.area !== area) continue; const rb = a.rb.get(0); if (!rb || rb.translation().y - .3 > y || (over && !over(rb.translation()))) { a.wet = 0; continue; }
-      if (!a.wet) { this.onfx({ k: 'melt', p: arr(rb.translation()) }); this.op(a, { t: 'die' }); } a.wet += dt; if (a.wet > 2.5) this.remove(a.model.id);
+      if (a.area !== area) continue; const p = a.rb.get(0)?.translation(), h = typeof y === 'function' ? p && y(p) : y; if (!p || h === null || p.y - .3 > h) { a.wet = 0; continue; }
+      if (!a.wet) { this.onfx({ k: 'melt', p: arr(p) }); this.op(a, { t: 'die' }); } a.wet += dt; if (a.wet > 2.5) this.remove(a.model.id);
     }
   }
 

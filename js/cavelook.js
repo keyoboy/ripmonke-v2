@@ -2,17 +2,17 @@
 // (tools/caves), so a headset only has to look it up; the shaders add the grain, the wet shine and what moves.
 import * as T from '../vendor/three.module.js';
 import { LAYOUT, GRID, BRIGHT } from './cavefile.js';
-import { BASE, WATER, FALLS, lands } from './caveplan.js';
+import { BASE, WATER, FALLS, lands } from './caveplan.js'; import { LAKE, EDGE } from './abyssplan.js';
 
 const f = v => Number(v).toFixed(4);
 export const look = { uT: { value: 0 }, uTex: { value: null }, uFog: { value: new T.Vector4(0, 0, 0, .02) }, uTorch: { value: .5 }, uUnder: { value: 0 }, uAlarm: { value: 0 }, uBase: { value: BASE } };
 
 const COMMON = `
 uniform float uT; uniform vec4 uFog; uniform float uTorch; uniform float uUnder; uniform float uBase; uniform highp sampler2DArray uTex;
-float waterAt(vec3 p){ return p.x < -34. ? (p.y > -4. && p.z > -20. && p.z < 13. ? ${f(WATER.pond)} : -900.) : p.y > -12. ? (p.z < 0. ? ${f(WATER.pool)} : -900.) : (p.x > 34. && p.z > -13. ? ${f(WATER.flood)} : -900.); }
-vec3 waterCol(vec3 p){ return p.x < -34. ? vec3(.30,.07,.55) : p.y > -12. ? vec3(.015,.21,.30) : vec3(.02,.19,.16); }
+float waterAt(vec3 p){ return p.y < ${f(EDGE)} ? (p.x < -28. && p.z < -12. && p.y < -82. ? ${f(LAKE)} : -900.) : p.x < -34. ? (p.y > -4. && p.z > -20. && p.z < 13. ? ${f(WATER.pond)} : -900.) : p.y > -12. ? (p.z < 0. ? ${f(WATER.pool)} : -900.) : (p.x > 34. && p.z > -13. ? ${f(WATER.flood)} : -900.); }
+vec3 waterCol(vec3 p){ return p.y < ${f(EDGE)} ? vec3(.012,.23,.27) : p.x < -34. ? vec3(.30,.07,.55) : p.y > -12. ? vec3(.015,.21,.30) : vec3(.02,.19,.16); }
 float h1(float x){ return fract(sin(x*12.9898)*43758.5453); }
-float flicker(vec3 p){ if(p.y<-30.&&p.x<3.2) return 1.-.62*step(.62,h1(floor(uT*.8)))*step(.45,h1(floor(uT*4.5)+7.)); return 1. + .13*sin(uT*1.9+p.x*.35+p.z*.21) + .08*sin(uT*5.1+p.z*.7) + .05*sin(uT*11.7+p.x*1.3); }
+float flicker(vec3 p){ if(p.y<-30.&&p.x<3.2&&p.y>${f(EDGE)}) return 1.-.62*step(.62,h1(floor(uT*.8)))*step(.45,h1(floor(uT*4.5)+7.)); return 1. + .13*sin(uT*1.9+p.x*.35+p.z*.21) + .08*sin(uT*5.1+p.z*.7) + .05*sin(uT*11.7+p.x*1.3); }
 vec2 h2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
 float web(vec2 p, float t){ vec2 i=floor(p), g=fract(p); float a=8., b=8.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 o=vec2(x,y), h=h2(i+o), r=o-g+.5+.38*sin(t+6.283*h); float d=dot(r,r); if(d<a){b=a;a=d;} else if(d<b) b=d; } return 1.-smoothstep(0.,.13,sqrt(b)-sqrt(a)); }
 vec3 finish(vec3 c, vec3 wp){ float d=length(wp-cameraPosition); return mix(uFog.rgb, c, exp(-uFog.w*uFog.w*d*d)); }
@@ -59,7 +59,7 @@ void main(){
  vec3 p=vP-vec3(0.,uBase,0.), N=normalize(vN), V=normalize(cameraPosition-vP), dx=dFdx(p), dy=dFdy(p);
  vec3 w=pow(abs(N),vec3(5.)); w/=w.x+w.y+w.z; w=max(w-.06,0.); w/=w.x+w.y+w.z;
  float basalt=step(.5,vC.w); vec3 g; vec4 s=stone(p,dx,dy,w,mix(.42,.55,basalt),mix(12.,14.,basalt),g);
- float big=textureLod(uTex,vec3(p.xz*.055+p.y*.041,12.),2.).g;
+ float big=textureLod(uTex,vec3(p.xz*.055+p.y*.041,12.),2.).g, away=.8*smoothstep(9.,32.,length(cameraPosition-vP)); if(away>.01){ vec4 b=texture(uTex,vec3(p.xz*.093+p.y*vec2(.071,-.052),12.)); s.rg=mix(s.rg,b.rg,away); g*=1.-.6*away; } // from far away nobody shall see that the pattern repeats
  vec3 c=vC.rgb*(.30+1.35*s.g)*(.62+.76*big); float wet=vD.w;
  float gr=vA.x; if(gr>.02){ vec4 t=textureGrad(uTex,vec3(p.xz*1.9,13.),dx.xz*1.9,dy.xz*1.9), m=textureGrad(uTex,vec3(p.zx*.83+.31,14.),dx.zx*.83,dy.zx*.83); float few=smoothstep(.40,.62,big+.35*(m.g-.45)); t=mix(vec4(m.r*.5+.3,m.g*.75+.16,mix(vec2(.5),m.ab,.5)),t,few*step(.42,t.r)); float k=smoothstep(.30,.66,gr*(.62+.62*big)+(t.r-s.r)*.30); c=mix(c,mix(vC.rgb,vec3(dot(vC.rgb,vec3(.33))),.25)*(.46+.95*t.g),k); g=mix(g,vec3(t.b-.5,0.,t.a-.5)*.62,k); s.r=mix(s.r,t.r,k); }
  float near=1.-smoothstep(1.5,6.,length(cameraPosition-vP)); if(near>.01){ vec3 q=p*4.7, a=dx*4.7, b=dy*4.7; vec4 t=w.y>.5?textureGrad(uTex,vec3(q.xz*.8,14.),a.xz*.8,b.xz*.8):w.x>w.z?textureGrad(uTex,vec3(q.zy,12.),a.zy,b.zy):textureGrad(uTex,vec3(q.xy,12.),a.xy,b.xy); c*=mix(1.,.62+.80*t.g,near); vec2 e=(t.ba-.5)*near*.55; g+=w.y>.5?vec3(e.x,0.,e.y):w.x>w.z?vec3(0.,e.y,e.x):vec3(e.x,e.y,0.); }
@@ -166,7 +166,7 @@ varying vec3 vP; void main(){ vec3 p=vP-vec3(0.,uBase,0.); vec2 q=p.xz, d=vec2(.
 }` });
 /** Falling water or falling lava on a curved sheet: uv.x across, uv.y metres down. */
 export const falling = hot => new T.ShaderMaterial({ uniforms: look, transparent: !hot, depthWrite: !!hot, side: T.DoubleSide, vertexShader: 'varying vec3 vP; varying vec2 vU; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vU=uv; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: `${COMMON}
-varying vec3 vP; varying vec2 vU; void main(){ float v=vU.y; ${hot ? `float a=texture(uTex,vec3(vU.x*.5,v*.07-uT*.05,12.)).r, b=texture(uTex,vec3(vU.x*.9+.3,v*.13-uT*.09,14.)).r, h=smoothstep(.75,.2,a*.6+b*.4); vec3 col=mix(vec3(.9,.10,.01),vec3(5.,1.9,.25),h); gl_FragColor=vec4(finish(col,vP),1.);`
+varying vec3 vP; varying vec2 vU; void main(){ float v=vU.y; ${hot ? `float a=texture(uTex,vec3(vU.x*.55,v*.06-uT*.05,12.)).r, b=texture(uTex,vec3(vU.x*1.3+.3,v*.11-uT*.09,14.)).r, e=abs(vU.x*2.-1.), h=smoothstep(.70,.24,a*.6+b*.4)*(1.-.55*e*e); if(e>1.02-.55*a-.18*b*min(1.,v*.12)) discard; vec3 col=mix(vec3(.30,.022,.004),vec3(1.9,.26,.02),smoothstep(.05,.45,h)); col=mix(col,vec3(4.4,1.45,.18),smoothstep(.45,.95,h)); gl_FragColor=vec4(finish(col,vP),1.);`
   : `float s=sqrt(v+.3), a=texture(uTex,vec3(vU.x*.8,s*.55-uT*.62,12.)).r, b=texture(uTex,vec3(vU.x*2.1+.4,s*.8-uT*.93,12.)).r, e=smoothstep(0.,.16,vU.x)*smoothstep(1.,.84,vU.x), k=smoothstep(.36,.74,a*.6+b*.4+.10); gl_FragColor=vec4(finish(mix(vec3(.10,.42,.50),vec3(.75,1.05,1.1),k)*.62,vP),e*(.16+.74*k));`}
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
