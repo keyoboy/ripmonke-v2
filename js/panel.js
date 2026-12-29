@@ -7,7 +7,7 @@ const WET = [C.main, C.pick, C.kill];
 export class Panel {
   constructor(w, h, metres) {
     this.w = w; this.h = h; this.canvas = document.createElement('canvas'); this.canvas.width = w; this.canvas.height = h; this.x = this.canvas.getContext('2d');
-    this.tex = new T.CanvasTexture(this.canvas); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 4;
+    this.tex = new T.CanvasTexture(this.canvas); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 4; this.tex.repaint = () => this.refresh();
     this.sx = metres; this.sy = metres * h / w;
     this.mesh = new T.Mesh(new T.PlaneGeometry(this.sx, this.sy), new T.MeshBasicMaterial({ map: this.tex, transparent: true, fog: false, toneMapped: false }));
     const back = new T.Mesh(new T.BoxGeometry(this.sx * .975, this.sy * .975, .014), new T.MeshBasicMaterial({ color: 0x080302, fog: false })); back.position.z = -.0085; this.mesh.add(back);

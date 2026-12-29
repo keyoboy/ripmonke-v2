@@ -6,6 +6,7 @@ import { Lens, Recorder, Shelf, Follow, stand, save, share, canShare, clockText,
 import { whip, smooth, Cam } from './vlog.js';
 import { whole } from './whole.js';
 import { packStand, AGAIN } from './tripod.js';
+import { pads } from './pads.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), mb = f => `${Math.max(1, Math.round(f.blob.size / 1e6))} MB`;
 const VIEWS = [['first', 'FIRST PERSON'], ['shoulder', 'SHOULDER'], ['hand', 'IN MY HAND'], ['put', 'STAYS PUT']];
@@ -55,7 +56,7 @@ export class Camera {
   start() {
     const { say, sound } = this.g; if (this.rec || this.saving) return; if (!Recorder.works) { say('THIS BROWSER CANNOT RECORD VIDEO', 4); return; }
     try { this.rec = new Recorder(sound); } catch (e) { console.warn('camera', e.message); say('THE RECORDING DID NOT START', 4); return; } this.secs = 0; this.next = 0; sound.play('go'); this.panel.refresh();
-    if (this.view === 'hand' && this.open) { this.hide(); say(this.g.vr() ? 'RECORDING. LEFT STICK IN, THEN STOP' : 'RECORDING. PRESS B TO STOP', 4); } // the one in your hand has its own screen
+    if (this.view === 'hand' && this.open) { this.hide(); say(this.g.vr() ? `RECORDING. PRESS ${pads.name('camera')}, THEN STOP` : 'RECORDING. PRESS B TO STOP', 4); } // the one in your hand has its own screen
   }
   async stop() {
     const r = this.rec, { say, sound } = this.g; if (!r) return; this.rec = null; this.saving = true; this.panel.refresh(); const secs = this.secs;

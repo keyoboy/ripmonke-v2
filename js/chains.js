@@ -3,6 +3,7 @@
 import * as T from '../vendor/three.module.js';
 import { many } from './cavelook.js';
 import { HELD, pack } from './props.js';
+import { pads } from './pads.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** link: how long one is, space: from one to the next, step: how far apart the points are that are worked out, g: how hard a chain pulls down, top: nobody climbs closer to the roof than this. */
@@ -106,7 +107,7 @@ export class Grips {
   holds() { return [0, 1].filter(i => this.on[i]).map(i => ({ n: this.on[i].n, s: this.g.loco.hang[i]?.s ?? this.on[i].s, p: this.g.loco.hands[i].pos })); }
   take(i, C, { r, s, p }, at) {
     const { loco, sound, buzz, say, input } = this.g, far = at.distanceTo(r.a); s = clamp(s, CHAIN.top, r.l - .02); if (input.vr) s = Math.max(s, far); /* never so short that it jerks you up */ this.on[i] = { n: r.n, s }; loco.grasp(i, r.a.clone(), input.vr ? at : p, s); input.holding[i] = true; sound.play('rattle', p.clone(), .9); buzz(i, .5, 60); r.awake = true;
-    if (!this.told) { this.told = true; this.hinted = 9; say(input.vr ? 'PUSH THE LEFT STICK TO SWING. LET GO TO FLY OFF' : 'WASD: SWING. SPACE AND Z: CLIMB UP AND DOWN. LET GO TO FLY OFF', 5); }
+    if (!this.told) { this.told = true; this.hinted = 9; say(input.vr ? `${pads.kinds[0] === 'wand' ? 'TOUCH' : 'PUSH'} ${pads.name('left')} TO SWING. LET GO TO FLY OFF` : 'WASD: SWING. SPACE AND Z: CLIMB UP AND DOWN. LET GO TO FLY OFF', 5); }
   }
   drop(i) { if (!this.on[i]) return; this.on[i] = null; this.pull[i] = null; this.g.loco.letGo(i); this.g.sound.play('rattle', this.g.loco.hands[i].pos.clone(), .4); }
   clear() { this.drop(0); this.drop(1); this.was = [true, true]; this.last = [null, null]; }

@@ -188,7 +188,7 @@ export function makeBlade() {
 
 /** What polished steel mirrors: a bright sky, a hard horizon and dark ground. */
 let mirror = null; const chrome = () => mirror ||= (() => {
-  const face = stops => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 32); stops.forEach(([t, s]) => g.addColorStop(t, s)); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return c; };
+  const face = stops => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 32); stops.forEach(([t, s]) => g.addColorStop(t, s)); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return x.getImageData(0, 0, 32, 32); };
   const wall = [[0, '#8fa9bf'], [.40, '#cbd6df'], [.49, '#ffffff'], [.52, '#2a3036'], [1, '#07090b']], t = new THREE.CubeTexture([wall, wall, [[0, '#8fa9bf'], [1, '#7f9ab2']], [[0, '#07090b'], [1, '#050607']], wall, wall].map(face)); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 })();
 

@@ -119,11 +119,11 @@ export class Storm {
   drop(s) { for (const o of [s.g, s.burn]) if (o) this.scene.remove(o); for (const o of [s.bolt, s.arcs, s.burn]) if (o) { o.geometry.dispose(); o.material.dispose(); } this.list = this.list.filter(o => o !== s); }
 
   // ---- the game stands still
-  /** The sign that says why. tell(): { until, ban, vr }, see draw. */
+  /** The sign that says why. tell(): { until, ban, vr, pc }, see draw. */
   get board() { if (this.sign) return this.sign; const p = this.sign = new Panel(1000, 640, 1.12); p.mesh.children[0].visible = false; Object.assign(p.mesh.material, { depthTest: false, depthWrite: false }); p.mesh.renderOrder = 52; p.mesh.visible = false; this.scene.add(p.mesh); p.draw = () => this.draw(p); return p; }
   draw(p) {
-    const { until, ban, vr } = this.told, long = ban > until + 6e4; p.title('YOU WERE SMITTEN', 88); zig(p.x, 92, 300, 92); zig(p.x, 908, 300, 92); p.text('A MODERATOR STRUCK YOU DOWN', 500, 196, 42, C.text, 'center', 760);
-    p.text(long ? `FROZEN UNTIL ${till(until)}` : 'YOU ARE BANNED UNTIL', 500, 290, long ? 48 : 40, long ? C.gold : C.dim, 'center', 640); p.text(long ? `BANNED UNTIL ${till(ban)}` : till(until), 500, 372, long ? 42 : 84, C.gold, 'center', 640); p.text(this.rest = left(until - Date.now()), 500, 458, 38, C.dim, 'center', 640); p.text(vr ? 'TO LEAVE, PRESS THE META BUTTON' : 'YOU CAN CLOSE THIS PAGE', 500, 566, 36, C.text, 'center', 860);
+    const { until, ban, vr, pc } = this.told, long = ban > until + 6e4; p.title('YOU WERE SMITTEN', 88); zig(p.x, 92, 300, 92); zig(p.x, 908, 300, 92); p.text('A MODERATOR STRUCK YOU DOWN', 500, 196, 42, C.text, 'center', 760);
+    p.text(long ? `FROZEN UNTIL ${till(until)}` : 'YOU ARE BANNED UNTIL', 500, 290, long ? 48 : 40, long ? C.gold : C.dim, 'center', 640); p.text(long ? `BANNED UNTIL ${till(ban)}` : till(until), 500, 372, long ? 42 : 84, C.gold, 'center', 640); p.text(this.rest = left(until - Date.now()), 500, 458, 38, C.dim, 'center', 640); p.text(vr ? (pc ? 'TO LEAVE, PRESS ESC ON THE KEYBOARD' : 'TO LEAVE, PRESS THE META BUTTON') : 'YOU CAN CLOSE THIS PAGE', 500, 566, 36, C.text, 'center', 860);
   }
   /** Only the sign still moves, so that it stays where you look. */
   hold(dt, eye, told) {

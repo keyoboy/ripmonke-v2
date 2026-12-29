@@ -4,6 +4,10 @@ import * as T from '../vendor/three.module.js';
 import { launchInfo } from './account.js';
 import { C, words, wet, ink } from './theme.js';
 import { Power } from './power.js';
+import { Mirror } from './mirror.js';
+import { Keep } from './keep.js';
+import { onPC } from './headset.js';
+import { Patience } from './patience.js';
 
 export const launch = launchInfo();
 export const power = new Power((() => { try { return localStorage; } catch { return null; } })());
@@ -13,9 +17,23 @@ async function graphics() {
     if (wait) await new Promise(r => setTimeout(r, wait)); try { return new T.WebGLRenderer(o); } catch (e) { why = e; }
   } throw why;
 }
+const pc = onPC(navigator.userAgent), soon = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+/** Copies of everything painted, for when a computer restarts its graphics. */
+export const keep = pc ? new Keep().start() : null;
 export const scene = new T.Scene(), renderer = await graphics();
+/** Keeps a computer awake while its browser gets the shaders ready. */
+export const patience = pc ? new Patience(renderer) : null; if (pc) renderer.debug.checkShaderErrors = /[?&]debug\b/.test(location.search); // every question has to wait for the graphics card
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); document.getElementById('view').append(renderer.domElement);
 export const camera = new T.PerspectiveCamera(78, 1, .04, 200);
+/** What the window shows while a PC headset is on. */
+export const watch = new Mirror(renderer, scene); renderer.xr.addEventListener('sessionend', () => watch.close());
+
+let ready = null;
+/** A laptop can have its headset on another graphics card than the browser uses. Moving there takes a moment and wipes the page, so do it before VR starts, at best before anything is drawn. */
+export const adapt = () => (!pc ? Promise.resolve() : ready ??= (async () => {
+  try { if (!await soon(navigator.xr?.isSessionSupported('immersive-vr'), 2500)) { ready = null; return; } power.moving = true; await soon(renderer.getContext().makeXRCompatible(), 12000); } catch { ready = null; } finally { power.moving = false; }
+})());
+await adapt();
 
 /** Pitch black, the name in blood, and something that watches while the forest grows. */
 function loadingRoom() {
@@ -28,7 +46,10 @@ function loadingRoom() {
   return { s, tick(t) { ring.rotation.z = -t / 300; const k = t / 1000 % 4.6, shut = k < .22 ? Math.abs(k - .11) / .11 : 1; for (const e of eyes) { e.scale.y = Math.max(.04, shut); e.position.x = Math.sign(e.position.x) * .13 + Math.sin(t / 2600) * .02; } } };
 }
 /** Starts VR. The caller decides what to draw. */
-export async function openVR() { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); await renderer.xr.setSession(s); return s; }
+export async function openVR() {
+  const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); power.moving = true; // a laptop with two graphics cards moves the picture to the one of the headset now
+  try { await renderer.xr.setSession(s); } catch (e) { s.end().catch(() => {}); throw e; } finally { power.moving = false; } watch.open(); return s;
+}
 /** The Store app's session, already showing the loading screen; null in a browser or when it could not start. */
 export const early = !launch.app ? Promise.resolve(null) : (async () => {
   try {

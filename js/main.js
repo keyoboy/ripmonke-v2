@@ -1,5 +1,5 @@
 // Ripmonke: ties the forest, apes, hands, menus and friends together.
-import { findHeadset, headsetHelp, onQuest } from './headset.js';
+import { findHeadset, headsetHelp, onQuest, onPC, vrTrouble } from './headset.js'; import { pads } from './pads.js';
 import * as T from '../vendor/three.module.js';
 import { loadApe } from './assets.js';
 import { makeWorld } from './physics.js';
@@ -10,7 +10,7 @@ import { scanner } from './scanner.js';
 import { reportBoard } from './report.js';
 import { Account } from './account.js';
 import { gesture, ease } from './fingers.js';
-import { launch, scene, renderer, camera, openVR, early, power } from './stage.js';
+import { launch, scene, renderer, camera, openVR, early, power, watch, adapt, keep, patience } from './stage.js';
 import { Pace } from './power.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
@@ -59,7 +59,10 @@ const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWo
 const lobby = new T.Group(); scene.add(lobby); // everything that belongs to the forest
 const forest = buildForest(scene, phys, lobby, asset); let arena = null; const floorAt = (x, z, y, exact) => arena ? arena.floor(x, z, y, exact) : height(x, z);
 const shadows = () => { const n = power.now.shadow; renderer.shadowMap.enabled = n > 0; scene.traverse(o => { if (o.isDirectionalLight && o.castShadow && n && o.shadow.mapSize.x > n) { o.shadow.mapSize.setScalar(n); o.shadow.map?.dispose(); o.shadow.map = null; } }); renderer.shadowMap.needsUpdate = true; };
-renderer.shadowMap.autoUpdate = false; shadows(); power.watch(renderer, () => { lighten(); shadows(); });
+/** Everything painted comes back from its copies. When it went wrong so early that some have none, only starting again helps. */
+const repaint = () => keep?.back().then(n => { if (!n || net.role !== 'solo') return; const last = +sessionStorage.getItem('rm2-again') || 0; if (Date.now() - last > 60000) { sessionStorage.setItem('rm2-again', Date.now()); location.reload(); } }).catch(e => console.warn('painting again', e));
+const rest = {}, NONE = new Set(); // rest: the shaders of everything that is not in the first picture
+renderer.shadowMap.autoUpdate = false; shadows(); power.watch(renderer, () => { lighten(); shadows(); repaint(); }); renderer.domElement.addEventListener('webglcontextlost', () => { keep?.gone(); Object.assign(rest, { done: false, list: null, wait: [] }); const s = renderer.xr.getSession(); if (s && watch.pc && !power.moving) { s.end().catch(() => {}); $('note').textContent = 'Your graphics card stopped for a moment. Click Enter VR to go back in.'; } }); // nothing can be shown in the headset any more
 const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, height, asset, wallet, i => { attire(true); const { slot } = ITEMS[i] || {}; if ((slot === 'left' || slot === 'right') && wallet.on(i)) say(input.vr ? 'SQUEEZE IT WITH YOUR OTHER HAND TO HOLD IT' : 'PRESS G TO HOLD IT', 5); }, sound); phys.step(STEP);
 const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset);
 fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P = asset.meshes.face_skin.geo.pos; let z = -9; for (let i = 0; i < P.length; i += 3) if (Math.hypot(P[i] - x, P[i + 1] - y) < .05) z = Math.max(z, P[i + 2]); return [x, y - .012, (z > 0 ? z : asset.meshes[n].center[2] + .03) + .004]; }); // where tears start
@@ -78,8 +81,8 @@ function showOp(id, op, r) {
   if (op.t === 'spawn') { views.get(id)?.dispose(); views.set(id, new ApeView(scene, model(id), id >= SELF)); if (id >= SELF) paint(id - SELF); return; }
   if (op.t === 'remove') { views.get(id)?.dispose(); views.delete(id); return; }
   views.get(id)?.changed(op, r);
-  if (id === SELF + net.me && ['tear', 'flap', 'slice', 'dis'].includes(op.t) && !headless(model(id)) && performance.now() - told > 15000) { told = performance.now(); say(input.vr ? 'PRESS A OR B TO HEAL' : 'PRESS H TO HEAL', 5); }
-  if (id === SELF + net.me && op.t === 'pop') { told = performance.now(); say(`THEY ARE INVINCIBLE! YOUR HAND EXPLODED. PRESS ${input.vr ? 'A OR B' : 'H'} TO HEAL`, 6); }
+  if (id === SELF + net.me && ['tear', 'flap', 'slice', 'dis'].includes(op.t) && !headless(model(id)) && performance.now() - told > 15000) { told = performance.now(); say(`PRESS ${pads.name('heal', input.vr)} TO HEAL`, 5); }
+  if (id === SELF + net.me && op.t === 'pop') { told = performance.now(); say(`THEY ARE INVINCIBLE! YOUR HAND EXPLODED. PRESS ${pads.name('heal', input.vr)} TO HEAL`, 6); }
   if (op.t === 'item' && op.name === 'guts') { const B = r.from, N = r.added[0]; fx.ropes.push({ a: id, b: B.id, c: N.id, r: [.02, .062, .105], s: N.center }); if (fx.ropes.length > 4) fx.ropes.shift(); }
   if (op.t === 'slice' && r.added?.[0]) { const B = model(id).body(op.b), N = r.added[0], g = asset.meshes.guts.center, k = op.d - op.n.reduce((t, x, i) => t + x * g[i], 0), at = g.map((x, i) => x + op.n[i] * k); if ([B, N].every(o => o?.meshes.some(m => m.name === 'guts'))) { fx.ropes.push({ a: id, b: B.id, c: N.id, r: at, s: at, len: 1.1 }); if (fx.ropes.length > 4) fx.ropes.shift(); } } // cut in two, but the guts still hold on
 }
@@ -242,7 +245,7 @@ const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.
 // a card that somebody copied opens nothing, and an old one may say more than its owner may still do
 if (acct.on) { net.gate = async (c, ask) => { const o = await acct.read(c); if (!o) return null; const { gone, off } = await acct.check([o.p], o.m ? [o.p] : []); if (gone.includes(o.p) || (o.pub && !await acct.owns(o, ask, net.peer?.id))) return null; return o.pub && !off.includes(o.p) ? o : { ...o, m: 0 }; }; net.prove = (n, room) => acct.sign(`${n} ${room}`); net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
 /** The moderators said yes on their website while you were waiting. */
-const letIn = () => { door.goal = 1.9; door.wait = .9; sound.play('unlock'); state.unlocked = true; say(`A MODERATOR LET YOU IN! PRESS ${input.vr ? 'Y' : 'M'} FOR THE MENU`, 9); };
+const letIn = () => { door.goal = 1.9; door.wait = .9; sound.play('unlock'); state.unlocked = true; say(`A MODERATOR LET YOU IN! PRESS ${pads.name('menu', input.vr)} FOR THE MENU`, 9); };
 const shutMenu = () => { state.unlocked = false; attire(); if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'fly', 'speed', 'longArms', 'superPunch', 'headSmash', 'blades', 'spear', 'hurt', 'bar', 'effortless', 'takePlayers', 'slam', 'gunL', 'gunR']) state[k] = false; if (net.role !== 'client' && clips.now(net.me)) order({ do: 'sound', n: -1 }); if (state.shape !== null) { state.shape = null; order({ do: 'model', s: born(net.me) }); } };
 const become = s => { state.shape = s; order({ do: 'model', s }); };
 const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.refresh(); };
@@ -256,7 +259,7 @@ function mirrorOp(id, op) {
 board = lobbyBoard(net, prefs); const hang = (panel, { p, look, wide }) => { panel.mesh.position.copy(p); panel.mesh.lookAt(look); panel.mesh.scale.setScalar(wide / panel.sx); lobby.add(panel.mesh); }; hang(board, forest.home.board); // on the wall inside the giant tree
 const crowd = sign('PLAYING NOW', '', C.blood, .9); crowd.position.set(0, .52, 0); crowd.visible = false; board.mesh.add(crowd); const showCrowd = () => { const n = acct.playing; crowd.visible = !!n; if (n) crowd.write(n === 1 ? '1 PLAYER' : `${n.toLocaleString('en-US')} PLAYERS`); };
 setInterval(() => { acct.listen(input.playing || acct.smite > 0); if (input.playing) acct.here().then(showCrowd); }, 2000);
-const help = new Panel(700, 850, .62); help.draw = p => { p.title('HOW TO PLAY', 50); [['MOVE', 'PUSH OFF THINGS WITH YOUR HANDS'], ['TURN', 'RIGHT STICK. IN THE AIR IT ROLLS YOU OVER'], ['SPAWN APES', 'THE RED BUTTON, OUT IN THE CLEARING'], ['PUNCH', 'SWING AT AN APE'], ['GRAB', 'SQUEEZE GRIP'], ['HEAL', 'PRESS A OR B. WITH NO HEAD YOU GO LIMP'], ['CAMERA', 'LEFT STICK IN. FLIP IT TO FILM YOURSELF'], ['TALK', 'PRESS THE RIGHT STICK IN FOR VOICE CHAT'], ['PLAY ONLINE', 'USE THE COMPUTER IN THIS TREE'], ['DISLOCATE', 'TWIST A LIMB, OR HOLD THE BODY AND PULL'], ['RIP OFF', 'KEEP PULLING'], ['PUT BACK', 'HOLD THE PIECE WHERE IT CAME FROM'], ['OPEN CHEST', 'GRAB THE GREY BELLY AND PULL'], ['ORGANS', 'RIBS FIRST, THEN HEART AND LUNGS'], ['GAME MODES', 'GO THROUGH THE BLUE PORTAL. PARKOUR IS THERE TOO']].forEach(([a, b], i) => { p.text(a, 50, 142 + i * 47, 26, a === 'GAME MODES' ? C.gold : C.blood, 'left', 200); p.text(b, 262, 142 + i * 47, 21, C.text, 'left', 392); }); }; help.refresh();
+const help = new Panel(700, 850, .62); help.draw = p => { const key = n => pads.name(n); p.title('HOW TO PLAY', 50); [['MOVE', 'PUSH OFF THINGS WITH YOUR HANDS'], ['TURN', `${key('right')}. IN THE AIR IT ROLLS YOU OVER`], ['SPAWN APES', 'THE RED BUTTON, OUT IN THE CLEARING'], ['PUNCH', 'SWING AT AN APE'], ['GRAB', 'SQUEEZE GRIP'], ['HEAL', `PRESS ${key('heal')}. WITH NO HEAD YOU GO LIMP`], ['CAMERA', `PRESS ${key('camera')}. FLIP IT TO FILM YOURSELF`], ['TALK', `PRESS ${key('talk')} FOR VOICE CHAT`], ['PLAY ONLINE', 'USE THE COMPUTER IN THIS TREE'], ['DISLOCATE', 'TWIST A LIMB, OR HOLD THE BODY AND PULL'], ['RIP OFF', 'KEEP PULLING'], ['PUT BACK', 'HOLD THE PIECE WHERE IT CAME FROM'], ['OPEN CHEST', 'GRAB THE GREY BELLY AND PULL'], ['ORGANS', 'RIBS FIRST, THEN HEART AND LUNGS'], ['GAME MODES', 'GO THROUGH THE BLUE PORTAL. PARKOUR IS THERE TOO']].forEach(([a, b], i) => { p.text(a, 50, 142 + i * 47, 26, a === 'GAME MODES' ? C.gold : C.blood, 'left', 200); p.text(b, 262, 142 + i * 47, 21, C.text, 'left', 392); }); }; help.refresh(); pads.changed = () => { help.refresh(); menu?.refresh(); };
 hang(help, forest.home.help);
 { // the keypad sits on the trunk on the handle side of the door, on a block of wood that reaches into the bark
   const a = Math.atan2(forest.doorFace.z, forest.doorFace.x) + .80, n = V(Math.cos(a), 0, Math.sin(a)), at = forest.doorAt.clone().add(V(0, .80, 0)).addScaledVector(n, 1.62);
@@ -286,7 +289,7 @@ const loco = new Locomotion(phys.cast, floorAt, p => (arena?.area === 'forest' ?
 loco.soft = p => { const l = pad.mesh.worldToLocal(p.clone()); return Math.abs(l.x) < .24 && Math.abs(l.y) < .32 && l.z > -.16 && l.z < .2; };
 loco.teleport(forest.spawnPoint, HEAD);
 const yawTo = (yaw, p) => { if (input.vr) input.turn = yaw - yawOf(local.head.q); else { input.yaw = yaw; input.pitch = 0; } loco.teleport(p, local.head.p.clone().applyAxisAngle(UP, input.vr ? input.turn : 0)); };
-function buzz(h, power, ms) { const a = input.pads[h]?.hapticActuators?.[0]; try { a?.pulse?.(Math.min(1, power), ms); } catch { /* no rumble */ } }
+function buzz(h, power, ms) { const G = input.pads[h], a = G?.hapticActuators?.[0], k = Math.min(1, power); try { if (a?.pulse) a.pulse(k, ms); else G?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k })?.catch?.(() => {}); } catch { /* no rumble */ } }
 const local = { head: { p: HEAD.clone(), q: new T.Quaternion() }, hands: [pose0(), pose0()] };
 
 /** Gets the shaders of everything except `skip` ready for the light that is on right now: one a frame, so that nobody feels it. Call it until it says true. W remembers how far it is. */
@@ -334,7 +337,7 @@ const holdChains = (dt, hp, hs, tq) => {
 const goesOff = at => (i, id, on) => { if (on && near(at.hands[i].p.y)) sound.play(id === 'toygun' ? 'pop' : 'squeak', at.hands[i].p, .9); };
 const toggleCamera = () => { menu.mesh.visible = talk.mesh.visible = false; film.toggle(); };
 // voices: only from players in the same place, and each from its own head
-voice = new Voice({ net, sound, store, say, me: () => me.head.p, hint: () => (input.vr ? 'WANT TO TALK? PRESS THE RIGHT STICK IN' : 'WANT TO TALK? PRESS T'), key: o => (o.card && pidOf(o.card)) || `${net.code} ${o.id} ${o.name}`, where: id => { const p = players.get(id); return p?.ready && areaAt(p.cur.head.p.y) === areaAt(me.head.p.y) ? p.cur.head.p : null; }, changed: () => { if (talk?.mesh.visible) talk.refresh(); } });
+voice = new Voice({ net, sound, store, say, me: () => me.head.p, hint: () => `WANT TO TALK? PRESS ${pads.name('talk', input.vr)}`, ask: () => (input.vr && watch.pc ? 'YOUR BROWSER ASKS ON THE MONITOR: ALLOW THE MICROPHONE' : ''), key: o => (o.card && pidOf(o.card)) || `${net.code} ${o.id} ${o.name}`, where: id => { const p = players.get(id); return p?.ready && areaAt(p.cur.head.p.y) === areaAt(me.head.p.y) ? p.cur.head.p : null; }, changed: () => { if (talk?.mesh.visible) talk.refresh(); } });
 talk = voicePanel(voice); scene.add(talk.mesh);
 function toggleTalk() { menu.mesh.visible = false; film.hide(); const m = talk.mesh; m.visible = !m.visible; talk.refresh(); sound.play('click', null, .8); if (m.visible && !input.vr) { m.position.copy(me.head.p).addScaledVector(V(0, 0, -1).applyQuaternion(me.head.q), .55); m.quaternion.copy(me.head.q); } }
 const panels = () => (limp(net.me) ? [menu, film.panel, talk] : [menu, film.panel, talk, board, desktop, pad, reports, shop.panel, shop.dye, arena.places.monster?.pc, arena.caves.mines.shop]).filter(Boolean);
@@ -348,7 +351,7 @@ function readXR(frame, dt) {
   if (!input.away) for (const s of frame.session.inputSources) {
     const h = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : -1; if (h < 0) continue; const g = s.gripSpace && frame.getPose(s.gripSpace, ref), r = frame.getPose(s.targetRaySpace, ref); if (!g && !r) continue; seen[h] = true;
     set(local.hands[h], (r || g).transform); if (g) local.hands[h].p.set(g.transform.position.x, g.transform.position.y, g.transform.position.z);
-    const G = s.gamepad; input.pads[h] = G; if (!G) continue; const b = i => G.buttons[i]; input.squeeze[h] = (b(1)?.value || 0) > .55; input.trig[h] = (b(0)?.value || 0) > .6; input.grip[h] = input.squeeze[h] || input.trig[h]; input.feel[h] = { squeeze: b(1)?.value || 0, trigger: b(0)?.value || 0, point: !b(0)?.touched && !((b(0)?.value || 0) > .05), thumb: [2, 3, 4, 5, 6].some(i => b(i)?.touched || b(i)?.pressed) }; if (h === 0) { const a = i => { const v = G.axes[i + 2] ?? G.axes[i] ?? 0; return Math.abs(v) < .15 ? 0 : v; }; input.fly[0] = a(0); input.fly[1] = -a(1); m = !!(b(5)?.pressed || b(4)?.pressed); cam = !!b(3)?.pressed; } else { stick = G.axes[2] ?? G.axes[0] ?? 0; up = -(G.axes[3] ?? G.axes[1] ?? 0); fix = !!(b(4)?.pressed || b(5)?.pressed); chat = !!b(3)?.pressed; }
+    const G = s.gamepad; input.pads[h] = G; if (!G) continue; const P = pads.read(h, G, s.profiles, h ? (input.stick || (loco.air > FLY ? 'air' : '')) === 'air' : flying() || loco.wet > .5 || loco.hang.some(Boolean)); input.squeeze[h] = P.squeeze; input.trig[h] = P.trig; input.grip[h] = P.squeeze || P.trig; input.feel[h] = P.feel; if (h) { stick = P.x; up = P.y; fix = P.heal; chat = P.talk; } else { input.fly[0] = P.x; input.fly[1] = P.y; m = P.menu; cam = P.camera; }
   }
   seen.forEach((ok, h) => { if (!ok) { local.hands[h].p.copy(local.head.p).add(V(h ? .22 : -.22, -.4, -.12).applyAxisAngle(UP, yawOf(local.head.q))); local.hands[h].q.copy(local.head.q); } });
   film.carry(input.squeeze.map((s, i) => s && !loco.off[i])); { const c = film.hand, t = input.trig[Math.max(0, c)]; if (c >= 0 && t && !input.flipDown) { film.turn(); buzz(c, .5, 40); } input.flipDown = t; if (c >= 0) holdCam(c); } // its trigger turns the camera around
@@ -418,9 +421,9 @@ function callDown() {
 function standStill(dt, xr, wait) {
   if (!ice.still) { ice.still = true; menu.mesh.visible = talk.mesh.visible = arena.hud.visible = false; film.hide(); input.keys.clear(); if (hint) hint.visible = false; if (document.pointerLockElement) document.exitPointerLock(); $('paused').hidden = $('dot').hidden = true; }
   const at = input.vr && xr?.getViewerPose(renderer.xr.getReferenceSpace())?.transform; if (at) { local.head.p.copy(at.position); local.head.q.copy(at.orientation); } const eye = { p: local.head.p.clone().applyQuaternion(rig.quaternion).add(rig.position), q: rig.quaternion.clone().multiply(local.head.q) };
-  storm.hold(dt, eye, { until: acct.smite, ban: acct.until, vr: input.vr }); voice.tick(dt, true); if (film.rec) { if (ice.t > CHARGE + GONE + 1) film.stop(); else film.tick(dt, wait, yawOf(eye.q)); }
+  storm.hold(dt, eye, { until: acct.smite, ban: acct.until, vr: input.vr, pc: watch.pc }); voice.tick(dt, true); if (film.rec) { if (ice.t > CHARGE + GONE + 1) film.stop(); else film.tick(dt, wait, yawOf(eye.q)); }
   if (net.role !== 'solo' && ice.t > CHARGE + (net.role === 'host' ? GONE : 8)) { net.leave(); net.say(acct.stop, true); } // the others have seen it
-  if (ice.t > CHARGE + 6 && sound.c?.state === 'running') sound.c.suspend(); renderer.render(scene, camera);
+  if (ice.t > CHARGE + 6 && sound.c?.state === 'running') sound.c.suspend(); renderer.render(scene, camera); watch.tick(dt, eye);
 }
 function thaw() {
   const was = ice; ice = null; storm.thaw(); if (net.role !== 'solo' && (was.still || acct.smite)) net.leave(); else if (was.owed) over(); for (const id of [...players.keys()]) if (!net.everyone().some(o => o.id === id)) dropPlayer(id);
@@ -449,7 +452,7 @@ function useDoor(dt) {
   else if (!door.wait && !(door.goal > .5) && (grab >= 0 || touch)) { locked(); door.wait = 2.5; buzz(Math.max(0, grab), .4, 60); }
   if (door.goal !== null) open += (door.goal - open) * Math.min(1, dt * 3.2);
   if (Math.abs(open - u.open) > .0008) { u.open = open; forest.placeDoor(); if (Math.abs(open - door.shown) > .12) { door.shown = open; sound.play('creak', H.position); } }
-  if (open > .8 && door.goal > .5 && !state.unlocked && acct.mod) { state.unlocked = true; sound.play('unlock'); say(input.vr ? 'COOLSKI MENU UNLOCKED! PRESS Y' : 'COOLSKI MENU UNLOCKED! PRESS M', 8); buzz(0, 1, 300); }
+  if (open > .8 && door.goal > .5 && !state.unlocked && acct.mod) { state.unlocked = true; sound.play('unlock'); say(`COOLSKI MENU UNLOCKED! PRESS ${pads.name('menu', input.vr)}`, 8); buzz(0, 1, 300); }
 }
 function pressButtons(dt) { const able = input.vr && !limp(net.me); for (const [b, f] of arena.area === 'forest' ? [[forest.spawnBtn, wantSpawn], [forest.clearBtn, wantClear]] : arena.buttons().map(b => [b, b.fire])) { b.down = Math.max(0, b.down - dt * 3); const on = able && me.hands.some((h, i) => { const d = h.p.clone().sub(b.p), hit = Math.hypot(d.x, d.z) < b.r + .05 && d.y > -.08 && d.y < .075; if (hit && !b.was) buzz(i, .8, 60); return hit; }); if (on && !b.was) { b.down = 1; sound.play('click', b.p); f(); } b.was = on; b.top.position.y = .065 - .04 * Math.min(1, b.down * 2); } }
 const plats = [null, null];
@@ -462,7 +465,7 @@ const torso = () => { const v = views.get(SELF + net.me), P = v?.parts.get(0), B
 /** Says what to do, again and again for as long as it takes, and shows that something happened to you. */
 function goLimp(on) {
   if (on) { own.t = 0; arena.veil.material.color.set(0x7a0008); arena.veil.material.opacity = .7; for (const i of [0, 1]) buzz(i, 1, 300); input.scan = false; }
-  if (arena.home === null) { say(`YOU LOST YOUR HEAD! PRESS ${input.vr ? 'A OR B' : 'H'} TO HEAL`, 5); own.hint = hint; own.next = 6; }
+  if (arena.home === null) { say(`YOU LOST YOUR HEAD! PRESS ${pads.name('heal', input.vr)} TO HEAL`, 5); own.hint = hint; own.next = 6; }
 }
 /** Whoever runs the room looks after the limp bodies: when their player is put somewhere else, they have to come along. */
 function tend(a, av, dt) {
@@ -490,7 +493,7 @@ function frame(now, xr, spare) {
   { const hit = acct.smite > 0 && input.playing; if (hit && !ice && !wait) callDown(); else if (!hit && ice) thaw(); if (ice && (ice.t += dt) > CHARGE + HOLD) { standStill(dt, xr, wait); return; } }
   // the Quest menu is open: friends play on, but alone everything stands still
   if (wait !== !!input.wait) { input.wait = wait; if (!wait) { for (const h of loco.hands) { h.last = null; h.touching = false; } loco.lastHead = null; } hush(); }
-  if (wait && net.role === 'solo') { myAvatar.root.visible = false; const own = views.get(SELF + net.me); if (own) own.root.visible = false; film.tick(dt, true); renderer.render(scene, camera); return; }
+  if (wait && net.role === 'solo') { myAvatar.root.visible = false; const own = views.get(SELF + net.me); if (own) own.root.visible = false; film.tick(dt, true); renderer.render(scene, camera); watch.tick(dt, me.head); return; }
   loco.handsSolid = input.vr; const fast = arena.hunting; loco.maxJump = state.speed ? 11.5 : fast ? 7.6 : 6.5; loco.jumpMul = state.speed ? 1.5 : fast ? 1.26 : 1.12; loco.armLength = state.longArms ? 2.3 : 1.15;
   const mine = broken(net.me), down = input.playing && limp(net.me); loco.off = mine.gone;
   arena.caves.roll(dt); if (arena.caves.seat >= 0 && arena.caves.rolling) loco.maxJump = 2.5; // you don't leap out of a moving cart
@@ -501,7 +504,7 @@ function frame(now, xr, spare) {
     const tq = new T.Quaternion().setFromAxisAngle(UP, input.vr ? input.turn : 0).premultiply(loco.tilt), hp = local.head.p.clone().applyQuaternion(tq), hs = local.hands.map(h => { const p = h.p.clone().applyQuaternion(tq); return state.longArms && input.vr ? p.sub(hp).multiplyScalar(1.75).add(hp) : p; });
     // two half steps when the frame is long keeps hands from skipping through thin branches
     if (down || ride || !input.playing) grips.clear();
-    if (down) { own.t += dt; if (loco.lie(dt, hp, hs, torso())) own.moved = true; if (!hint && (own.next -= dt) < 0) goLimp(false); } else { if (loco.limp) { loco.rise(hp); if (hint && hint === own.hint) hint.userData.t = 0; } if (ride && !loco.ride(dt, hp, hs, ride)) { ride = null; if (net.role === 'client') carry.forget(net.me); else carry.drop(net.me); } if (!ride) { const on = flying(); if (on && !loco.fly) say(input.vr ? 'FLYING. LEFT STICK: WHERE YOU LOOK. TRIGGER: UP. GRIP: DOWN' : 'FLYING. WASD: WHERE YOU LOOK. SPACE AND Z: UP AND DOWN', 5); loco.soar(on, ...input.fly, new T.Quaternion().copy(tq).multiply(local.head.q), state.speed || (!input.vr && input.keys.has('ShiftLeft')), hp.clone().add(loco.offset), TOP[arena.area]); loco.swim(arena.caves.sea(hp.clone().add(loco.offset)), input.fly[0], input.fly[1], input.vr ? 0 : input.fly[2], tq.clone().multiply(local.head.q), state.speed || (!input.vr && input.keys.has('ShiftLeft')), input.vr ? local.hands.map((h, i) => V(i ? -1 : 1, 0, 0).applyQuaternion(h.q).applyQuaternion(tq)) : null); holdChains(dt, hp, hs, tq); loco.update(dt, hp, hs); } } if (!arena.caves.cross(hp.clone().add(loco.offset)) && arena.area === 'forest' && loco.offset.y + hp.y < -12) loco.teleport(forest.spawnPoint, hp);
+    if (down) { own.t += dt; if (loco.lie(dt, hp, hs, torso())) own.moved = true; if (!hint && (own.next -= dt) < 0) goLimp(false); } else { if (loco.limp) { loco.rise(hp); if (hint && hint === own.hint) hint.userData.t = 0; } if (ride && !loco.ride(dt, hp, hs, ride)) { ride = null; if (net.role === 'client') carry.forget(net.me); else carry.drop(net.me); } if (!ride) { const on = flying(); if (on && !loco.fly) say(input.vr ? `FLYING. ${pads.name('left')}: WHERE YOU LOOK. TRIGGER: UP. GRIP: DOWN` : 'FLYING. WASD: WHERE YOU LOOK. SPACE AND Z: UP AND DOWN', 5); loco.soar(on, ...input.fly, new T.Quaternion().copy(tq).multiply(local.head.q), state.speed || (!input.vr && input.keys.has('ShiftLeft')), hp.clone().add(loco.offset), TOP[arena.area]); loco.swim(arena.caves.sea(hp.clone().add(loco.offset)), input.fly[0], input.fly[1], input.vr ? 0 : input.fly[2], tq.clone().multiply(local.head.q), state.speed || (!input.vr && input.keys.has('ShiftLeft')), input.vr ? local.hands.map((h, i) => V(i ? -1 : 1, 0, 0).applyQuaternion(h.q).applyQuaternion(tq)) : null); holdChains(dt, hp, hs, tq); loco.update(dt, hp, hs); } } if (!arena.caves.cross(hp.clone().add(loco.offset)) && arena.area === 'forest' && loco.offset.y + hp.y < -12) loco.teleport(forest.spawnPoint, hp);
     for (const e of loco.events) if (e.speed > 1.2) { sound.play('slap', e.p, Math.min(1, e.speed * .16)); buzz(e.hand, Math.min(.6, e.speed * .1), 30); }
     rig.position.copy(loco.offset); rig.quaternion.copy(tq); if (!input.vr) { camera.position.copy(local.head.p); camera.quaternion.copy(local.head.q); } rig.updateMatrixWorld(true);
     me.head.p.copy(hp).add(loco.offset); me.head.q.copy(tq).multiply(local.head.q); me.hands.forEach((h, i) => { h.p.copy(loco.hands[i].pos); h.q.copy(tq).multiply(local.hands[i].q); });
@@ -512,7 +515,7 @@ function frame(now, xr, spare) {
   myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(me.head, me.hands, { blades: state.blades, spear: state.spear, cam: menu.mesh.visible || talk.mesh.visible ? -1 : film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, gun: [gunIn(0), gunIn(1)], ...mine }, dt); drawHeld(myAvatar, pockets.told, me.hands, dt, { asset, gone: mine.gone, dark: arena.area === 'blackout', seen: goesOff(me) }); pick.wear(myAvatar, pick.stowed); if (!input.vr) deskFeel(); myAvatar.curl = myAvatar.curl.map((c, i) => ease(c, gesture({ ...input.feel[i], flat: loco.hands[i].touching }), dt)); clap(dt);
   // menus ride on the left hand in VR
   if (input.vr) for (const { mesh } of [menu, talk]) if (mesh.visible) { mesh.position.copy(me.hands[0].p).add(V(0, .27, 0)); mesh.lookAt(me.head.p); }
-  tripods.tick(dt, id => (players.get(id)?.ready ? players.get(id).cur.head : null), p => areaAt(p.y) === arena.area); voice.tick(dt, wait || !!input.away || document.hidden || !input.playing); if (talk.mesh.visible && (talk.next = (talk.next || 0) - dt) < 0) { talk.next = .25; const s = voice.others().map(o => voice.talking(o.id)).join(); if (s !== talk.said) { talk.said = s; talk.refresh(); } }
+  tripods.tick(dt, id => (players.get(id)?.ready ? players.get(id).cur.head : null), p => areaAt(p.y) === arena.area); voice.tick(dt, wait || !!input.away || unseen() || !input.playing); if (talk.mesh.visible && (talk.next = (talk.next || 0) - dt) < 0) { talk.next = .25; const s = voice.others().map(o => voice.talking(o.id)).join(); if (s !== talk.said) { talk.said = s; talk.refresh(); } }
   const tips = me.hands.map(h => TIP.clone().applyQuaternion(h.q).add(h.p)); if (input.away) { /* no buttons while the Quest menu is open */ } else if (input.vr) for (const [p, t] of [...[menu, film.panel, talk].map(p => [p, [null, tips[1]]]), ...panels().filter(p => p !== menu && p !== film.panel && p !== talk).map(p => [p, tips])]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
   else { for (const p of panels()) p.wait = Math.max(0, p.wait - dt); const h = input.playing && aimPanel(); for (const p of panels()) { const id = h && h[0] === p ? h[1]?.id ?? null : null; if (p.hot !== id) { p.hot = id; p.refresh(); } } }
   if (hint) { hint.userData.t -= dt; hint.position.copy(me.head.p).add(inView(V(0, film.hand >= 0 ? .26 : .12, -.9))); if (hint.userData.t < 0) unsay(); }
@@ -564,7 +567,7 @@ function frame(now, xr, spare) {
   forest.shadeMesh.visible = arena.area !== 'blackout';
   if (!spare && !input.vr && !document.hidden && !film.rec && (!params.has('debug') || params.has('pace'))) pace.tick(dt);
   if (!spare) film.tick(dt, wait, yawOf(me.head.q));
-  renderer.render(scene, camera);
+  renderer.render(scene, camera); if (!spare) watch.tick(dt, me.head); if (patience?.on && !rest.done && patience.calm) rest.done = warm(rest, NONE); // what you have not looked at yet
 }
 renderer.setAnimationLoop((now, xr) => { frame(now, xr); drawn = performance.now(); });
 // Browsers stop drawing a hidden tab or a headset that was taken off. Friends still need the apes to move,
@@ -577,17 +580,26 @@ try {
 addEventListener('pagehide', e => { if (!e.persisted) net.stop(); });
 
 // ---------------------------------------------------------------- title screen
-function hush() { const c = sound.c; if (!c) return; if (document.hidden || input.wait && net.role === 'solo') c.suspend(); else c.resume(); }
+/** Nobody looks at this page. On a PC its window may well be covered while somebody plays in the headset. */
+function unseen() { return document.hidden && !(input.vr && watch.pc); }
+function hush() { const c = sound.c; if (!c) return; if (unseen() || input.wait && net.role === 'solo') c.suspend(); else c.resume(); }
 document.addEventListener('visibilitychange', hush);
 const begin = () => { input.playing = true; $('title').hidden = true; sound.start(); setTimeout(() => clips.fetch(), 5000); };
 $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
 if (power.level) { const b = $('full'); b.hidden = false; b.onclick = () => { power.keep(0); location.reload(); }; }
 const vr = $('vr');
-const seekVR = async () => { const h = await findHeadset(navigator.xr); vr.textContent = h.ok ? 'Enter VR' : 'Try VR again'; vr.disabled = false; $('note').textContent = h.ok ? '' : headsetHelp(navigator.userAgent, h.why); return h.ok; };
+const seekVR = async () => { const h = await findHeadset(navigator.xr); if (h.ok) { await adapt(); if (patience && !patience.calm) { vr.textContent = 'Getting ready…'; await patience.settle(); } } vr.textContent = h.ok ? 'Enter VR' : 'Try VR again'; vr.disabled = false; $('note').textContent = h.ok ? '' : headsetHelp(navigator.userAgent, h.why); return h.ok; };
+if (patience) await patience.settle(60000, (n, of) => { $('load').textContent = `Getting the graphics ready… ${n} of ${of}. The first time takes longest.`; }); // the page stays awake meanwhile
 const can = await seekVR(); navigator.xr?.addEventListener?.('devicechange', seekVR); // Quest Link may start after this page did
 $('desk').disabled = false; $('load').hidden = true;
-const enter = async (from = openVR) => { try { const s = await from(); if (!s) return false; begin(); $('note').textContent = ''; if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { film.stop(); film.hide(); input.playing = false; menu.mesh.visible = talk.mesh.visible = false; $('title').hidden = false; $('paused').hidden = true; size(); }); return true; } catch (e) { $('note').textContent = "VR didn't start: " + e.message; return false; } };
-vr.onclick = async () => { const ok = await seekVR(), help = $('note').textContent; if (!ok && !(navigator.xr && onQuest(navigator.userAgent))) return; if (!await enter() && !ok) $('note').textContent += '. ' + help; }; // a Quest can do VR, so try even when its browser says no
+$('pcvr').hidden = !onPC(navigator.userAgent);
+const enter = async (from = openVR) => { const was = vr.textContent, late = watch.pc && setTimeout(() => { $('note').textContent = 'Put your headset on and wait. The first start can take a minute.'; }, 5000); vr.disabled = true; vr.textContent = 'Starting VR…'; try { const s = await from(); if (!s) return false; begin(); hush(); $('note').textContent = ''; if (watch.pc) { $('watching').hidden = false; setTimeout(() => { $('watching').hidden = true; }, 9000); } if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { film.stop(); film.hide(); input.playing = false; menu.mesh.visible = talk.mesh.visible = false; $('title').hidden = false; $('paused').hidden = $('watching').hidden = true; size(); setTimeout(hush, 50); }); return true; } catch (e) { $('note').textContent = vrTrouble(e, navigator.userAgent); return false; } finally { clearTimeout(late); vr.disabled = false; vr.textContent = was; } };
+addEventListener('keydown', e => { if (e.code === 'Escape' && input.vr) renderer.xr.getSession()?.end().catch(() => {}); }); // from the keyboard of the computer
+vr.onclick = async () => {
+  if (watch.pc && vr.textContent === 'Enter VR') { await enter(); return; } // at once: the browser only allows it for a few seconds after a click
+  if (watch.pc) { vr.disabled = true; vr.textContent = 'Looking…'; await new Promise(r => setTimeout(r, 700)); } const ok = await seekVR(), help = $('note').textContent; if (ok && watch.pc && navigator.userActivation?.isActive === false) { $('note').textContent = 'There it is. Click Enter VR.'; return; }
+  if (!ok && !(navigator.xr && onQuest(navigator.userAgent))) return; if (!await enter() && !ok) $('note').textContent += '. ' + help; // a Quest can do VR, so try even when its browser says no
+};
 if (params.has('debug')) window.rm = { attire, grips, flags, pockets, glue, tripods, shots, shoot, gunIn, carry, clips, order, storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';

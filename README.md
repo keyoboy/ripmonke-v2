@@ -60,6 +60,29 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **INVINCIBLE MODE**: also only on the moderator website. Nothing in the game hurts that player, and the hand of whoever hits them explodes.
 - **The menu** is behind the door in the hollow tree at the clearing. Hold your hand on the scanner beside it (or click it). The door opens for Meta names listed under `MODERATORS` in `wrangler.toml`; the name comes from Meta through the Store app, so typing it doesn't help. For everybody else the scan asks the moderators: the scanner shows a code, and on the moderator website they allow or deny it under **Authorizer**. After a yes the door opens by itself. Shutting it locks it again.
 
+## PC VR
+
+Open the page in Chrome or Edge on a Windows computer with a headset connected, and press **Enter VR**. Firefox cannot do VR.
+
+1. Start what connects the headset: Quest Link, Air Link, Steam Link or Virtual Desktop for a Quest, SteamVR for an Index, a Vive, a Pico and most others. The page notices a headset that turns up later.
+2. If the button never changes to Enter VR, Windows uses another program for VR. SteamVR: Settings, OpenXR, "Set SteamVR as OpenXR runtime". Meta Horizon Link: Settings, General, "Set Meta Horizon Link as active". Then close every browser window and open the page again.
+
+The hints and the HOW TO PLAY board name the buttons of the controllers in your hands. Touch controllers (Quest, Rift, Pico, Reverb G2, Cosmos, Focus) work as in the table above. The others:
+
+| | Valve Index | HTC Vive wands | Windows Mixed Reality |
+|---|---|---|---|
+| Turn, roll over in the air | Right stick | Press the right pad on its left or right half; in the air anywhere but the middle | Right stick |
+| Grab | Squeeze, beyond just holding it | Grip buttons | Grip |
+| COOLSKI MENU | A on the left | Middle of the left pad | Left touchpad |
+| Heal yourself | A on the right | Middle of the right pad | Right touchpad |
+| Camera | Left stick in | Bottom of the left pad | Left stick in |
+| Voice chat | Right stick in | Bottom of the right pad | Right stick in |
+| Fly, swim and swing | Left stick | Rest your thumb on the left pad | Left stick |
+
+A browser on Windows can need a second for every shader. `js/patience.js` leaves out whatever is not ready yet instead of waiting for it, because dozens of them in a row froze the page until Edge said that it isn't responding. The title page says how far it is. Laptops with two graphics cards move to the card of the headset before anything is drawn, and `js/keep.js` has copies of everything painted, because such a move and a crash wipe it.
+
+The window on the computer shows what the player sees, about 30 times a second. When that costs the headset frames, it draws less often or stops. Esc in that window leaves VR. `js/pads.js` reads the controllers, `js/mirror.js` draws the window, and `js/headset.js` says what is wrong when no headset turns up or VR does not start. Checked by `test/e2e/pcvr.cjs` with emulated controllers.
+
 ## The forest
 
 A circle 92 metres across, inside a wall of sharpened logs that nobody gets past, however high they climb.
@@ -167,7 +190,7 @@ Browsers record MP4 as a chain of one-second clips, and many galleries only play
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `pockets.cjs` for what you wear and hold, `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset), `fly.cjs` (flying), `invincible.cjs` (invincible players and the website's tab for them), `stays.cjs` (the camera that stays put, and repairing old videos), `gun.cjs` (the Desert Eagle and SLAM, same servers), `carry.cjs` (players in somebody's hand and the soundboard, also in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `forest.cjs`, which starts in the giant tree, uses everything in there, walks out of it and throws itself at the wall in every direction, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, `caves.cjs`, which falls down the hole, swims, rides the train, finds the cards and opens the door, in parts (`desk`, `cards`, `life`, `ride`, `bells`, `scoop`, `room`, `friends`, `hole`, `swing`, `hang`, `pair`, `vr`), `deep.cjs`, which unlocks the gate, mines and sells gems and opens the saucer (`key`, `gems`, `ship`, `far`, `room`, `vr`), and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `pcvr.cjs` with emulated PC headsets, in parts (`start`, `wand`, `index`, `motion`, `screen`), `pockets.cjs` for what you wear and hold, `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset), `fly.cjs` (flying), `invincible.cjs` (invincible players and the website's tab for them), `stays.cjs` (the camera that stays put, and repairing old videos), `gun.cjs` (the Desert Eagle and SLAM, same servers), `carry.cjs` (players in somebody's hand and the soundboard, also in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `forest.cjs`, which starts in the giant tree, uses everything in there, walks out of it and throws itself at the wall in every direction, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, `caves.cjs`, which falls down the hole, swims, rides the train, finds the cards and opens the door, in parts (`desk`, `cards`, `life`, `ride`, `bells`, `scoop`, `room`, `friends`, `hole`, `swing`, `hang`, `pair`, `vr`), `deep.cjs`, which unlocks the gate, mines and sells gems and opens the saucer (`key`, `gems`, `ship`, `far`, `room`, `vr`), and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
 
 ## Reports and bans
 

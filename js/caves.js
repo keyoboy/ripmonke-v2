@@ -16,6 +16,7 @@ import { portal, areaAt } from './areas.js';
 import { front } from './badge.js';
 import { Chains } from './chains.js';
 import { HELD, kindOf, moreOf } from './props.js';
+import { pads } from './pads.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), turn = a => new T.Quaternion().setFromAxisAngle(UP, a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), R = (a, b) => a + Math.random() * (b - a);
 /** The air: [red, green, blue of what is too far away to see, how thick it is]. The third level has its own from hall on. The last four are under water. */
@@ -182,7 +183,7 @@ export class Caves {
   /** Something falls into the water at p with this speed. */
   splash(p, v, own) { const { sound, fx, buzz } = this.G; if (v < 1.2) return; const y = seaAt(p); if (y === null) return; const at = V(p.x, y + .02, p.z); sound.play('splash', at, clamp(.25 + v / 13, .3, 1.7)); fx.splash(at, Math.min(80, Math.round(6 + v * 4)), clamp(1.2 + v * .2, 1.4, 6.5), y); if (v > 3) this.spray.go(at, clamp(v / 9, .5, 2.6)); if (own) for (const i of [0, 1]) buzz(i, clamp(v / 18, .2, 1), 120 + v * 12); }
   bathe(dt, p) {
-    const { loco, input, say, sound, buzz, me } = this.G, wet = loco.wet, y = seaAt(p); if (wet > 0 && !this.wet && y !== null) { this.splash(p, -this.vy, true); if (-this.vy > 9) { this.A.flash(0xbfeaff, .7); } if (!this.told.has('swim')) { this.told.add('swim'); say(input.vr ? 'SWIM WITH YOUR HANDS OR THE LEFT STICK' : 'SWIM WITH WASD. SPACE: UP. Z: DOWN', 5); } } this.wet = wet; this.vy = loco.vel.y; sound.muffle(loco.under);
+    const { loco, input, say, sound, buzz, me } = this.G, wet = loco.wet, y = seaAt(p); if (wet > 0 && !this.wet && y !== null) { this.splash(p, -this.vy, true); if (-this.vy > 9) { this.A.flash(0xbfeaff, .7); } if (!this.told.has('swim')) { this.told.add('swim'); say(input.vr ? `SWIM WITH YOUR HANDS OR ${pads.name('left')}` : 'SWIM WITH WASD. SPACE: UP. Z: DOWN', 5); } } this.wet = wet; this.vy = loco.vel.y; sound.muffle(loco.under);
     if (wet > .3) { this.row = (this.row || 0) - dt; const L = (loco.oar || []).map((o, i) => (y !== null && me.hands[i].p.y < y ? o.length() : 0)), k = Math.max(0, ...L), go = loco.water?.want.lengthSq() > .1; if (this.row < 0 && (k > 1.7 || go)) { this.row = go && k < 1.7 ? .85 : .42; sound.play('stroke', me.hands[k > 1.7 ? L.indexOf(k) : Math.random() < .5 ? 0 : 1].p.clone(), loco.under ? .5 : .8); if (k > 1.7) buzz(L.indexOf(k), .15, 60); } if (loco.under && Math.random() < dt * 1.4) sound.play('bubble', p.clone(), .5); }
     const top = lavaAt(p); if (top === null) return; const safe = this.G.ward(this.G.net.me); me.hands.forEach((h, i) => { if (h.p.y < top + .02 && !loco.off[i] && this.time > (this.calm['h' + i] || 0)) { this.calm['h' + i] = this.time + .5; sound.play('sizzle', h.p.clone(), .5); buzz(i, .7, 120); this.puff.go(h.p.clone().setY(top), .6); } }); if (!safe && p.y < top + HOT && input.playing && !this.G.limp()) this.melt();
   }

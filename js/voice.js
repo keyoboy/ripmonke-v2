@@ -7,7 +7,7 @@ const LOOK = 500, ANSWER = 12000, AGAIN = 6000; // ms
 export const thrifty = sdp => sdp.replace(/a=fmtp:(\d+) ([^\r\n]*useinbandfec=1[^\r\n]*)/g, (m, n, r) => `a=fmtp:${n} ${r.replace(/;(usedtx|maxaveragebitrate|stereo)=\d+/g, '')};usedtx=1;maxaveragebitrate=28000;stereo=0`);
 
 export class Voice {
-  /** g: { net, sound, store, say, where(id) -> head position of a player in the same place, or null, key(player) -> what stays the same about them, me() -> own head position, changed() } */
+  /** g: { net, sound, store, say, where(id) -> head position of a player in the same place, or null, key(player) -> what stays the same about them, me() -> own head position, changed(), ask() -> what to say while the browser asks for the microphone somewhere you cannot see it } */
   constructor(g) { Object.assign(this, { g, mic: false, hear: true, asking: false, calls: new Map(), rest: new Map(), muted: new Set(), loud: 0, at: 0, was: 'solo' }); try { this.hear = g.store?.getItem('rm2-hear') !== '0'; this.wish = g.store?.getItem('rm2-mic') === '1'; for (const k of JSON.parse(g.store?.getItem('rm2-mute') || '[]')) this.muted.add(String(k)); } catch { /* start fresh */ } }
   keep(k, v) { try { this.g.store?.setItem(k, v); } catch { /* full */ } }
   get online() { return ['host', 'client'].includes(this.g.net.role); }
@@ -17,12 +17,12 @@ export class Voice {
   async setMic(on, quiet = false) {
     const { say, changed } = this.g; if (!quiet) { this.wish = on; this.keep('rm2-mic', on ? '1' : '0'); } if (!on) { this.drop(); changed(); return; }
     if (this.mic || this.asking) return; if (!this.online) { if (!quiet) say('YOUR MIC GOES ON WHEN YOU ARE IN A ROOM', 4); changed(); return; }
-    if (!navigator.mediaDevices?.getUserMedia || !this.line()) { say('THERE IS NO MICROPHONE HERE', 4); return; } this.asking = true; changed();
+    if (!navigator.mediaDevices?.getUserMedia || !this.line()) { say('THERE IS NO MICROPHONE HERE', 4); return; } this.asking = true; changed(); const ask = this.g.ask?.(), late = ask && setTimeout(() => say(ask, 7), 900);
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       if (!this.wish || !this.online) s.getTracks().forEach(t => t.stop()); else { this.stream = s; this.src = this.g.sound.c.createMediaStreamSource(s); this.src.connect(this.gate); this.mic = true; for (const t of s.getTracks()) t.onended = () => { if (this.stream === s) { this.drop(); changed(); } }; say('YOUR MIC IS ON', 3); }
     } catch (e) { console.warn('mic', e.name); this.wish = false; say(e.name === 'NotFoundError' ? 'THERE IS NO MICROPHONE HERE' : 'THE MICROPHONE IS NOT ALLOWED', 5); }
-    this.asking = false; changed();
+    clearTimeout(late); this.asking = false; changed();
   }
   drop() { this.mic = false; this.src?.disconnect(); this.stream?.getTracks().forEach(t => t.stop()); this.src = this.stream = null; }
   setHear(on) { this.hear = on; this.keep('rm2-hear', on ? '1' : '0'); if (!on) this.hangAll(); this.g.changed(); }

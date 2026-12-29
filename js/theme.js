@@ -62,6 +62,8 @@ export function handprint() {
   x.globalCompositeOperation = 'destination-out'; x.globalAlpha = .8; x.drawImage(grime(), -170, -190, 340, 380); for (let i = 0; i < 70; i++) { x.globalAlpha = .25 + R() * .5; x.beginPath(); x.ellipse(-90 + R() * 180, -150 + R() * 290, 1 + R() * 3, 6 + R() * 26, .1, 0, 7); x.fill(); } return print;
 }
 const kept = new Map(), once = (key, w, h, draw) => { if (!kept.has(key)) { const c = sheet(w, h); draw(c.getContext('2d')); kept.set(key, c); } return kept.get(key); };
+/** The graphics restarted, and what was drawn before is blank now. */
+export function forget() { kept.clear(); dirt = print = null; }
 /** The board behind a menu. */
 export const backdrop = (w, h) => once(`board ${w} ${h}`, w, h, x => {
   const m = Math.min(w, h), R = rand(w * 31 + h); hacked(x, 9, 9, w - 18, h - 18, 7, w + h, 42); const g = x.createRadialGradient(w * .5, h * .42, m * .1, w * .5, h * .5, Math.hypot(w, h) * .56); g.addColorStop(0, '#2a100c'); g.addColorStop(.55, '#150706'); g.addColorStop(1, '#070202'); x.fillStyle = g; x.fill();

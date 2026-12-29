@@ -9,6 +9,7 @@ import { GIFT, goodGift } from './wallet.js';
 import { CLIPS } from './soundboard.js';
 import { eaglePicture } from './eaglepic.js';
 import { RANKS } from './badge.js';
+import { pads } from './pads.js';
 const LOOKS = ['THE NORMAL YOU', 'THE MONSTER FROM BE THE MONSTER', 'METAL ARM AND CLAWS. IT SPARKS WHEN IT BREAKS'];
 const OTHER = [['plat', 'PLATFORMS', 'platforms', 'SQUEEZE GRIP IN MID-AIR'], ['fly', 'FLY', 'fly', 'HOVER IN THE AIR. LEFT STICK FLIES, TRIGGER UP, GRIP DOWN'], ['speed', 'SPEED BOOST', 'speed', 'RUN, JUMP AND FLY FASTER'], ['arms', 'LONG ARMS', 'longArms', 'REACH TWICE AS FAR'], ['punch', 'SUPER PUNCH', 'superPunch', 'SEND EVERYTHING FLYING'], ['smash', 'HEAD SMASH FIST', 'headSmash', 'BURSTS APES. PLAYERS TOO IN ACID AND HEXAGONS'], ['bar', 'MOD CENSOR BAR', 'bar', 'OTHERS AND YOUR CAMERA SEE IT OVER YOUR EYES'],
   ['light', 'EFFORTLESS PICK UP', 'effortless', 'NOTHING WEIGHS ANYTHING IN YOUR HANDS'], ['take', 'PICK UP PLAYERS', 'takePlayers', 'SQUEEZE GRIP ON A PLAYER. LET GO TO THROW THEM']]; // id, label, what it switches in the state, what it does
@@ -84,7 +85,7 @@ export function coolskiMenu(state, net, round, admin) {
     if (page === 'models') { p.title('PLAYER MODELS'); models(); back(); }
     if (page === 'sounds') { p.title('SOUNDBOARD'); sounds(); back(); }
     if (page === 'spawns') { p.title('SPAWNS'); spawns(); back(); }
-    if (page === 'other') { p.title('OTHER'); OTHER.forEach(([id, l, k, note], i) => p.toggle(id, l, 132 + i * 80, state[k], flip(k), { h: 74, size: 31, note })); back(); }
+    if (page === 'other') { p.title('OTHER'); OTHER.forEach(([id, l, k, note], i) => p.toggle(id, l, 132 + i * 80, state[k], flip(k), { h: 74, size: 31, note: note.replace('LEFT STICK', pads.name('left').slice(4)) })); back(); }
     if (page === 'monster') { lurker(p.x, 540, 850, 62); p.title('BECOME MONSTER'); [['blades', 'BECOME BLADES', 'SWING TO SLICE. HOLD TRIGGER TO CUT YOURSELF', swap('blades', 'spear')], ['spear', 'SPEAR', 'STAB TO SKEWER. PULL BACK FAST TO DROP', swap('spear', 'blades')], ['hurt', 'HURT PLAYERS', 'WHAT WORKS ON APES WORKS ON PLAYERS TOO', flip('hurt')], ['slam', 'SLAM', 'GRAB AN APE OR PLAYER. WALLS AND FLOORS KILL THEM', flip('slam')]].forEach(([k, l, note, f], i) => p.toggle(k, l, 142 + i * 164, state[k], f, { h: 146, size: 46, note })); back(); }
   };
   if (faces) faces.onload = () => p.refresh(); p.home = () => go(admin.rank() ? 'home' : 'rank')(); return p;

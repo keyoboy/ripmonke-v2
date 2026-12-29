@@ -17,6 +17,7 @@ import { SEA, EDGE } from './abyssplan.js';
 import { Suit } from './monster.js';
 import { PAY } from './wallet.js';
 import { C, words } from './theme.js';
+import { pads } from './pads.js';
 const WHOLE = 1.8; // seconds a player whose head was smashed in a round lies there, before they are whole again and taken away
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), BUILD = { parkour: buildParkour, lounge: (s, p, g) => buildLounge(s, p, () => g.net.everyone().map(o => ({ name: o.name, y: (o.id === g.net.me ? g.me : g.players.get(o.id)?.cur)?.head.p.y ?? 0 }))), acid: buildCanyon, hex: buildHex, blackout: buildFacility, monster: (s, p, g, a) => buildBackrooms(s, p, g.net, () => a.press(), a.maze ||= maze()) }, LOSE = { acid: 'MELTED!', ko: 'KNOCKED OUT!', fell: 'YOU FELL!', hound: 'IT GOT YOU!', monster: 'THE MONSTER SMASHED YOUR HEAD!', left: 'YOU LEFT THE ROUND' };
 
@@ -92,7 +93,7 @@ export class Arena {
   /** Where a visitor lands: in the backrooms that is the maze, not the shut waiting room. */
   spot(a) { return a === 'monster' ? 1000 + Math.floor(Math.random() * this.place(a).spots.length) : 0; }
   /** Two presses leave, for players without the menu. */
-  quit() { const now = performance.now(); if (this.quitAt && now - this.quitAt < 3500) this.leave(); else { this.quitAt = now; this.g.say(this.g.input.vr ? 'PRESS Y AGAIN TO LEAVE' : 'PRESS M AGAIN TO LEAVE', 3); } }
+  quit() { const now = performance.now(); if (this.quitAt && now - this.quitAt < 3500) this.leave(); else { this.quitAt = now; this.g.say(`PRESS ${pads.name('menu', this.g.input.vr)} AGAIN TO LEAVE`, 3); } }
   // ---- be the monster
   buttons() { return this.area === 'monster' ? [this.places.monster.btn] : []; }
   press() { const I = this.info.monster; if (I.ph !== 'idle') { this.g.sound.play('deny'); return; } this.ask('start'); }
