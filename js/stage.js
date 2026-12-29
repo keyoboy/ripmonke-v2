@@ -5,7 +5,13 @@ import { launchInfo } from './account.js';
 import { C, words, wet, ink } from './theme.js';
 
 export const launch = launchInfo();
-export const scene = new T.Scene(), renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+/** The browser can refuse the graphics card: for a moment after it crashed, or only for the demanding settings. So ask again, for less each time. */
+async function graphics() {
+  let why; for (const [wait, o] of [[0, { antialias: true, powerPreference: 'high-performance' }], [0, { antialias: true }], [400, { antialias: false }], [1500, { antialias: false, powerPreference: 'low-power' }]]) {
+    if (wait) await new Promise(r => setTimeout(r, wait)); try { return new T.WebGLRenderer(o); } catch (e) { why = e; }
+  } throw why;
+}
+export const scene = new T.Scene(), renderer = await graphics();
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); document.getElementById('view').append(renderer.domElement);
 export const camera = new T.PerspectiveCamera(78, 1, .04, 200);
 
