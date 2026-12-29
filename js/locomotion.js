@@ -6,6 +6,11 @@ const HAND_R = .045, HEAD_R = .13, BODY_R = .13, G = 9.8;
 const LEAN = .3, EYE = .22, TALL = .48; // limp or carried: how far your real head moves the view, and how high that stays above the floor. TALL: from the floor to your head when you stand
 const TORN = 5; // metres: whoever is suddenly that far from the hand that carries them was put somewhere else
 export const SOAR = { speed: 6, fast: 11, grip: 7, hit: 1.6, wide: 240 }; // flying: metres a second, the same with a boost, how quickly you get there or stop, how quickly after a blow, and how far out you can go
+/**
+ * Water. line: how high your head floats above it, deep: from there down your whole body is wet, up: how fast it lifts you (metres a second, every second) near the surface, far below it, and far below it when you just let yourself drift, hop: out of it onto the edge,
+ * drag: [slow, fast], stroke: how hard a hand pushes, max: as fast as strokes get you, speed and fast: with the stick or the keys, grip: how quickly you get to that speed.
+ */
+export const SWIM = { line: .07, deep: .37, up: [1.7, .2, 1.25], hop: 4.1, drag: [.9, .66], stroke: .55, max: 3.6, speed: 2.3, fast: 3.5, grip: 3.2 };
 export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a second), and how long you must be off the ground first
 const T = () => new Vector3(), UPRIGHT = new Quaternion();
 
@@ -20,7 +25,7 @@ export class Locomotion {
     this.lastHead = null; this.history = []; this.jumps = 0;
     this.maxJump = 6.5; this.jumpMul = 1.12; this.armLength = 1.15;
     this.tilt = new Quaternion(); this.spin = [0, 0]; this.air = 0; this.levelling = false; // rolling over in the air
-    this.events = []; this.fly = null; /* flying: how fast you want to go, and nothing pulls you down */ this.handsSolid = true; // off for mouse and keyboard
+    this.events = []; this.water = null; /* the water you are in: swim() */ this.wet = 0; /* how much of you is in it (0 to 1) */ this.under = false; /* your head too */ this.fall = Infinity; /* no faster than this downwards */ this.fly = null; /* flying: how fast you want to go, and nothing pulls you down */ this.handsSolid = true; // off for mouse and keyboard
   }
   /**
    * Limp: neither your hands nor your feet move you. You look out of your own neck, wherever the rest of you lies, and only your real head still moves the view a little.
@@ -75,7 +80,7 @@ export class Locomotion {
    * x: to the right, y: forwards (-1 to 1). headL: the head in rig space before this roll, yaw: where it looks. Call before update().
    */
   flip(dt, x, y, headL, yaw) {
-    const held = this.grounded || (!this.fly && this.hands.some(h => h.touching)); /* while you fly you stay the way you rolled, only the ground puts you upright */ this.air = held ? 0 : this.air + dt; const fly = this.air > FLY, was = this.tilt.clone(), a = 2 * Math.acos(Math.min(1, Math.abs(was.w)));
+    const held = this.grounded || (!this.fly && (this.wet > .5 || this.hands.some(h => h.touching))); /* while you fly you stay the way you rolled, only the ground puts you upright */ this.air = held ? 0 : this.air + dt; const fly = this.air > FLY, was = this.tilt.clone(), a = 2 * Math.acos(Math.min(1, Math.abs(was.w)));
     if (held && a > .01) this.levelling = true; if (this.levelling) { this.spin = [0, 0]; this.tilt.slerp(UPRIGHT, 1 - Math.exp(-dt * 11)); if (a < .02) { this.tilt.identity(); this.levelling = false; } }
     else {
       const k = 1 - Math.exp(-dt * 10); this.spin = [this.spin[0] + ((fly ? x : 0) * SPIN - this.spin[0]) * k, this.spin[1] + ((fly ? y : 0) * SPIN - this.spin[1]) * k]; if (Math.abs(this.spin[0]) + Math.abs(this.spin[1]) < .01) return;
@@ -93,6 +98,30 @@ export class Locomotion {
     const w = this.fly = new Vector3(x, 0, -y).applyQuaternion(q); w.y += up; if (w.length() > 1) w.normalize(); w.multiplyScalar(fast ? SOAR.fast : SOAR.speed);
     if (at.y > top) w.y = Math.min(w.y, top - at.y); for (const k of ['x', 'z']) if (Math.abs(at[k]) > SOAR.wide) w[k] = Math.sign(at[k]) * Math.min(Math.sign(at[k]) * w[k], -1);
   }
+  /**
+   * The water around you. surface: how high it stands where your head is, or null. x, y, up, q, fast: as in soar. palms: which way each palm faces, or null.
+   * Your hands push you along like oars; the stick and the keys swim for you.
+   */
+  swim(surface, x = 0, y = 0, up = 0, q = UPRIGHT, fast = false, palms = null) {
+    if (surface === null || surface === undefined) { this.water = null; return; }
+    const w = new Vector3(x, 0, -y).applyQuaternion(q), at = this.lastHead ? this.lastHead.y - surface : 0; if (at > -.2 && w.y < 0 && w.y > -.55 * w.length()) { const l = w.length(); w.y = 0; if (w.lengthSq() > 1e-6) w.setLength(l); } // along the surface, unless you look well down
+    w.y += up; if (w.length() > 1) w.normalize(); this.water = { y: surface, up, want: w.multiplyScalar(fast ? SWIM.fast : SWIM.speed), palms, ahead: new Vector3(0, 0, -1).applyQuaternion(q) };
+  }
+  /** What the water does to your speed in dt. u: how your hands move against your head (metres a second). */
+  float(dt, head, hands, u) {
+    const W = this.water, h = head.y - W.y, s = this.wet, v = this.vel, clamp = t => Math.max(0, Math.min(1, t));
+    this.idle = W.want.lengthSq() > .01 || (u && u.some(m => m.length() > 1.1)) ? 0 : (this.idle || 0) + dt; const low = SWIM.up[1] + (SWIM.up[2] - SWIM.up[1]) * clamp(this.idle - .8);
+    v.y -= G * (1 - s) * dt; if (h < SWIM.line) v.y += clamp((SWIM.line - h) / .25) * (SWIM.up[0] + (low - SWIM.up[0]) * clamp((-h - .9) / 1.6)) * dt;
+    if (u) u.forEach((m, i) => {
+      const p = hands[i], n = m.length(); if (this.off[i] || this.hands[i].touching || p.y > W.y || n < .3) return; const d = m.clone().divideScalar(-n), flat = W.palms ? .3 + .7 * Math.abs(W.palms[i].dot(d)) : .8, back = d.dot(W.ahead || d) < 0 ? .3 : 1; // bringing your hand forward again costs less than the stroke gave you
+      const go = v.dot(d); if (go < SWIM.max) v.addScaledVector(d, Math.min(SWIM.max - go, Math.min(n, 4) ** 2 * SWIM.stroke * flat * back * dt));
+    });
+    if (W.want.lengthSq() > .01) { const k = (1 - Math.exp(-dt * SWIM.grip)) * s, f = v.length() > 5 ? .2 : 1; v.addScaledVector(W.want.clone().sub(v), k * f); }
+    if (W.up > 0 && this.bump && h > -.2 && v.y < SWIM.hop) v.y = SWIM.hop; // up onto the edge
+    const slow = Math.exp(-(SWIM.drag[0] + SWIM.drag[1] * v.length()) * s * dt); v.multiplyScalar(slow); if (Math.abs(h - SWIM.line) < .22 && Math.abs(v.y) < 1.2) v.y *= Math.exp(-dt * 2.6 * s);
+  }
+  /** Somewhere else in one go, without anybody noticing: you keep your speed, your grip and whatever you were doing. */
+  shift(d) { this.offset.add(d); this.lastHead?.add(d); for (const h of this.hands) { h.last?.add(d); h.pos.add(d); } for (const L of [this.limp, this.held]) if (L) { L.at.add(d); L.view.add(d); L.offset.add(d); } this.jumps++; }
   /** Upright at once, with the head where it is. */
   upright(headL) { this.offset.add(headL.clone().applyQuaternion(this.tilt)).sub(headL); this.tilt.identity(); this.spin = [0, 0]; this.levelling = false; }
   /** Knocked flying: for a moment your hands hold on to nothing. */
@@ -100,7 +129,7 @@ export class Locomotion {
   teleport(p, headLocal) {
     this.jumps = (this.jumps || 0) + 1; this.tilt.identity(); this.spin = [0, 0]; this.air = 0; this.levelling = false;
     this.offset.set(p.x - headLocal.x, p.y - headLocal.y, p.z - headLocal.z);
-    this.vel.set(0, 0, 0); this.history.length = 0; this.lastHead = null;
+    this.vel.set(0, 0, 0); this.history.length = 0; this.lastHead = null; this.water = null; this.wet = 0; this.under = false; this.arms = null;
     for (const h of this.hands) { h.last = null; h.touching = false; }
   }
   /** Where a hand stops when stretched from the head straight to p. */
@@ -136,10 +165,13 @@ export class Locomotion {
     raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(this.reach(head, p)); this.hands[i].touching = false; } });
 
     this.shoved = Math.max(-1, (this.shoved ?? -1) - dt);
+    { const W = this.water; this.wet = W ? Math.max(0, Math.min(1, (SWIM.line + SWIM.deep - (head.y - W.y)) / SWIM.deep)) : 0; this.under = !!W && head.y < W.y; }
+    const arms = handsL.map(h => h.clone().sub(headL)), oars = this.wet && this.handsSolid && this.arms ? arms.map((a, i) => { const m = a.clone().sub(this.arms[i]).divideScalar(dt); if (m.length() > 9) m.set(0, 0, 0); return this.oar[i].lerp(m, 1 - Math.exp(-dt * 40)); }) : (this.oar = [T(), T()], null); this.arms = arms; // how your hands move through the water
+    const slip = this.vel.y < -14 && this.fall < Infinity; // too fast to hold on to anything
     const push = []; const now = [false, false];
     if (this.handsSolid) raw.forEach((p, i) => {
-      if (this.off[i] || soft[i]) return;
-      const h = this.hands[i], d = p.clone().sub(h.last); if (!this.fly) d.y -= 2 * G * dt * dt;
+      if (this.off[i] || soft[i] || slip) return;
+      const h = this.hands[i], d = p.clone().sub(h.last); if (!this.fly) d.y -= 2 * G * dt * dt * (1 - this.wet);
       const s = this.sweep(h.last, d, HAND_R, true);
       if (s.hit) {
         push.push((h.touching ? h.last : s.p).clone().sub(p));
@@ -151,7 +183,7 @@ export class Locomotion {
     for (const m of push) move.add(m);
     if (push.length === 2) move.multiplyScalar(.5);
     if (push.length) this.vel.set(0, 0, 0);
-    else { if (this.fly) this.vel.lerp(this.fly, 1 - Math.exp(-dt * (this.shoved > -.6 ? SOAR.hit : SOAR.grip))); else this.vel.y -= G * dt; move.addScaledVector(this.vel, dt); }
+    else { if (this.fly) this.vel.lerp(this.fly, 1 - Math.exp(-dt * (this.shoved > -.6 ? SOAR.hit : SOAR.grip))); else if (this.wet > 0) this.float(dt, head, raw, oars); else this.vel.y -= G * dt; if (this.vel.y < -this.fall) this.vel.y = -this.fall; move.addScaledVector(this.vel, dt); }
 
     // keep head and body out of walls; headset motion counts too
     const headMove = head.clone().sub(this.lastHead).add(move);
@@ -164,8 +196,9 @@ export class Locomotion {
       const up = fix.dot(bs.hit);
       if (up > 0) { const lift = this.sweep(end, bs.hit.y > .8 ? new Vector3(0, Math.min(up / bs.hit.y, .12), 0) : bs.hit.clone().multiplyScalar(Math.min(up, .12)), HEAD_R, false); end = lift.p; }
       if (bs.hit.y > .6 && !(this.shoved > 0)) this.grounded = true;
-      if (!push.length) { const v = this.vel.dot(bs.hit); if (v < 0) this.vel.addScaledVector(bs.hit, -v); if (this.grounded && !this.fly) this.vel.multiplyScalar(Math.exp(-6 * dt)); if (bs.hit.y > .8 && !this.fly && !(this.shoved > 0)) { const v = this.vel.length(); this.vel.multiplyScalar(v < .2 ? 0 : 1 - .6 * G * dt / v); } /* your body grips gentle slopes */ }
+      if (!push.length) { const v = this.vel.dot(bs.hit); if (v < 0) this.vel.addScaledVector(bs.hit, -v); if (this.grounded && !this.fly && this.wet < .9) this.vel.multiplyScalar(Math.exp(-6 * dt)); if (bs.hit.y > .8 && !this.fly && !(this.shoved > 0)) { const v = this.vel.length(); this.vel.multiplyScalar(v < .2 ? 0 : 1 - .6 * G * dt / v); } /* your body grips gentle slopes */ }
     }
+    this.bump = [hs, bs].some(s => s.hit && Math.abs(s.hit.y) < .6);
     if (hs.hit && !push.length) { const v = this.vel.dot(hs.hit); if (v < 0) this.vel.addScaledVector(hs.hit, -v); }
     { const n = this.fence(end), v = n ? this.vel.dot(n) : 0; if (v < 0) this.vel.addScaledVector(n, -v); }
     this.offset.add(end).sub(head);
@@ -174,7 +207,7 @@ export class Locomotion {
 
     raw.forEach((p, i) => {
       const h = this.hands[i]; p.add(delta);
-      if (!this.handsSolid || this.off[i] || soft[i]) { h.last.copy(p); h.pos.copy(p); h.touching = false; return; }
+      if (!this.handsSolid || this.off[i] || soft[i] || slip) { h.last.copy(p); h.pos.copy(p); h.touching = false; return; }
       const s = this.sweep(h.last, p.clone().sub(h.last), HAND_R, true);
       if (s.hit) { now[i] = true; h.n.copy(s.hit); }
       h.last.copy(s.hit ? s.p : p);

@@ -62,11 +62,23 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 
 A circle 92 metres across, inside a wall of sharpened logs that nobody gets past, however high they climb.
 
-- **The giant tree** stands in the middle, and everybody starts inside it. The HOW TO PLAY, HOST A ROOM and REPORT A PLAYER boards hang on its wall, next to the computer for public lobbies and the GAME MODES portal. The hole in its floor is nailed shut for now, under a sign that says SOON™. Pegs lead up to a knothole, and shelf mushrooms outside to a balcony and a crow's nest.
+- **The giant tree** stands in the middle, and everybody starts inside it. The HOW TO PLAY, HOST A ROOM and REPORT A PLAYER boards hang on its wall, next to the computer for public lobbies and the GAME MODES portal. The hole in its floor leads to the caves (below). It is nailed shut for now, under a sign that says SOON™. Pegs lead up to a knothole, and shelf mushrooms outside to a balcony and a crow's nest.
 - **The clearing** south of it has the red button that spawns apes, the hollow tree with the moderators' door, the treehouse and the cosmetics hut.
 - **Further out** paths lead to a waterfall, a camp fire, standing stones, giant mushrooms, old bones, a hollow log to crawl through and a walkway high up in the trees.
 
 `js/land.js` holds the ground, the paths and the edge, `js/bigtree.js` the giant tree, `js/wilds.js` the wall and the places to find. The forest is cut into squares, and `forest.look()` leaves out what is too far away to matter or hidden behind the walls of the giant tree.
+
+## The caves
+
+Under the giant tree. **The hole is still closed:** set `OPEN` in `js/caveplan.js` to `true`, and the boards and the SOON™ sign are gone and the hole is open. Until then moderators get there with TELEPORT in the mod menu (CAVES, or LAB for the far end), and `?hole=open` behind the address opens it for whoever uses that link.
+
+- **The drop:** a hundred metres straight down, about five seconds, into a deep pool.
+- **Swimming:** pull the water back with your hands, or steer with the left stick (mouse: WASD where you look, Space up, Z down). You float when you do nothing, and never run out of air.
+- **The mine train:** get in a cart and it leaves after four seconds, jumps a broken bridge and stops deep down. The bell at each end calls it, or sends it off at once. An empty train goes back up by itself. Apes in a cart ride along.
+- **Two keycards:** the blue one lies at the bottom of the flooded cave, the red one floats on the lava in a miner's hat. Take one and it hangs on your chest, where everybody sees it. Leave the room or the caves and it goes back to its place. Lava puts you back on the last safe ground.
+- **The blast door** opens for everybody once both cards are in their readers. Behind it is **Lab 13**: the flesh monster and the failed ones in their tanks, one of them burst open; the robot workshop, and an empty cell with its glass smashed. A portal in the cold store leads back to the forest. When everybody has left, the door shuts and the cards go back.
+
+The rules are in `js/caverules.js`, the train in `js/train.js`, and `js/caves.js` ties them to the game. Everything you see is one file, `assets/caves.bin`, with its light already worked out, so the caves are lighter to draw than the forest. `tools/caves/build.mjs` makes it from code: `field.mjs` is the shape of the rock, `fill.mjs` and `deep.mjs` what stands in it, `lab.mjs` the lab. It is downloaded when somebody goes there, and once the hole is open, in the background right after the game starts.
 
 ## Game modes
 
@@ -130,11 +142,12 @@ Browsers record MP4 as a chain of one-second clips, and many galleries only play
 - `js/locomotion.js`: jump strength, arm length
 - `js/land.js`: the shape of the forest, where everything in it is, and the edge nobody gets past; `js/forest.js`: what grows there
 - `tools/build_school.cjs`: the pictures of the school's west wing. `tools/school_pictures.js` draws them; rebuilds `assets/school2.webp` and `js/schoolart2.js`
+- `tools/caves/build.mjs`: the caves and the lab. Needs `meshoptimizer` and a few minutes; rebuilds `assets/caves.bin`
 - `tools/build_assets.py`: the skeleton and organs. Needs `pip install bpy`; rebuilds `assets/` from `source/`
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset), `fly.cjs` (flying), `invincible.cjs` (invincible players and the website's tab for them), `stays.cjs` (the camera that stays put, and repairing old videos), `gun.cjs` (the Desert Eagle and SLAM, same servers), `carry.cjs` (players in somebody's hand and the soundboard, also in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `forest.cjs`, which starts in the giant tree, uses everything in there, walks out of it and throws itself at the wall in every direction, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset), `fly.cjs` (flying), `invincible.cjs` (invincible players and the website's tab for them), `stays.cjs` (the camera that stays put, and repairing old videos), `gun.cjs` (the Desert Eagle and SLAM, same servers), `carry.cjs` (players in somebody's hand and the soundboard, also in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `forest.cjs`, which starts in the giant tree, uses everything in there, walks out of it and throws itself at the wall in every direction, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, `caves.cjs`, which falls down the hole, swims, rides the train, finds the cards and opens the door, in parts (`desk`, `cards`, `life`, `ride`, `bells`, `scoop`, `room`, `friends`, `hole`, `vr`), and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
 
 ## Reports and bans
 

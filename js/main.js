@@ -35,7 +35,7 @@ import { buildShop } from './shop.js';
 import { dress, showOutfit, blindfold } from './cosmetics.js';
 import { pin, cleanRank } from './badge.js';
 import { Glue, GLUE } from './glue.js';
-import { AREA, NAMES, areaAt, TOP, sign } from './areas.js';
+import { NAMES, areaAt, known, TOP, sign } from './areas.js';
 import { Tripods } from './tripod.js';
 import { Camera, videoList } from './camera.js';
 import { Voice, voicePanel } from './voice.js';
@@ -122,7 +122,7 @@ const asked = []; // apes for moderators in a map that is still being built here
 function bringApes() { while (asked.length) { const [id, c] = asked[0], P = id === net.me ? me : players.get(id)?.ready && players.get(id).cur; if (P && !arena.ready(areaAt(P.head.p.y))) return; asked.shift(); if (P) spawnFor(P.head, c, true); } }
 const setStill = on => { sim.still = on; net.cast({ t: 'ai', still: on }); };
 /** A moderator moves this player somewhere. */
-function warp(place, mine) { if (!(place in AREA) && place !== 'forest') return; menu.mesh.visible = false; arena.visit(place); if (!mine) say(`A MODERATOR TOOK YOU TO: ${NAMES[place]}`, 4); }
+function warp(place, mine) { if (!known(place)) return; menu.mesh.visible = false; arena.visit(place); if (!mine) say(`A MODERATOR TOOK YOU TO: ${NAMES[place]}`, 4); }
 /** Only whoever runs the room gets here, with orders from a moderator: the net only passes those on. */
 function admin(id, m) {
   if (m.do === 'spawn') { if (asked.length < 8) asked.push([id, Number.isInteger(m.c) && m.c >= 0 && m.c < COLORS.length ? m.c : undefined]); bringApes(); }
@@ -130,7 +130,7 @@ function admin(id, m) {
   else if (m.do === 'clear') clearAll();
   else if (m.do === 'model') reshape(id, m.s);
   else if (m.do === 'sound') { const x = { t: 'clip', id, n: Number.isInteger(m.n) && m.n >= 0 && m.n < CLIPS.length ? m.n : -1 }; net.cast(x); heard(x); }
-  else if (m.do === 'move') { if (!(m.a in AREA) && m.a !== 'forest') return; for (const o of net.everyone()) if (m.to === -1 || o.id === m.to) o.id === net.me ? warp(m.a, id === net.me) : net.tell(o.id, { t: 'warp', by: id, a: m.a }); }
+  else if (m.do === 'move') { if (!known(m.a)) return; for (const o of net.everyone()) if (m.to === -1 || o.id === m.to) o.id === net.me ? warp(m.a, id === net.me) : net.tell(o.id, { t: 'warp', by: id, a: m.a }); }
   else if (m.do === 'coins') { const g = typeof m.inf === 'boolean' ? { inf: m.inf } : goodGift(m.n) ? { n: m.n } : null; if (!g) return; if (m.to === net.me) gift(g); else net.tell(m.to, { t: 'coins', by: id, ...g }); }
 }
 /** Gives a player another body: see SHAPES. */
@@ -154,6 +154,8 @@ class Smooth { // spreads each new sample over the time until the next one
   aim(g, over) { if (!this.goal) { this.slip.set(0, 0, 0); this.each(g, (a, b) => { a.p.copy(b.p); a.q.copy(b.q); }); } this.goal = g; this.left = over; }
   each(g, f) { f(this.head, g.head); f(this.hands[0], g.hands[0]); f(this.hands[1], g.hands[1]); }
   step(dt) { if (!this.goal) return; const k = this.left <= dt ? 1 : dt / this.left, was = this.slip.clone(); this.left -= dt; this.slip.multiplyScalar(Math.exp(-dt * 7)); this.each(this.goal, (a, b) => { a.p.sub(was).lerp(b.p, k).add(this.slip); a.q.slerp(b.q, k); }); }
+  /** Goes along with a cart of the mine train. */
+  along(c) { const f = o => { o.p.applyMatrix4(c.step); o.q.premultiply(c.spin); }; for (const o of [this.head, ...this.hands, ...(this.goal ? [this.goal.head, ...this.goal.hands] : [])]) f(o); }
   /** Draws all of this player where their head is at p. */
   put(p) { const d = p.clone().sub(this.head.p); this.slip.add(d); for (const o of [this.head, ...this.hands]) o.p.add(d); }
 }
@@ -191,7 +193,7 @@ function handed(m) {
 const inHand = dt => { for (const [id, c] of carry.list) { const p = id !== net.me && players.get(id), at = p?.ready && !limp(id) && carry.drawn(c, p.cur.head.p, dt); if (at) p.cur.put(at); } };
 /** Whoever runs the room lets go of players who are not really there any more. */
 const slipped = dt => { for (const [id, c] of [...carry.list]) { const at = carry.spot(c), p = id === net.me ? me.head.p : players.get(id)?.cur.goal?.head.p; c.lag = !at || !p || p.distanceTo(at) > CARRY.lost ? c.lag + dt : 0; if (c.lag > 1) carry.drop(id); } };
-const setPose = (id, o) => { const many = (net.role === 'client' ? net.roster.size : net.peers.size + 1) > 7, p = players.get(id); if (!p) return; if (o.jump) { p.cur.goal = null; p.moved = true; if (p.hs) hands.jumped(p.hs); const c = p.hs && carry.of(id), at = c && carry.spot(c); if (at && at.distanceTo(V(...o.head.p)) > CARRY.lost) carry.drop(id); /* a portal, for example */ } const c = t => ({ p: V(...t.p), q: new T.Quaternion(...t.q) }); p.cur.aim({ head: c(o.head), hands: o.hands.map(c) }, many ? 1 / 16 : 1 / 26); o.tilt = new T.Quaternion(...o.tilt); p.flags = o; p.ready = true; };
+const setPose = (id, o) => { const many = (net.role === 'client' ? net.roster.size : net.peers.size + 1) > 7, p = players.get(id); if (!p) return; const c = t => arena.caves.incoming(o.cart, { p: V(...t.p), q: new T.Quaternion(...t.q) }), head = c(o.head); if (o.jump) { p.cur.goal = null; p.moved = true; if (p.hs) hands.jumped(p.hs); const c = p.hs && carry.of(id), at = c && carry.spot(c); if (at && at.distanceTo(head.p) > CARRY.lost) carry.drop(id); /* a portal, for example */ } p.cur.aim({ head, hands: o.hands.map(c) }, many ? 1 / 16 : 1 / 26); o.tilt = new T.Quaternion(...o.tilt); p.flags = o; p.ready = true; };
 
 // ---------------------------------------------------------------- friends
 const device = (() => { let d = store?.getItem('rm2-device'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(36)).join('-'); try { store?.setItem('rm2-device', d); } catch { /* full */ } } return d; })();
@@ -222,7 +224,7 @@ const net = new Net({
     else if (m.t === 'no') say('THE ROOM COULD NOT CONFIRM YOU ARE A MODERATOR', 4);
     else if (m.t === 'coins') acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) gift(m); }); // only from someone the server calls a moderator
     else if (m.t === 'warp') { if (m.by === net.me) warp(m.a, true); else acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) warp(m.a); }); }
-    else if (['g', 'out', 'won', 'tiles', 'hit', 'hound', 'roar'].includes(m.t)) arena.on(m);
+    else if (['g', 'out', 'won', 'tiles', 'hit', 'hound', 'roar', 'cave'].includes(m.t)) arena.on(m);
     else if (m.t === 'fx') { if (m.f.k === 'clear') { shots.clear(); fx.clear(); flesh.clear(); } else show(m.f); }
     else if (m.t === 'b') for (const o of readBodies(m.d)) { const P = views.get(o.a)?.parts.get(o.b); if (P) { P.tp.set(...o.p); P.tq.set(...o.q).normalize(); if (P.fresh) { P.g.position.copy(P.tp); P.g.quaternion.copy(P.tq); P.fresh = false; } } }
     else if (m.t === 'p') for (const [id, d] of readPoses(m.d)) if (id !== net.me) { const o = readPose(d); if (o) setPose(id, o); }
@@ -286,7 +288,7 @@ const yawTo = (yaw, p) => { if (input.vr) input.turn = yaw - yawOf(local.head.q)
 function buzz(h, power, ms) { const a = input.pads[h]?.hapticActuators?.[0]; try { a?.pulse?.(Math.min(1, power), ms); } catch { /* no rumble */ } }
 const local = { head: { p: HEAD.clone(), q: new T.Quaternion() }, hands: [pose0(), pose0()] };
 
-arena = new Arena({ inView: v => inView(v), scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, ward: id => sim.ward(id), renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (y, dt) => sim.flood(y, dt), apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
+arena = new Arena({ inView: v => inView(v), avatar: id => avatarOf(id), scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, ward: id => sim.ward(id), renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (...a) => sim.flood(...a), bathe: (...a) => sim.bathe(...a), haul: (...a) => sim.haul(...a), pass: (...a) => sim.pass(...a), warm: () => renderer.compile(scene, camera), apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
 function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
 // the camera sees your whole body, hats and all, but not the things that only float in front of you
 film = new Camera({ renderer, scene, me, sound, say, vr: () => input.vr, cast: phys.cast, here: p => areaAt(p.y) === arena.area, tell: m => { if (net.role === 'client') net.send(m); else if (net.role === 'host') net.cast({ ...m, id: 0 }); }, hand: () => (loco.off[0] ? (loco.off[1] ? -1 : 1) : 0), up: () => UP.clone().applyQuaternion(loco.tilt), cam: () => (myAvatar.cam?.g.visible ? myAvatar.cam : null), dress: view => {
@@ -346,7 +348,7 @@ function aimPanel() { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q))
 function readDesk(dt) {
   film.carry(desk.map((d, i) => d.want && d.reach > .93 && !loco.off[i]), ['KeyQ', 'KeyE'].map((c, i) => input.keys.has(c) && !loco.off[i])); const k = input.keys, q = new T.Quaternion().setFromEuler(new T.Euler(input.pitch, input.yaw, 0, 'YXZ')); local.head.p.copy(HEAD); local.head.q.copy(q);
   const key = n => (k.has(n) ? 1 : 0); input.roll = [key('ArrowRight') - key('ArrowLeft'), key('ArrowUp') - key('ArrowDown')];
-  input.fly = [key('KeyD') - key('KeyA'), key('KeyW') - key('KeyS'), key('Space') - key('KeyZ')]; if (!flying()) { const w = V((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), 0, (k.has('KeyS') ? 1 : 0) - (k.has('KeyW') ? 1 : 0)).applyAxisAngle(UP, input.yaw); if (w.lengthSq()) w.setLength((k.has('ShiftLeft') ? 5 : 3) * (state.speed ? 1.8 : arena.hunting ? 1.12 : 1)); const blend = loco.shoved > -.35 ? .015 : 1 - Math.exp(-dt * (loco.grounded ? 12 : 5)); loco.vel.x += (w.x - loco.vel.x) * blend; loco.vel.z += (w.z - loco.vel.z) * blend; if (k.has('Space') && loco.grounded) loco.vel.y = state.speed ? 7 : 4.6; }
+  input.fly = [key('KeyD') - key('KeyA'), key('KeyW') - key('KeyS'), key('Space') - key('KeyZ')]; if (!flying() && !(loco.wet > .5)) { const w = V((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), 0, (k.has('KeyS') ? 1 : 0) - (k.has('KeyW') ? 1 : 0)).applyAxisAngle(UP, input.yaw); if (w.lengthSq()) w.setLength((k.has('ShiftLeft') ? 5 : 3) * (state.speed ? 1.8 : arena.hunting ? 1.12 : 1)); const blend = loco.shoved > -.35 ? .015 : 1 - Math.exp(-dt * (loco.grounded ? 12 : 5)); loco.vel.x += (w.x - loco.vel.x) * blend; loco.vel.z += (w.z - loco.vel.z) * blend; if (k.has('Space') && loco.grounded) loco.vel.y = Math.min(loco.maxJump, state.speed ? 7 : 4.6); }
   desk.forEach((d, i) => {
     const cam = film.hand === i; d.cam += ((cam ? 1 : 0) - d.cam) * (1 - Math.exp(-dt * 14)); d.want = !cam && !gunIn(i) && k.has(i ? 'KeyE' : 'KeyQ'); if (d.want && !d.was) { d.dist = film.ahead() ?? Math.min(state.longArms ? 2.2 : 1.35, aim(2.2) ?? .7) + .03; d.pull = d.twist = 0; lastDesk = i; } d.was = d.want; d.reach += ((d.want ? 1 : 0) - d.reach) * (1 - Math.exp(-dt * 24)); if (d.want && d.twist !== 0 && !k.has('KeyR')) d.twist *= Math.exp(-dt * 4); if (d.want && k.has('KeyR') && i === lastDesk) d.twist += dt * 2.6; input.grip[i] = input.squeeze[i] = d.want && d.reach > .93;
     const rest = V(.20 * d.side, -.20, -.36).lerp(film.open ? V(.29 * d.side, -.18, -.38) : film.flip ? V(.15 * d.side, -.19, -.52) : V(.21 * d.side, -.19, -.50), d.cam), hq = q.clone(); let p = rest.clone();
@@ -408,7 +410,7 @@ for (const e of ['keydown', 'mousedown', 'mouseup', 'mousemove', 'wheel']) addEv
 const knob = () => forest.hinge.userData.knob.getWorldPosition(V());
 const lookAtPoint = (p, r) => { const d = p.clone().sub(me.head.p), l = d.length(); return l < 2.4 && V(0, 0, -1).applyQuaternion(me.head.q).multiplyScalar(l).add(me.head.p).distanceTo(p) < r; };
 const nearDoor = () => { const u = forest.hinge.userData; return lookAtPoint(forest.hinge.localToWorld(V(u.width / 2, u.height / 2, 0)), .5); };
-const nearButton = () => (arena.area !== 'forest' ? (b => b && (() => { b.down = 1; b.fire(); }))(arena.buttons().find(b => lookAtPoint(b.p, .3))) : lookAtPoint(forest.spawnBtn.p, .17) ? () => { forest.spawnBtn.down = 1; wantSpawn(); } : lookAtPoint(forest.clearBtn.p, .1) ? () => { forest.clearBtn.down = 1; wantClear(); } : null);
+const nearButton = () => (arena.area === 'caves' ? arena.caves.aimed(lookAtPoint) : arena.area !== 'forest' ? (b => b && (() => { b.down = 1; b.fire(); }))(arena.buttons().find(b => lookAtPoint(b.p, .3))) : lookAtPoint(forest.spawnBtn.p, .17) ? () => { forest.spawnBtn.down = 1; wantSpawn(); } : lookAtPoint(forest.clearBtn.p, .1) ? () => { forest.clearBtn.down = 1; wantClear(); } : null);
 const locked = () => { sound.play('deny', forest.hinge.position); say('MODERATORS ONLY. USE THE HAND SCANNER', 3); };
 function useDoor(dt) {
   const H = forest.hinge, u = H.userData; let open = u.open;
@@ -448,7 +450,7 @@ function tend(a, av, dt) {
 // ---------------------------------------------------------------- frame
 let last = 0, acc = 0, sendPose = 0, sendBodies = 0, full = 0, blades = false, jumps = 0, jumpSent = true;
 const TIP = V(0, .02, -.112); // where the index finger ends, seen from the controller
-const flags = () => ({ fistL: input.feel[0].squeeze > .5, fistR: input.feel[1].squeeze > .5, pointL: !!input.feel[0].point, pointR: !!input.feel[1].point, thumbL: !!input.feel[0].thumb, thumbR: !!input.feel[1].thumb, gripL: input.grip[0], gripR: input.grip[1], blades: state.blades, spear: state.spear, hurt: state.hurt, bar: state.bar, cam: film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, power: state.superPunch, smash: state.headSmash, take: state.takePlayers, light: state.effortless, slam: state.slam, gunL: !!gunIn(0), gunR: !!gunIn(1), trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1] });
+const flags = () => ({ fistL: input.feel[0].squeeze > .5, fistR: input.feel[1].squeeze > .5, pointL: !!input.feel[0].point, pointR: !!input.feel[1].point, thumbL: !!input.feel[0].thumb, thumbR: !!input.feel[1].thumb, gripL: input.grip[0] && arena.caves.held(0) < 0, gripR: input.grip[1] && arena.caves.held(1) < 0, cart: arena.caves.seat, blades: state.blades, spear: state.spear, hurt: state.hurt, bar: state.bar, cam: film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, power: state.superPunch, smash: state.headSmash, take: state.takePlayers, light: state.effortless, slam: state.slam, gunL: !!gunIn(0), gunR: !!gunIn(1), trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1] });
 let drawn = 0;
 // mouse and keyboard: hold 1 to point, 2 for thumbs up, 3 for a fist
 function deskFeel() { const k = input.keys, g = k.has('Digit1') ? { squeeze: 1, point: true, thumb: true } : k.has('Digit2') ? { squeeze: 1, trigger: 1 } : k.has('Digit3') ? { squeeze: 1, trigger: 1, thumb: true } : null; desk.forEach((d, i) => { input.feel[i] = g || (input.squeeze[i] || d.punch > 0 ? { squeeze: 1, trigger: 1, thumb: true } : {}); }); if (film.hand >= 0) holdCam(film.hand); holdGuns(); }
@@ -468,13 +470,14 @@ function frame(now, xr, spare) {
   if (wait && net.role === 'solo') { myAvatar.root.visible = false; const own = views.get(SELF + net.me); if (own) own.root.visible = false; film.tick(dt, true); renderer.render(scene, camera); return; }
   loco.handsSolid = input.vr; const fast = arena.hunting; loco.maxJump = state.speed ? 11.5 : fast ? 7.6 : 6.5; loco.jumpMul = state.speed ? 1.5 : fast ? 1.26 : 1.12; loco.armLength = state.longArms ? 2.3 : 1.15;
   const mine = broken(net.me), down = input.playing && limp(net.me); loco.off = mine.gone;
+  arena.caves.roll(dt); if (arena.caves.seat >= 0 && arena.caves.rolling) loco.maxJump = 2.5; // you don't leap out of a moving cart
   let ok = true; if (input.vr) ok = xr && readXR(xr); else if (input.playing) readDesk(dt); else { local.head.q.setFromEuler(new T.Euler(-.02, Math.sin(now * .00012) * .5 + .25, 0, 'YXZ')); input.grip = [false, false]; }
   const C = input.playing && !down && carry.of(net.me); let ride = C?.ok ? carry.spot(C, dt) : null; if (!ride) loco.unhand();
   if (ok) {
     { const y = input.vr ? input.turn : 0, h = local.head.p.clone().applyAxisAngle(UP, y); if (down) { if (!loco.limp) { loco.upright(h); goLimp(true); } } else if (ride) { if (!loco.held) loco.upright(h); } else loco.flip(dt, ...(input.playing ? input.roll : [0, 0]), h, y + yawOf(local.head.q)); }
     const tq = new T.Quaternion().setFromAxisAngle(UP, input.vr ? input.turn : 0).premultiply(loco.tilt), hp = local.head.p.clone().applyQuaternion(tq), hs = local.hands.map(h => { const p = h.p.clone().applyQuaternion(tq); return state.longArms && input.vr ? p.sub(hp).multiplyScalar(1.75).add(hp) : p; });
     // two half steps when the frame is long keeps hands from skipping through thin branches
-    if (down) { own.t += dt; if (loco.lie(dt, hp, hs, torso())) own.moved = true; if (!hint && (own.next -= dt) < 0) goLimp(false); } else { if (loco.limp) { loco.rise(hp); if (hint && hint === own.hint) hint.userData.t = 0; } if (ride && !loco.ride(dt, hp, hs, ride)) { ride = null; if (net.role === 'client') carry.forget(net.me); else carry.drop(net.me); } if (!ride) { const on = flying(); if (on && !loco.fly) say(input.vr ? 'FLYING. LEFT STICK: WHERE YOU LOOK. TRIGGER: UP. GRIP: DOWN' : 'FLYING. WASD: WHERE YOU LOOK. SPACE AND Z: UP AND DOWN', 5); loco.soar(on, ...input.fly, new T.Quaternion().copy(tq).multiply(local.head.q), state.speed || (!input.vr && input.keys.has('ShiftLeft')), hp.clone().add(loco.offset), TOP[arena.area]); loco.update(dt, hp, hs); } } if (arena.area === 'forest' && loco.offset.y + hp.y < -12) loco.teleport(forest.spawnPoint, hp);
+    if (down) { own.t += dt; if (loco.lie(dt, hp, hs, torso())) own.moved = true; if (!hint && (own.next -= dt) < 0) goLimp(false); } else { if (loco.limp) { loco.rise(hp); if (hint && hint === own.hint) hint.userData.t = 0; } if (ride && !loco.ride(dt, hp, hs, ride)) { ride = null; if (net.role === 'client') carry.forget(net.me); else carry.drop(net.me); } if (!ride) { const on = flying(); if (on && !loco.fly) say(input.vr ? 'FLYING. LEFT STICK: WHERE YOU LOOK. TRIGGER: UP. GRIP: DOWN' : 'FLYING. WASD: WHERE YOU LOOK. SPACE AND Z: UP AND DOWN', 5); loco.soar(on, ...input.fly, new T.Quaternion().copy(tq).multiply(local.head.q), state.speed || (!input.vr && input.keys.has('ShiftLeft')), hp.clone().add(loco.offset), TOP[arena.area]); loco.swim(arena.caves.sea(hp.clone().add(loco.offset)), input.fly[0], input.fly[1], input.vr ? 0 : input.fly[2], tq.clone().multiply(local.head.q), state.speed || (!input.vr && input.keys.has('ShiftLeft')), input.vr ? local.hands.map((h, i) => V(i ? -1 : 1, 0, 0).applyQuaternion(h.q).applyQuaternion(tq)) : null); loco.update(dt, hp, hs); } } if (!arena.caves.cross(hp.clone().add(loco.offset)) && arena.area === 'forest' && loco.offset.y + hp.y < -12) loco.teleport(forest.spawnPoint, hp);
     for (const e of loco.events) if (e.speed > 1.2) { sound.play('slap', e.p, Math.min(1, e.speed * .16)); buzz(e.hand, Math.min(.6, e.speed * .1), 30); }
     rig.position.copy(loco.offset); rig.quaternion.copy(tq); if (!input.vr) { camera.position.copy(local.head.p); camera.quaternion.copy(local.head.q); } rig.updateMatrixWorld(true);
     me.head.p.copy(hp).add(loco.offset); me.head.q.copy(tq).multiply(local.head.q); me.hands.forEach((h, i) => { h.p.copy(loco.hands[i].pos); h.q.copy(tq).multiply(local.hands[i].q); });
@@ -497,7 +500,7 @@ function frame(now, xr, spare) {
   if (hosting) for (const a of sim.selves.values()) { const v = avatarOf(a.owner); if (!v || v.yaw === null) continue; if (a.model.ops.length) arena.footing(areaAt(a.rb.get(0).translation().y)); if (a.limp) tend(a, v, dt); else { (a.owner === net.me ? own : players.get(a.owner)).moved = false; sim.drive(a, B => v.place(B.part, B.center)); } }
   while (acc >= STEP) {
     acc -= STEP; for (const p of players.values()) p.cur.step(STEP); inHand(STEP);
-    if (hosting) { mySmooth.step(STEP); const beast = monsterNow(), inp = (id, s, f, mod) => ({ take: id === beast ? CARRY.claw : mod && (f.take || f.slam) ? CARRY.reach : 0, light: id === beast || (!!mod && (!!f.light || !!f.slam)), slam: !!mod && !!f.slam, mod: !!mod, hurt: f.hurt, power: f.power, smash: f.smash, head: s.head.p, hands: s.hands.map((h, i) => ({ p: h.p, q: h.q, grip: i ? f.gripR : f.gripL, blade: f.blades && !f[i ? 'gunR' : 'gunL'], spear: f.spear && !f[i ? 'gunR' : 'gunL'], trig: i ? f.trigR : f.trigL })) }); if (input.playing) hands.update(myHands, inp(net.me, mySmooth, { ...flags(), gripL: input.grip[0] && door.held !== 0, gripR: input.grip[1] && door.held !== 1 }, state.unlocked), STEP); for (const p of players.values()) if (p.ready) hands.update(p.hs, inp(p.id, p.cur, p.flags, net.peers.get(p.id)?.mod), STEP); sim.step(STEP); hands.slam.step(STEP); arena.simulate(STEP); } else phys.step(STEP);
+    arena.caves.push(acc, STEP); if (hosting) { mySmooth.step(STEP); const beast = monsterNow(), inp = (id, s, f, mod) => ({ take: id === beast ? CARRY.claw : mod && (f.take || f.slam) ? CARRY.reach : 0, light: id === beast || (!!mod && (!!f.light || !!f.slam)), slam: !!mod && !!f.slam, mod: !!mod, hurt: f.hurt, power: f.power, smash: f.smash, head: s.head.p, hands: s.hands.map((h, i) => ({ p: h.p, q: h.q, grip: i ? f.gripR : f.gripL, blade: f.blades && !f[i ? 'gunR' : 'gunL'], spear: f.spear && !f[i ? 'gunR' : 'gunL'], trig: i ? f.trigR : f.trigL })) }); if (input.playing) hands.update(myHands, inp(net.me, mySmooth, (f => ({ ...f, gripL: f.gripL && door.held !== 0, gripR: f.gripR && door.held !== 1 }))(flags()), state.unlocked), STEP); for (const p of players.values()) if (p.ready) hands.update(p.hs, inp(p.id, p.cur, p.flags, net.peers.get(p.id)?.mod), STEP); sim.step(STEP); hands.slam.step(STEP); arena.simulate(STEP); } else phys.step(STEP);
   }
   if (hosting) slipped(dt); inHand(0); clips.tick(); if (menu.mesh.visible && clips.now(net.me) && (menu.next = (menu.next || 0) - dt) < 0) { menu.next = .25; menu.refresh(); } // how far it is
   if (asked.length) bringApes(); const shade = [];
@@ -527,10 +530,10 @@ function frame(now, xr, spare) {
   forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); shots.update(dt); storm.tick(dt, me.head); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
 
   // talk
-  sendPose -= dt; sendBodies -= dt; full -= dt;
-  if (net.role === 'client' && sendPose <= 0) { sendPose = 1 / 30; net.send({ t: 'pose', d: packPose(me.head, me.hands, { ...flags(), jump: !jumpSent }) }); jumpSent = true; }
+  sendPose -= dt; sendBodies -= dt; full -= dt; const seen = arena.caves.outgoing(me);
+  if (net.role === 'client' && sendPose <= 0) { sendPose = 1 / 30; net.send({ t: 'pose', d: packPose(seen.head, seen.hands, { ...flags(), jump: !jumpSent }) }); jumpSent = true; }
   if (net.role === 'host' && net.peers.size) {
-    if (sendPose <= 0) { sendPose = net.peers.size > 6 ? 1 / 18 : 1 / 30; const l = [[0, packPose(me.head, me.hands, flags())]]; for (const P of net.peers.values()) if (P.pose) l.push([P.id, P.pose]); net.cast({ t: 'p', d: packPoses(l) }, true); }
+    if (sendPose <= 0) { sendPose = net.peers.size > 6 ? 1 / 18 : 1 / 30; const l = [[0, packPose(seen.head, seen.hands, flags())]]; for (const P of net.peers.values()) if (P.pose) l.push([P.id, P.pose]); net.cast({ t: 'p', d: packPoses(l) }, true); }
     if (sendBodies <= 0) { sendBodies = 1 / 20; const all = full <= 0; if (all) full = 1; const L = []; for (const a of sim.all()) for (const [b, rb] of a.rb) if (!rb.isKinematic() && (all || !rb.isSleeping())) L.push({ a: a.model.id, b, p: rb.translation(), q: rb.rotation() }); if (L.length) net.cast({ t: 'b', d: packBodies(L) }, !all); }
   }
   forest.shadeMesh.visible = arena.area !== 'blackout';

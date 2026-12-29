@@ -4,6 +4,7 @@ import { Ape, COLORS, carried } from './ape.js';
 import { Animator, ACTS } from './anim.js';
 import { RAPIER, GROUP, groups } from './physics.js';
 import { AREA, WOODS, areaAt } from './areas.js';
+import { BASE } from './caveplan.js';
 
 const UP = new V3(0, 1, 0), REST = new Q4();
 const v3 = a => new V3(a[0], a[1], a[2]);
@@ -225,12 +226,35 @@ export class ApeSim {
     }
   }
   /** Out of the map it belongs to: every map has its own heights, with nothing in between. */
-  fell(a, rb) { const y = rb.translation().y; return !(areaAt(y) === a.area && y > AREA.monster - 20); }
-  /** The acid stands this high. Apes die in it, and a moment later nothing is left of them. */
-  flood(y, dt) {
+  fell(a, rb) { const y = rb.translation().y; return !(areaAt(y) === a.area && y > BASE - 60); }
+  /** The acid stands this high. Apes die in it, and a moment later nothing is left of them. The lava in the caves is the same, but not everywhere: over(p) says where. */
+  flood(y, dt, area = 'acid', over = null) {
     for (const a of this.apes.values()) {
-      const rb = a.area === 'acid' && a.rb.get(0); if (!rb || rb.translation().y - .3 > y) { a.wet = 0; continue; }
+      if (a.area !== area) continue; const rb = a.rb.get(0); if (!rb || rb.translation().y - .3 > y || (over && !over(rb.translation()))) { a.wet = 0; continue; }
       if (!a.wet) { this.onfx({ k: 'melt', p: arr(rb.translation()) }); this.op(a, { t: 'die' }); } a.wet += dt; if (a.wet > 2.5) this.remove(a.model.id);
+    }
+  }
+
+  /** Whatever has fallen down the hole in the giant tree goes on falling in the caves, dy lower down. */
+  pass(x, z, dy) {
+    for (const a of this.all()) { const c = a.rb.get(0), p = c?.translation(); if (a.area !== 'forest' || !p || p.y > -14 || p.y < -20 || Math.hypot(p.x - x, p.z - z) > 5) continue; a.area = 'caves'; a.home.y += dy; for (const rb of a.rb.values()) { const t = rb.translation(); if (t.y < 0 && !rb.isKinematic()) rb.setTranslation({ x: t.x, y: t.y + dy, z: t.z }, true); } }
+  }
+  /** Water in the caves: whatever is loose floats in it, and apes can't swim. sea(p): how high it stands around p, or null. */
+  bathe(dt, sea) {
+    for (const a of this.all()) {
+      if (a.area !== 'caves') continue; const mid = a.rb.get(0), at = mid?.translation(), top = at ? sea(at) : null, in_ = top !== null && at.y < top + .05; if (in_ && a.owner === undefined) { a.stun = Math.max(a.stun, .3); if (a.model.alive) a.fear = Math.max(a.fear, 2); }
+      for (const rb of a.rb.values()) {
+        if (rb.isKinematic() || rb.isSleeping()) continue; const p = rb.translation(), y = sea(p); if (y === null || p.y - .07 > y) continue; const k = Math.min(1, (y - p.y + .07) / .14), u = rb.linvel(), w = rb.angvel(), s = Math.exp(-2.4 * k * dt), r = Math.exp(-3 * k * dt), kick = in_ && a.owner === undefined && a.model.alive && rb !== mid ? 9 * dt : 0;
+        rb.setLinvel({ x: u.x * s, y: u.y * s + 9.8 * 1.2 * k * dt, z: u.z * s }, true); rb.setAngvel({ x: w.x * r + (Math.random() - .5) * kick * 6, y: w.y * r, z: w.z * r + (Math.random() - .5) * kick * 6 }, true); // it thrashes about
+      }
+    }
+  }
+
+  /** Whatever is in a moving cart goes along with it. ride(p): the cart around p, as { v: p => how fast it moves there, turn: how far it turns in this step }, or null. */
+  haul(dt, ride) {
+    for (const a of this.all()) {
+      const mid = a.rb.get(0), at = mid && a.area === 'caves' ? mid.translation() : null, c = at && ride(at), on = c ? a.model.connected(0) : null, L = a.along ||= new Map(), free = ![...a.held.values()].some(t => t > this.time - .6), hold = c && a.model.alive && a.stun <= 0 && free ? c.keep(at) : null; /* a living one holds on: where it would rather be in there */ a.base = c ? c.v(at) : null; if (c && a.anim) { a.anim.along(p => p.addScaledVector(c.v(p), dt), c.turn); a.yaw += c.turn; }
+      for (const [id, rb] of a.rb) { const p = rb.translation(), k = !at || rb.isKinematic() ? null : on?.has(id) ? c : ride(p); if (!k) { L.delete(id); continue; } const u = k.v(p), w = L.get(id); if (w) { const l = rb.linvel(), x = l.x - w.x, y = l.y - w.y, z = l.z - w.z, n = Math.hypot(x, y, z), f = (free && n > 2.5 ? 2.5 / n : 1 /* an arm between two carts must not shoot it out */) * (hold ? 1 - 6 * dt : 1), h = hold ? 45 * dt : 0, g = 1 + rb.linearDamping() * dt; /* the air in there moves as well */ rb.setLinvel({ x: x * f + u.x * g + h * (hold?.x || 0), y: y * f + u.y * g + h * (hold?.y || 0), z: z * f + u.z * g + h * (hold?.z || 0) }, true); } L.set(id, u); }
     }
   }
 
@@ -253,6 +277,7 @@ export class ApeSim {
       if (scared) { a.yaw = Math.atan2(bp.x - near.x, bp.z - near.z); a.walk = 1.6; a.ran = true; } else if (a.ran) { a.ran = false; a.walk = 0; }
       else if (near && nd < 1.7) { a.yaw = Math.atan2(near.x - bp.x, near.z - bp.z); a.walk = 0; }
       if (!this.still && a.area === 'forest' && Math.hypot(bp.x - WOODS.x, bp.z - WOODS.z) > WOODS.r - 4) a.yaw = Math.atan2(WOODS.x - bp.x, WOODS.z - bp.z);
+      if (a.base) a.walk = 0; // it sits in a cart that moves
       // look where you are going: turn away from trees and rocks
       a.scan = (a.scan || 0) - dt; if (a.walk && a.scan < 0) { a.scan = .2; const f = new V3(Math.sin(a.anim.yaw), .12, Math.cos(a.anim.yaw)), hit = this.phys.cast(bp, f.multiplyScalar(.55 + a.walk * .4), .14); a.dodge = hit && hit.n.y < .6 ? a.dodge || (hit.n.x * Math.cos(a.anim.yaw) - hit.n.z * Math.sin(a.anim.yaw) > 0 ? 1.5 : -1.5) : 0; if (a.dodge && !scared) { a.yaw += a.dodge * .4; } if (a.area !== 'forest') this.brink(a, bp, scared); }
       const grip = [2, 4, 6, 3, 5, 7].find(i => a.held.get(i) > this.time - .1 && linked.has(i));
@@ -263,7 +288,7 @@ export class ApeSim {
       const h = HOVER + m.body(0).center[1];
       if (dist !== null && dist < h * 1.2 + .25) {
         a.standing = a.stun <= 0;
-        const lv = body.linvel(), M = 27, k = arms === 2 ? 1 : .72, f = Math.max(0, (h * pose.tall - dist) * 120 - lv.y * 14 + 9.8) * k * might, sp = a.halt ? 0 : pose.sp * might;
+        const lv = v(body.linvel()); if (a.base) lv.sub(a.base); const M = 27, k = arms === 2 ? 1 : .72, f = Math.max(0, (h * pose.tall - dist) * 120 - lv.y * 14 + 9.8) * k * might, sp = a.halt ? 0 : pose.sp * might;
         const c = x => Math.max(-9, Math.min(9, x));
         body.applyImpulse({ x: c((pose.fwd.x * sp - lv.x) * 7) * M * dt * .6, y: Math.min(f, 32) * M * dt, z: c((pose.fwd.z * sp - lv.z) * 7) * M * dt * .6 }, true);
       }

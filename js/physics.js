@@ -23,6 +23,8 @@ export async function makeWorld() {
     addCapsule: (p, hh, r, q = ID) => solid(RAPIER.ColliderDesc.capsule(hh, r).setTranslation(p.x, p.y, p.z).setRotation(q)),
     addHull: pts => { const d = RAPIER.ColliderDesc.convexHull(pts); return d && solid(d); },
     addMesh: (pos, idx) => solid(RAPIER.ColliderDesc.trimesh(pos, idx)),
+    /** Something that goes where it is told and pushes everything else along. hulls: lists of corners around its own middle. Move it with setNextKinematicTranslation and setNextKinematicRotation. */
+    addMover: (p, q, hulls) => { const b = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, p.y, p.z).setRotation(q)); for (const h of hulls) { const d = RAPIER.ColliderDesc.convexHull(h); if (d) world.createCollider(d.setFriction(.9).setCollisionGroups(groups(GROUP.WORLD, 7)), b); } return b; },
     remove: c => { wake(c); world.removeCollider(c, false); },
     /** Takes a piece of ground away for a while: setEnabled(true) brings it back. */
     drop: c => { wake(c); c.setEnabled(false); },

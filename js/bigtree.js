@@ -2,6 +2,7 @@
 // the way to the game modes and, some day, a tunnel through its floor.
 // Directions are in degrees seen from above: 0 is north (-z), 90 is east (+x). The floor is at height 0.
 import * as T from '../vendor/three.module.js';
+import { OPEN, HOLE } from './caveplan.js';
 import { V, R, rr, noise, smooth, axisQ, canvas, hollowTex, plankTex, mossy, Build } from './grow.js';
 import { WOODS, sign } from './areas.js';
 import { C as INK } from './theme.js';
@@ -11,6 +12,8 @@ const dir = a => V(Math.sin(a * DEG), 0, -Math.cos(a * DEG)), at = (a, r, y = 0)
 /** Three ways out and a knothole high up. a: direction, w: half the width, h: height. The knothole has a middle (y) and half a height (k) instead. */
 export const HOLES = [{ a: 180, w: 1.55, h: 3 }, { a: 102, w: 1.02, h: 2.3 }, { a: -101, w: 1.02, h: 2.2 }, { a: 130.4, w: .72, y: 5.7, k: .84 }];
 const ROOTS = [8, 38, 68, 136, 222, 290, 318, 345], SHAFT = { a: -62, r: 2.7, w: .98 };
+/** A floor with the hole in it, once that is open. */
+const holed = m => { if (OPEN) { const [a, b] = ['varying vec2 vOut;', `vOut = position.xz - vec2(${HOLE.x.toFixed(3)}, ${HOLE.z.toFixed(3)});`]; m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + a).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + b); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + a).replace('void main() {', `void main() { if (dot(vOut, vOut) < ${(SHAFT.w ** 2).toFixed(4)}) discard;`); }; m.customProgramCacheKey = () => 'hole'; } return m; };
 
 const ridge = (a, y) => .11 * Math.sin(a * DEG * 17 + y * .3) + .07 * Math.sin(a * DEG * 31 - y * .5 + 2);
 /** How thick the tree is: from its middle to the bark, and to the wall of the hollow. */
@@ -28,7 +31,7 @@ export function buildBigTree(K, mats, time) {
   // --- light inside is painted on, which costs a headset nothing
   const LAMPS = [[-62, 3.1, 2.25], [-14, 3.2, 2.55], [27, 3.2, 2.35], [148, 3.4, 2.5], [-147, 3.3, 2.4]].map(([a, r, y]) => at(a, r, y));
   const sun = V(27, 43, 23).normalize(), hole = at(HOLES[3].a, 4.4, HOLES[3].y), spot = hole.clone().addScaledVector(sun, -hole.y / sun.y), shaft = at(SHAFT.a, SHAFT.r);
-  const LIGHTS = [...LAMPS.map(p => [p, [1, .60, .27], 1.75, 1.2]), [at(180, 5.3, 1.5), [.80, .95, .66], 1.5, 2.1], [at(102, 5.3, 1.1), [.74, .95, .70], .95, 1.5], [at(-101, 5.3, 1.1), [.74, .95, .70], .95, 1.5], [at(60, 3.9, 1), [.34, .52, 1], .8, .9], [shaft.clone().setY(.12), [1, .16, .06], .75, .75], [spot.clone().setY(.4), [1, .80, .48], .55, .9]];
+  const LIGHTS = [...LAMPS.map(p => [p, [1, .60, .27], 1.75, 1.2]), [at(180, 5.3, 1.5), [.80, .95, .66], 1.5, 2.1], [at(102, 5.3, 1.1), [.74, .95, .70], .95, 1.5], [at(-101, 5.3, 1.1), [.74, .95, .70], .95, 1.5], [at(60, 3.9, 1), [.34, .52, 1], .8, .9], [shaft.clone().setY(.12), OPEN ? [.45, .75, 1] : [1, .16, .06], .75, .75], [spot.clone().setY(.4), [1, .80, .48], .55, .9]];
   const lit = (p, n) => { const L = [.13, .118, .125]; for (const [q, c, k, r] of LIGHTS) { const x = q.x - p.x, y = q.y - p.y, z = q.z - p.z, D = Math.hypot(x, y, z) || .01, f = k * (.28 + .72 * Math.max(0, (x * n.x + y * n.y + z * n.z) / D)) / (1 + (D / r) ** 2); for (let i = 0; i < 3; i++) L[i] += c[i] * f; } return L; };
   const lamp = (base, k = () => 1) => (p, n, i, j) => { const L = lit(p, n), m = k(p, n, i, j); return (typeof base === 'function' ? base(p, n) : base).map((c, q) => c * L[q] * m); };
 
@@ -65,7 +68,7 @@ export function buildBigTree(K, mats, time) {
   });
   { const floor = new Build(), RAD = [.001, .7, 1.4, 2, 2.6, 3.2, 3.7, 4.1, 4.4, 4.7, 5.35], F = RAD.map(r => Array.from({ length: 65 }, (_, j) => at(j * 360 / 64, r, 0)));
     floor.skin(F, (p, n) => { const r = p.distanceTo(C), k = .5 + .5 * smooth(4.65, 3.5, r), d = V(p.x - spot.x, 0, p.z - spot.z), e = Math.hypot(d.dot(dir(130.4)) / .92, d.dot(dir(220.4)) / .70), s = smooth(1.25, .55, e), L = lit(p, V(0, 1, 0)); return [255, 246, 236].map((c, i) => c * (L[i] * k + s * [1, .86, .58][i] * .75)); }, (i, j, p) => [.5 + (p.x - C.x) / 10.7, .5 + (p.z - C.z) / 10.7], { round: true });
-    const m = floor.mesh(new T.MeshBasicMaterial({ map: rings, vertexColors: true, side: T.DoubleSide }), false); m.renderOrder = -3; lobby.add(m); }
+    const m = floor.mesh(holed(new T.MeshBasicMaterial({ map: rings, vertexColors: true, side: T.DoubleSide })), false); m.renderOrder = -3; lobby.add(m); }
 
   // --- roots along the walls and over the ground, lanterns, glowing mushrooms
   for (let k = 0; k < 15; k++) { const a0 = k * 24 + rr(-6, 6); if (HOLES.some(H => H.y === undefined && Math.abs(along(H, a0)) < H.w + .8)) continue; const h = rr(1.6, 5.2), q = [], w = rr(-9, 9); for (let i = 0; i <= 9; i++) { const t = i / 9, a = a0 + w * t + 2.4 * Math.sin(t * 7 + k), y = h * (1 - t); q.push(at(a, hollow(a, y) - .04 - (t > .8 ? (t - .8) * 2.4 : 0), y + .02)); } room.limb(q, t => .035 + .075 * t, (t, p) => { const L = lit(p, V(C.x - p.x, 0, C.z - p.z).normalize()); return [150, 108, 72].map((c, i) => c * L[i]); }, 7, [.4, .35]); }
@@ -101,18 +104,20 @@ export function buildBigTree(K, mats, time) {
   }
   for (let k = 0; k < 17; k++) { const p = at(k * 137.5, 4.6 * Math.sqrt(k / 17), rr(23.6, 27.2)); K.go(p.x, p.z).clump(p, rr(2.4, 3.2)); }
 
-  // --- the hole in the floor, nailed shut for now
-  { const m = new T.Mesh(new T.CircleGeometry(SHAFT.w, 40).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: { uT: time, o: { value: V(shaft.x, 0, shaft.z) } }, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
+  // --- the hole in the floor, nailed shut until OPEN says otherwise. What is under it: see caves.js
+  { const shut = OPEN ? new Build() : planks, box = (p, h, q, c) => shut.box(p, h, q, lamp(() => { const v = .8 + .3 * noise(p.x * 9, p.z * 9 + p.y * 7); return c.map(x => x * v); }));
+    if (!OPEN) { const m = new T.Mesh(new T.CircleGeometry(SHAFT.w, 40).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: { uT: time, o: { value: V(shaft.x, 0, shaft.z) } }, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
       // looks down a real shaft: the ray from the eye is followed to the wall of a round hole six metres deep
       fragmentShader: `varying vec3 w; uniform float uT; uniform vec3 o; float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);} float n(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
  void main(){ vec3 d=normalize(w-cameraPosition); vec2 p=w.xz-o.xz; float R=${(SHAFT.w + .02).toFixed(2)}, a=max(dot(d.xz,d.xz),1e-5), b=dot(p,d.xz), c=dot(p,p)-R*R, t=(-b+sqrt(max(0.,b*b-a*c)))/a; vec3 q=vec3(p.x,0.,p.y)+d*t; float deep=6.; bool floor_=q.y<-deep; if(floor_) q=vec3(p.x,0.,p.y)+d*(deep/max(-d.y,1e-3));
  float g=atan(q.z,q.x), e=n(vec2(g*4.,q.y*2.6))*.6+n(vec2(g*11.,q.y*8.))*.4, r=smoothstep(.78,.92,n(vec2(g*7.+sin(q.y*2.),q.y*.7))); vec3 k=mix(vec3(.085,.040,.020),vec3(.020,.009,.005),e); k=mix(k,vec3(.13,.075,.04),r*.7); k*=exp(q.y*.85)*1.2; if(floor_) k=vec3(0.);
- float beat=.62+.38*sin(uT*1.7)*sin(uT*.63); k+=vec3(1.,.10,.02)*beat*(floor_?.60*(1.-.5*length(q.xz)):.95*pow(clamp(-q.y/deep,0.,1.),1.5)*(1.25-e)); gl_FragColor=vec4(k,1.);\n#include <colorspace_fragment>\n }` })); m.position.copy(shaft).setY(.003); m.renderOrder = -2; lobby.add(m);
+ float beat=.62+.38*sin(uT*1.7)*sin(uT*.63); k+=vec3(1.,.10,.02)*beat*(floor_?.60*(1.-.5*length(q.xz)):.95*pow(clamp(-q.y/deep,0.,1.),1.5)*(1.25-e)); gl_FragColor=vec4(k,1.);\n#include <colorspace_fragment>\n }` })); m.position.copy(shaft).setY(.003); m.renderOrder = -2; lobby.add(m); }
+    else { const q = [], thick = t => .150 + .022 * Math.sin(t * 6.2832 * 5) + .012 * Math.sin(t * 6.2832 * 13); for (let i = 0; i <= 44; i++) { const a = i / 44 * 6.2832; q.push(shaft.clone().add(V(Math.cos(a) * (SHAFT.w - .09), -.055 + .02 * Math.sin(a * 4), Math.sin(a) * (SHAFT.w - .09)))); } room.limb(q, thick, (t, p) => { const L = lit(p, V(0, 1, 0)); return [118, 84, 56].map((c, i) => c * L[i]); }, 9, [9, .4]); K.hold(q, thick, 2); } // a root has grown round the edge
     const across = facing(SHAFT.a), side = V(1, 0, 0).applyQuaternion(across), deep = V(0, 0, 1).applyQuaternion(across), nail = (p, y) => box(p.clone().setY(y), [.014, .008, .014], null, [70, 66, 66], 2);
     [[-.78, .15, .74, .05, 0], [-.44, .15, 1.10, -.07, 0], [-.03, .16, .30, .10, -.90], [.02, .15, .24, -.12, .96], [.43, .16, 1.12, -.03, 0], [.79, .14, .76, .09, 0]].forEach(([u, w, l, t, v], i) => { const p = shaft.clone().addScaledVector(side, u).addScaledVector(deep, v).setY(.032 + (i % 2) * .008), q = across.clone().multiply(new T.Quaternion().setFromAxisAngle(V(0, 1, 0), t)); box(p, [w, .026, l], q, [178, 128, 82]); if (v) for (let k = 0; k < 4; k++) { const e = rr(.03, .10); box(p.clone().add(V((k - 1.5) * w * .5, 0, -Math.sign(v) * (l + e - .01)).applyQuaternion(q)), [w * .22, .022, e], q, [214, 162, 108]); } /* the middle one has snapped */ for (const s of v ? [Math.sign(v)] : [-1, 1]) for (const x of [-.07, .07]) nail(p.clone().add(V(x, 0, s * (l - .10)).applyQuaternion(q)), .068); });
     const bar = across.clone().multiply(new T.Quaternion().setFromAxisAngle(V(0, 1, 0), 1.28)), p = shaft.clone().addScaledVector(deep, -.52).setY(.086); box(p, [.12, .026, .98], bar, [150, 102, 62]); for (const s of [-1, 0, 1]) for (const v of [-.05, .05]) nail(p.clone().add(V(v, 0, s * .84).applyQuaternion(bar)), .114);
-    phys.addCylinder(shaft.clone().setY(.025), .04, SHAFT.w); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.2832, s = rr(.09, .15), g = new T.IcosahedronGeometry(1, 1), P = g.attributes.position; for (let j = 0; j < P.count; j++) { const k = 1 + (noise(P.getX(j) * 1.6 + i * 7, P.getY(j) * 1.6 + P.getZ(j) * 1.9) - .5) * .8; P.setXYZ(j, P.getX(j) * k, P.getY(j) * k, P.getZ(j) * k); } g.computeVertexNormals(); glow.geo(g, shaft.clone().add(V(Math.cos(a) * (SHAFT.w + .10), .035, Math.sin(a) * (SHAFT.w + .10))), new T.Quaternion().setFromEuler(new T.Euler(R() * 3, R() * 6, R() * 3)), V(s, s * .62, s * .9), lamp([92, 88, 84], () => .75 + .45 * noise(i * 3.7, 2))); }
-    const s = sign('SOON™', '', INK.blood, 2.05); s.name = 'soon'; s.position.copy(at(SHAFT.a, 4.16, 1.42)); s.quaternion.copy(facing(SHAFT.a + 180)); lobby.add(s); for (const x of [-.72, .72]) box(at(SHAFT.a, 4.2, .62).addScaledVector(side, x), [.045, .62, .035], across, [120, 84, 56]); }
+    if (!OPEN) phys.addCylinder(shaft.clone().setY(.025), .04, SHAFT.w); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.2832, s = rr(.09, .15), g = new T.IcosahedronGeometry(1, 1), P = g.attributes.position; for (let j = 0; j < P.count; j++) { const k = 1 + (noise(P.getX(j) * 1.6 + i * 7, P.getY(j) * 1.6 + P.getZ(j) * 1.9) - .5) * .8; P.setXYZ(j, P.getX(j) * k, P.getY(j) * k, P.getZ(j) * k); } g.computeVertexNormals(); glow.geo(g, shaft.clone().add(V(Math.cos(a) * (SHAFT.w + .10), .035, Math.sin(a) * (SHAFT.w + .10))), new T.Quaternion().setFromEuler(new T.Euler(R() * 3, R() * 6, R() * 3)), V(s, s * .62, s * .9), lamp([92, 88, 84], () => .75 + .45 * noise(i * 3.7, 2))); }
+    if (!OPEN) { const s = sign('SOON™', '', INK.blood, 2.05); s.name = 'soon'; s.position.copy(at(SHAFT.a, 4.16, 1.42)); s.quaternion.copy(facing(SHAFT.a + 180)); lobby.add(s); for (const x of [-.72, .72]) box(at(SHAFT.a, 4.2, .62).addScaledVector(side, x), [.045, .62, .035], across, [120, 84, 56]); } }
 
   // --- stands for the boards
   const HALL = { help: [-32.5, 4.14, 1.06, .97], board: [-14, 4.18, .98, 1.14], report: [3.5, 4.18, 1.05, .89] }; // direction, distance, height, width

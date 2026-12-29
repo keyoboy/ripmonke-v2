@@ -1,6 +1,7 @@
 // The lobby: an old forest inside a wall of logs. Everything is generated, nothing is downloaded.
 // Its shape is in land.js, the giant tree in bigtree.js, the wall and the places to find in wilds.js.
 import * as T from '../vendor/three.module.js';
+import { OPEN, HOLE } from './caveplan.js';
 import { toBuffer } from './apeview.js';
 import { V, R, rr, reseed, noise, fbm, smooth, canvas, barkTex, groundTex, plankTex, leafTex, Build, Kit, axisQ, mossy, piece } from './grow.js';
 import { WOODS } from './areas.js';
@@ -30,13 +31,14 @@ export function buildForest(scene, phys, lobby = scene, asset = null) {
       let bare = smooth(10.5, 6, e) * .9; for (const [a, b, r, k] of worn) { const D = Math.hypot(x - a, z - b) / r; if (D < 1.8) bare += Math.exp(-(D ** 4)) * k; } const way = Math.max(bare, e < WOODS.r ? smooth(1.55, .45, path(x, z)) : 0);
       c[0] = 58 + n * 60; c[1] = 92 + n * 62; c[2] = 34 + n * 22; mix(way * (.55 + n * .7), 128, 94, 58); mix(smooth(2.3, 1.1, d) * .9, 120, 108, 82); mix(smooth(WOODS.r - 3, WOODS.r + 4, e) * .6, 70, 74, 54); for (let k = 0; k < 3; k++) gc[o * 3 + k] = Math.min(1, c[k] / 255 * 1.12) ** 1.75;
     }
-    for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * M + i; for (const v of [a, a + M, a + 1, a + 1, a + M, a + M + 1]) gi[k++] = v; }
-    phys.addMesh(gp, gi);
+    const cut = OPEN ? (j, i, n = 1) => { const near = (o, lo) => Math.max(lo - o, o - lo - SZ / N * n, 0); return Math.hypot(near(HOLE.x, gp[i * 3]), near(HOLE.z, gp[j * M * 3 + 2])) < HOLE.r + .03; } : () => false; let full = 0; // where the hole is, there is no ground
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (cut(j, i)) continue; const a = j * M + i; for (const v of [a, a + M, a + 1, a + 1, a + M, a + M + 1]) gi[full++] = v; }
+    phys.addMesh(gp, gi.slice(0, full)); if (OPEN) { const p = [], id = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.28319; for (const r of [HOLE.r - .13, HOLE.r + 1.3]) p.push(HOLE.x + Math.cos(a) * r, 0, HOLE.z + Math.sin(a) * r); if (i) { const o = i * 2; id.push(o - 2, o - 1, o, o - 1, o + 1, o); } } phys.addMesh(new Float32Array(p), new Uint32Array(id)); }
     // under the wooden floor of the giant tree the earth is a little lower, so the two never fight over who is in front
     const seen = gp.slice(); for (let i = 0; i < seen.length; i += 3) seen[i + 1] -= .05 * smooth(5.75, 5.2, away(seen[i], seen[i + 2]));
-    const all = new T.BufferGeometry(), mat = new T.MeshLambertMaterial({ map: groundTex(), vertexColors: true }), n = N / P, out = (j, i) => away(gp[(j * M + i) * 3], gp[(j * M + i) * 3 + 2]) > WOODS.r + 12.5; all.setAttribute('position', new T.BufferAttribute(seen, 3)); all.setAttribute('uv', new T.BufferAttribute(gu, 2)); all.setAttribute('color', new T.BufferAttribute(gc, 3)); all.setIndex(new T.BufferAttribute(gi, 1)); all.computeVertexNormals();
+    const all = new T.BufferGeometry(), mat = new T.MeshLambertMaterial({ map: groundTex(), vertexColors: true }), n = N / P, out = (j, i) => away(gp[(j * M + i) * 3], gp[(j * M + i) * 3 + 2]) > WOODS.r + 12.5; all.setAttribute('position', new T.BufferAttribute(seen, 3)); all.setAttribute('uv', new T.BufferAttribute(gu, 2)); all.setAttribute('color', new T.BufferAttribute(gc, 3)); all.setIndex(new T.BufferAttribute(gi.slice(0, full), 1)); all.computeVertexNormals();
     for (let v = 0; v < P; v++) for (let u = 0; u < P; u++) for (const [step, o] of [[1, { until: 40 }], [2, { from: 40 }]]) { // every piece twice: in full, and for a distance with a quarter of the triangles
-      const id = [], box = new T.Box3(), q = V(); for (let j = v * n; j < (v + 1) * n; j += step) for (let i = u * n; i < (u + 1) * n; i += step) { if (out(j, i) && out(j + step, i + step)) continue; const a = j * M + i, b = a + step * M; id.push(a, b, a + step, a + step, b, b + step); for (const k of [a, b + step]) box.expandByPoint(q.fromArray(seen, k * 3)); }
+      const id = [], box = new T.Box3(), q = V(); for (let j = v * n; j < (v + 1) * n; j += step) for (let i = u * n; i < (u + 1) * n; i += step) { if ((out(j, i) && out(j + step, i + step)) || cut(j, i, step)) continue; const a = j * M + i, b = a + step * M; id.push(a, b, a + step, a + step, b, b + step); for (const k of [a, b + step]) box.expandByPoint(q.fromArray(seen, k * 3)); }
       const g = new T.BufferGeometry(), s = box.expandByScalar(.6).getBoundingSphere(new T.Sphere()); for (const a in all.attributes) g.setAttribute(a, all.attributes[a]); g.setIndex(id); g.boundingBox = box; g.boundingSphere = s; const m = new T.Mesh(g, mat); m.receiveShadow = true; lobby.add(m); pieces.push({ m, x: s.center.x, z: s.center.z, r: s.radius, ...o });
     }
   }

@@ -27,6 +27,8 @@ export function reach(i, sh, wrist, bq, flat, low = 0) {
 
 export class Animator {
   constructor(yaw) { this.yaw = yaw; this.sp = 0; this.phase = Math.random() * TAU; this.t = Math.random() * 50; this.hands = [0, 1].map(() => ({ p: null, from: V(), t: 1, up: false })); this.act = null; this.at = 0; this.blend = [0, 0]; this.gest = [V(), V()]; this.look = new Q4(); this.gaze = 0; this.arm = 0; }
+  /** The ground under it moves: f moves a point along with it, turn is how far it turns. */
+  along(f, turn) { for (const h of this.hands) { if (h.p) f(h.p); f(h.from); } this.yaw = wrap(this.yaw + turn); }
   play(name, arm = Math.random() < .5 ? 0 : 1) { this.act = name; this.at = 0; this.arm = arm; }
   /** e: {bp, bq, centre, yaw, walk, scared, near, floor(p), usable:[l, r], grabbed: {arm, p}|null, stump: V3|null, thump()} */
   update(dt, e) {

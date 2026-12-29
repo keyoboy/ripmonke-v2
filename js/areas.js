@@ -1,15 +1,18 @@
 // Where everything is. The places sit above and below each other so positions stay small; only the one you are in is drawn.
 import * as T from '../vendor/three.module.js';
 import { C, plank, words, wet, ink } from './theme.js';
+import { BASE, LID } from './caveplan.js';
 /** The forest is a circle inside a wall of logs. In its middle stands the giant tree where everybody starts. */
 export const WOODS = { x: -2, z: -21, r: 46 };
-export const AREA = { hub: -40, acid: -110, blackout: 60, hex: 100, monster: -170, lounge: 160, school: 180, parkour: 228 }, MODES = ['acid', 'blackout', 'hex', 'monster'];
+export const AREA = { hub: -40, acid: -110, blackout: 60, hex: 100, monster: -170, lounge: 160, school: 180, parkour: 228, caves: BASE }, MODES = ['acid', 'blackout', 'hex', 'monster'];
 export const TITLE = { acid: 'FLOOR IS ACID MODE', blackout: 'BLACKOUT', hex: 'HEXAGON FALL', monster: 'BE THE MONSTER', hub: 'GAME MODES', forest: 'GAME MODES', back: 'BACK TO THE FOREST', parkour: 'PARKOUR', l1: 'LEVEL 1', l2: 'LEVEL 2', l3: 'LEVEL 3', square: 'BACK TO THE START' };
 /** How high you can fly on each map before you would come out in the one above it. */
-export const TOP = { monster: -136, acid: -62, hub: -26, forest: 43, blackout: 75, hex: 134, lounge: 168, school: 199, parkour: 275 };
-export const areaAt = y => (y < -130 ? 'monster' : y < -56 ? 'acid' : y < -20 ? 'hub' : y < 50 ? 'forest' : y < 80 ? 'blackout' : y < 140 ? 'hex' : y < 172 ? 'lounge' : y < 204 ? 'school' : 'parkour');
-/** The same places by name, for the menu and the den. Positions further out than 300 are refused by readPose. */
-export const NAMES = { ...TITLE, forest: 'FOREST', hub: 'GAME MODES ROOM', lounge: 'MODERATOR DEN', school: 'SECRET SCHOOL' };
+export const TOP = { caves: LID - 6, monster: -136, acid: -62, hub: -26, forest: 43, blackout: 75, hex: 134, lounge: 168, school: 199, parkour: 275 };
+export const areaAt = y => (y < LID ? 'caves' : y < -130 ? 'monster' : y < -56 ? 'acid' : y < -20 ? 'hub' : y < 50 ? 'forest' : y < 80 ? 'blackout' : y < 140 ? 'hex' : y < 172 ? 'lounge' : y < 204 ? 'school' : 'parkour');
+/** The same places by name, for the menu and the den. Positions further out than 400 are refused by readPose. The lab is a part of the caves. */
+export const NAMES = { ...TITLE, forest: 'FOREST', hub: 'GAME MODES ROOM', lounge: 'MODERATOR DEN', school: 'SECRET SCHOOL', caves: 'CAVES', lab: 'LAB' };
+/** Can somebody be sent there? */
+export const known = a => a === 'forest' || a === 'lab' || (typeof a === 'string' && Object.hasOwn(AREA, a));
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 
 /** Collects boxes, quads and tubes into one mesh with colours per corner. */

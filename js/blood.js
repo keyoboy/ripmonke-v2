@@ -60,8 +60,9 @@ export class Marks {
 
 /** A puff of fine red spray that hangs for a moment. Lit like everything else, so it stays dark in the dark. */
 export class Mist {
-  constructor(scene, max = 36) {
-    this.p = Array.from({ length: max }, () => ({ t: 9, p: V(), v: V(), s: 0 })); this.i = 0; const m = new T.MeshLambertMaterial({ color: 0x74080a, transparent: true, depthWrite: false });
+  constructor(scene, max = 36, color = 0x74080a, life = .8) {
+    this.life = life;
+    this.p = Array.from({ length: max }, () => ({ t: 9, p: V(), v: V(), s: 0 })); this.i = 0; const m = new T.MeshLambertMaterial({ color, transparent: true, depthWrite: false });
     m.onBeforeCompile = s => {
       s.uniforms.uN = noise(); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vL; varying float vA, vI;').replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);')
         .replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix*vec4(instanceMatrix[3].xyz, 1.); mvPosition.xy += position.xy*length(instanceMatrix[0].xyz); vL = position.xy; vA = length(instanceMatrix[1].xyz); vI = float(gl_InstanceID); gl_Position = projectionMatrix*mvPosition;');
@@ -71,7 +72,7 @@ export class Mist {
   }
   puff(p, d, n = 4, s = .16) { for (let i = 0; i < n; i++) { const o = this.p[this.i = (this.i + 1) % this.p.length]; o.t = 0; o.p.copy(p).add(X.set(R(-.03, .03), R(-.03, .03), R(-.03, .03))); o.v.copy(d).multiplyScalar(R(.2, 1.1)).add(X.set(R(-.3, .3), R(-.1, .4), R(-.3, .3))); o.s = s * R(.7, 1.3); } }
   update(dt) {
-    let k = 0; for (const o of this.p) { if (o.t > .8) continue; o.t += dt; o.v.multiplyScalar(Math.exp(-dt * 5)); o.v.y -= dt * .5; o.p.addScaledVector(o.v, dt); const u = Math.min(1, o.t / .8); this.mesh.setMatrixAt(k++, M.compose(o.p, Q.identity(), S.set(o.s * (.5 + 1.6 * Math.sqrt(u)), Math.max(1e-4, .55 * (1 - u) ** 1.6), 1))); }
+    let k = 0; for (const o of this.p) { if (o.t > this.life) continue; o.t += dt; o.v.multiplyScalar(Math.exp(-dt * 5)); o.v.y -= dt * .5; o.p.addScaledVector(o.v, dt); const u = Math.min(1, o.t / this.life); this.mesh.setMatrixAt(k++, M.compose(o.p, Q.identity(), S.set(o.s * (.5 + 1.6 * Math.sqrt(u)), Math.max(1e-4, .55 * (1 - u) ** 1.6), 1))); }
     this.mesh.count = k; if (k) this.mesh.instanceMatrix.needsUpdate = true;
   }
   clear() { for (const o of this.p) o.t = 9; }

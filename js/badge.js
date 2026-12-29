@@ -13,7 +13,7 @@ export function parseBadges(meta, buf) {
 }
 let ready = null; const load = () => ready ||= (async () => { const get = async f => { const r = await fetch('assets/' + f); if (!r.ok) throw new Error(f); return r; }; return parseBadges(await (await get('badges.json')).json(), await (await get('badges.bin')).arrayBuffer()); })().catch(() => { ready = null; return null; });
 /** How far the chest sticks out at x, y. */
-function front(list, x, y) {
+export function front(list, x, y) {
   let best = -9; for (const { geo: { pos: P, idx: I } } of list) for (let i = 0; i < I.length; i += 3) {
     const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, d = (P[b + 1] - P[c + 1]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 1] - P[c + 1]); if (Math.abs(d) < 1e-12) continue;
     const u = ((P[b + 1] - P[c + 1]) * (x - P[c]) + (P[c] - P[b]) * (y - P[c + 1])) / d, v = ((P[c + 1] - P[a + 1]) * (x - P[c]) + (P[a] - P[c]) * (y - P[c + 1])) / d, w = 1 - u - v; if (u < 0 || v < 0 || w < 0) continue; best = Math.max(best, u * P[a + 2] + v * P[b + 2] + w * P[c + 2]);

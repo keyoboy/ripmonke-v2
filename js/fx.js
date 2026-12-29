@@ -37,6 +37,8 @@ export class Fx {
   /** Mostly fine drops with a few heavy ones between them. */
   burst(p, d, n, speed, spread = .7) { for (let i = Math.round(n * 1.7); i--;) { const big = Math.random() < .13; this.drop(p, V(R(-1, 1), R(-.4, 1), R(-1, 1)).multiplyScalar(spread).add(d).multiplyScalar(speed * R(big ? .3 : .25, big ? .8 : 1.15)), big ? R(.0045, .0085) : R(.0013, .0040)); } }
   splat(p, s, opt) { this.marks.add(p, s, opt); }
+  /** Water that flies up where something falls in. low: how high the water stands. */
+  splash(p, n, speed, low) { while (n-- > 0) { const o = this.tears[this.tn = (this.tn + 1) % 90], a = R(0, 6.28), k = R(.15, 1); Object.assign(o, { on: true, t: 0, roll: -1, low, s: R(.003, .010) }); o.p.copy(p).add(V(Math.cos(a) * .12, 0, Math.sin(a) * .12)); o.v.set(Math.cos(a) * k * .55, R(.45, 1.1), Math.sin(a) * k * .55).multiplyScalar(speed); } }
   wait(t, go) { if (this.later.length < 60) this.later.push({ t, go }); }
   /** One drop reaches the ground: a streak when it came in flat, a star when it came down hard, else a round spot. */
   land(o) {
@@ -59,7 +61,7 @@ export class Fx {
     this.tears.forEach((o, i) => {
       if (!o.on) return; o.t += dt; const was = o.p.clone(), roll = o.t < o.roll && bodyAt(o.a, 1, [o.r[0] * (1 + o.t * .5), o.r[1] - o.t * .24, o.r[2] + o.t * .02]);
       if (roll) { o.p.copy(roll); if (o.t > dt) o.v.copy(roll).sub(was).divideScalar(dt).clampLength(0, 3); } else { o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); }
-      if (o.t > 2.5 || o.p.y < this.height(o.p.x, o.p.z, o.p.y)) { o.on = false; this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); return; }
+      if (o.t > 2.5 || o.p.y < (!roll && o.low !== undefined ? o.low : this.height(o.p.x, o.p.z, o.p.y))) { o.on = false; this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); return; }
       this.wet.setMatrixAt(i, M.compose(o.p, Q.identity(), S.set(o.s, o.s * (roll ? 1.9 : 1.4), o.s)));
     }); this.wet.instanceMatrix.needsUpdate = true;
   }
@@ -150,6 +152,13 @@ class Synth {
     if (k === 'scan') { h(0, .09, 'highpass', 5200, 7200, 2, .16); t(0, .05, 'square', R(1500, 1900), R(1300, 1700), .02); } if (k === 'ping') { t(0, .9, 'sine', 1240, 1180, .35); t(.02, .7, 'sine', 2480, 2360, .12); h(0, .5, 'bandpass', 2600, 700, 4, .3); }
     if (k === 'charge') { for (let i = 0; i < 16; i++) h(i * .052 + R(0, .03), R(.02, .05), 'highpass', R(2600, 7000), 2200, 3, .12 + i * .05); h(0, .88, 'bandpass', 260, 2400, 2.5, .3); t(0, .88, 'sawtooth', 50, 210, .09); }
     if (k === 'thunder') { h(0, .08, 'highpass', 6000, 1400, .6, .9); h(0, .4, 'lowpass', 6000, 260, .7, 1.1); t(0, .6, 'sine', 110, 28, .75); h(.17, .34, 'lowpass', 4200, 220, .7, .7); for (let i = 0; i < 15; i++) h(.12 + i * R(.17, .22), R(.8, 1.1), 'lowpass', R(420, 900), R(70, 120), .8, 1.25 * .87 ** i); }
+    if (k === 'splash') { h(0, .10, 'lowpass', 3000, 700, .7, 1); t(0, .22, 'sine', 120, 42, .7); h(.03, .7, 'bandpass', 1500, 480, .8, .8); for (let i = 0; i < 12; i++) t(R(.10, .75), R(.03, .07), 'sine', R(420, 1000), R(900, 1900), R(.03, .10)); h(.18, 1.2, 'lowpass', 1100, 260, .6, .45); }
+    if (k === 'stroke') { h(0, .32, 'bandpass', R(380, 620), R(240, 360), 1.2, .55); for (let i = 0; i < 4; i++) t(R(.02, .28), R(.03, .06), 'sine', R(300, 620), R(620, 1100), .06); }
+    if (k === 'drip') { const f = R(900, 1700); t(0, .05, 'sine', f, f * 1.7, .16); t(.02, .10, 'sine', f * .6, f * 1.05, .08); for (const [a, g] of [[.16, .05], [.33, .025]]) t(a, .07, 'sine', f, f * 1.6, g); }
+    if (k === 'bell') { for (const a of [0, .28]) for (const [f, g, l] of [[1318, .30, 1.1], [2637, .16, .7], [3956, .08, .4], [5290, .05, .25]]) t(a, l, 'sine', f, f * .998, g); h(0, .03, 'highpass', 5200, 3000, 1, .4); h(.28, .03, 'highpass', 5200, 3000, 1, .4); }
+    if (k === 'steam') { h(0, 1.6, 'highpass', 2600, 5200, .7, .7); h(0, 1.3, 'bandpass', 900, 1700, 1, .35); } if (k === 'alarm') for (let i = 0; i < 3; i++) { t(i * .5, .24, 'square', 620, 640, .10); t(i * .5 + .25, .24, 'square', 470, 480, .10); t(i * .5, .48, 'sawtooth', 155, 157, .10); }
+    if (k === 'gate') { t(0, 1.55, 'sawtooth', 38, 52, .30); h(0, 1.55, 'lowpass', 320, 200, 1.4, 1); for (let i = 0; i < 9; i++) h(i * .17 + R(0, .04), .06, 'bandpass', R(700, 1700), 500, 4, .5); }
+    if (k === 'wheels') { for (const a of [0, .055]) { h(a, .045, 'bandpass', R(900, 1500), 420, 2, .8); t(a, .06, 'sine', 105, 60, .5); } } if (k === 'shriek') { h(0, 1.1, 'bandpass', R(2300, 2900), R(3200, 3900), 14, .9); t(0, 1.1, 'sawtooth', R(1150, 1350), R(1500, 1750), .035); }
     if (k === 'step') { t(0, .16, 'sine', 74, 34, 1); h(0, .07, 'lowpass', 520, 120, 1, .7); h(.03, .05, 'highpass', 3000, 2200, 3, .12); } if (k === 'heart') { t(0, .12, 'sine', 62, 40, .8); t(.17, .14, 'sine', 54, 34, .55); } if (k === 'bubble') t(0, .13, 'sine', R(150, 260), R(420, 640), .25);
     if (k === 'roar') { t(0, 1.5, 'sawtooth', 120, 48, .5); t(0, 1.4, 'square', 83, 39, .3); h(0, 1.5, 'bandpass', 900, 260, 1.5, .9); h(.05, .9, 'bandpass', 2400, 1100, 5, .4); } if (k === 'scare') { t(0, 1.3, 'sawtooth', 760, 190, .4); t(0, 1.3, 'sawtooth', 811, 171, .35); t(0, 1.2, 'square', 96, 45, .5); h(0, 1.4, 'bandpass', 1800, 500, 1, 1); }
     if (k === 'deny') { t(0, .13, 'square', 170, 150, .16); t(.17, .2, 'square', 130, 112, .16); }
@@ -157,12 +166,13 @@ class Synth {
     if (k === 'grab') h(0, .06, 'lowpass', 900, 300, 1, .6); if (k === 'slap') { h(0, .05, 'lowpass', 1500, 260, 1, .7); t(0, .06, 'sine', 120, 60, .3); } if (k === 'click') { t(0, .05, 'square', 900, 700, .12); } if (k === 'unlock') [523, 659, 784, 1046].forEach((f, i) => t(i * .09, .35, 'triangle', f, f, .3)); if (k === 'heal') { [392, 587, 784, 1175].forEach((f, i) => t(i * .06, .3, 'sine', f, f * 1.02, .3)); wet(4); } if (k === 'blades') { h(0, .25, 'bandpass', 2400, 6000, 4, .6); t(0, .5, 'sine', 3100, 2900, .08); } if (k === 'creak') t(0, .12, 'sawtooth', R(90, 160), R(70, 120), .06);
   }
 }
-const KINDS = ['punch', 'rip', 'smash', 'snap', 'stretch', 'squelch', 'crack', 'slam', 'die', 'slice', 'grab', 'slap', 'gun', 'chip', 'case', 'zap', 'clang', 'spawn', 'thump', 'heal', 'step', 'heart', 'bubble', 'sizzle', 'morph'], SAID = ['scream', 'yelp', 'whimper', 'wail', 'sob'], PITCH = [.88, 1.0, 1.12, 1.25], TAKES = 3, SHORT = 1.7, MOST = 28;
+const KINDS = ['punch', 'rip', 'smash', 'snap', 'stretch', 'squelch', 'crack', 'slam', 'die', 'slice', 'grab', 'slap', 'gun', 'chip', 'case', 'zap', 'clang', 'spawn', 'thump', 'heal', 'step', 'heart', 'bubble', 'sizzle', 'morph', 'splash', 'stroke', 'drip', 'bell', 'wheels'], SAID = ['scream', 'yelp', 'whimper', 'wail', 'sob'], PITCH = [.88, 1.0, 1.12, 1.25], TAKES = 3, SHORT = 1.7, MOST = 28;
+const P_ = a => !!a?.positionX; // older browsers move a sound in another way
 export class Sound {
   start() {
     if (this.c) return this.c.resume(); const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     const c = this.c = new C({ latencyHint: /OculusBrowser|Quest/.test(navigator.userAgent) ? 'interactive' : .04 }); // a computer that draws and plays at once needs a little in reserve
-    const m = this.out = c.createDynamicsCompressor(); m.threshold.value = -16; m.knee.value = 14; m.ratio.value = 8; m.attack.value = .002; m.release.value = .16; m.connect(c.destination); this.busy = 0; this.takes = new Map();
+    const m = this.out = c.createDynamicsCompressor(); m.threshold.value = -16; m.knee.value = 14; m.ratio.value = 8; m.attack.value = .002; m.release.value = .16; const F = this.dull = c.createBiquadFilter(); F.type = 'lowpass'; F.frequency.value = 22000; m.connect(F); F.connect(c.destination); this.busy = 0; this.takes = new Map();
     const n = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), a = n.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; this.live = new Synth(c, n); this.live.late = .02; this.ambience(); this.bake();
   }
   /** Draws every sound once in advance. Building one out of a hundred pieces while an ape is being cut open made them start too late, and that crackled. */
@@ -178,6 +188,14 @@ export class Sound {
   done(o, secs) { this.busy++; setTimeout(() => { this.busy--; o.cut(); }, secs * 1000); }
   listen(p, f, u) { this.ear = p; if (!this.c) return; const l = this.c.listener, t = this.c.currentTime; if (l.positionX) { [['positionX', p.x], ['positionY', p.y], ['positionZ', p.z], ['forwardX', f.x], ['forwardY', f.y], ['forwardZ', f.z], ['upX', u.x], ['upY', u.y], ['upZ', u.z]].forEach(([k, v]) => l[k].setTargetAtTime(v, t, .01)); } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); } }
   bus(p, g) { const c = this.c, o = c.createGain(); let q = null; o.gain.value = g; if (p) { q = c.createPanner(); q.panningModel = 'equalpower'; q.refDistance = 1.2; q.rolloffFactor = 1.1; q.positionX ? (q.positionX.value = p.x, q.positionY.value = p.y, q.positionZ.value = p.z) : q.setPosition(p.x, p.y, p.z); o.connect(q); q.connect(this.out); } else o.connect(this.out); o.cut = () => { o.disconnect(); q?.disconnect(); }; return o; }
+  /** Under water everything sounds dull and far away. */
+  muffle(on) { if (!this.c || on === this.deep) return; this.deep = on; this.dull.frequency.setTargetAtTime(on ? 520 : 22000, this.c.currentTime, on ? .03 : .06); }
+  /** A noise that goes on for as long as somebody keeps it up: wind in your ears, wheels on rails, water coming down. g: how loud, f: how high, p: where it comes from (nowhere in particular if left out). */
+  drone(name, type, q, g, f, p) {
+    if (!this.c || this.c.state !== 'running') return; let d = (this.drones ||= new Map()).get(name); const c = this.c, t = c.currentTime; if (!d) { if (g < .004) return;
+      const s = c.createBufferSource(), F = c.createBiquadFilter(), G = c.createGain(), P = p ? c.createPanner() : null; s.buffer = this.noise; s.loop = true; F.type = type; F.Q.value = q; F.frequency.value = f; G.gain.value = 0; s.connect(F); F.connect(G); if (P) { P.panningModel = 'equalpower'; P.refDistance = 1.5; P.rolloffFactor = 1.1; G.connect(P); P.connect(this.out); } else G.connect(this.out); s.start(0, Math.random()); this.drones.set(name, d = { s, F, G, P, g: 0 }); }
+    if (g < .004 && d.g < .004) { if ((d.idle = (d.idle || 0) + 1) > 400) { d.s.stop(); d.G.disconnect(); d.P?.disconnect(); this.drones.delete(name); } return; } d.idle = 0; d.g = g; d.G.gain.setTargetAtTime(g, t, .07); d.F.frequency.setTargetAtTime(f, t, .07); if (P_(d.P) && p) { d.P.positionX.setTargetAtTime(p.x, t, .02); d.P.positionY.setTargetAtTime(p.y, t, .02); d.P.positionZ.setTargetAtTime(p.z, t, .02); } else if (d.P && p) d.P.setPosition(p.x, p.y, p.z);
+  }
   /** Cuts an ape off mid-scream. */
   quiet(id) { const v = this.voices?.get(id); if (!v || !this.c) return; this.voices.delete(id); v.gain.cancelScheduledValues(this.c.currentTime); v.gain.setTargetAtTime(0, this.c.currentTime, .015); }
   /** An ape's voice: a rough buzz through three throat resonances. Each ape has its own pitch and only one voice at a time. */
