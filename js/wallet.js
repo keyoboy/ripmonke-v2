@@ -1,7 +1,12 @@
-// Coins and what you bought, kept in this browser. slot: only one thing per place on the body.
+// Coins and what you bought, kept in this browser. slot: only one thing per place on the body. left and right: it hangs on that arm, and the other hand can take it.
+// Browsers remember these by their number, so new things go at the end.
 export const ITEMS = [
   { id: 'shades', name: 'SUNGLASSES', price: 50, slot: 'eyes' }, { id: 'tophat', name: 'TOP HAT', price: 120, slot: 'head' }, { id: 'durag', name: 'DURAG', price: 300, slot: 'head' },
   { id: 'crown', name: 'CROWN', price: 700, slot: 'head' }, { id: 'cape', name: 'GOLD CAPE', price: 1500, slot: 'back' }, { id: 'skull', name: 'GOLDEN APE SKULL', price: 3000, slot: 'head' },
+  { id: 'party', name: 'PARTY HAT', price: 80, slot: 'head' }, { id: 'band', name: 'HEADBAND', price: 90, slot: 'head' }, { id: 'tie', name: 'TIE', price: 100, slot: 'neck' }, { id: 'bandana', name: 'BANDANA', price: 110, slot: 'face' },
+  { id: 'bunny', name: 'BUNNY EARS', price: 250, slot: 'head' }, { id: 'skimask', name: 'SKI MASK', price: 350, slot: 'face' }, { id: 'miner', name: "MINER'S HELMET", price: 500, slot: 'head' }, { id: 'gigahelm', name: 'GIGAMONK HELMET', price: 1200, slot: 'head' },
+  { id: 'fork', name: 'FORK', price: 60, slot: 'left' }, { id: 'rose', name: 'ROSE', price: 75, slot: 'right' }, { id: 'wrench', name: 'WRENCH', price: 150, slot: 'left' }, { id: 'toygun', name: 'TOY GUN', price: 400, slot: 'left' },
+  { id: 'monk', name: 'MINI MONK PLUSH', price: 600, slot: 'right' }, { id: 'gigaplush', name: 'MINI GIGAMONK PLUSH', price: 900, slot: 'right' },
 ];
 export const PAY = { win: 150, every: 10, coins: 10 }; // winning Be the monster; and for every 10 seconds you last in the other modes
 export const GIFT = 1e6, MOST = 1e9, goodGift = n => Number.isInteger(n) && n > 0 && n <= GIFT; // most coins in one gift, and in one pocket
@@ -11,8 +16,8 @@ export class Wallet {
   save() { try { this.store?.setItem('rm2-wallet', JSON.stringify({ coins: this.coins, own: this.own, worn: this.worn, color: this.color, endless: this.endless })); } catch { /* private mode */ } }
   has(i) { return !!(this.own >> i & 1); }
   on(i) { return !!(this.worn >> i & 1); }
-  /** What others need to know: clothes, and the fur colour from bit 8 on. */
-  get look() { return this.worn | this.color << 8; }
+  /** What others need to know: clothes, and the fur colour from bit 24 on. */
+  get look() { return this.worn | this.color << 24; }
   dye(c) { this.color = c & 15; this.save(); }
   /** The amount to show. */
   get purse() { return this.endless ? '∞' : String(this.coins); }

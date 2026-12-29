@@ -22,6 +22,9 @@ const hide = (wounds, color, shape) => furMaterial(shape === ROBOT ? tin : shape
 /** The fur of everybody who looks like that. worn: on a player, who must not look out through their own skin. */
 const shared = (color, shape, worn) => { const k = [dyed(shape) ? color : 0, shape, +worn].join(); if (!furs.has(k)) { const m = hide([], color, shape); if (worn) m.side = THREE.FrontSide; furs.set(k, m); } return furs.get(k); };
 
+/** Fur for something that is not an ape: a toy, say. */
+export const furOf = (color, shape) => shared(color, shape, false), coat = shape => (shape === ROBOT ? tin : shape === GIGA ? chad : tex);
+
 export async function initApeView(base = 'assets/') {
   const load = async f => { const t = await new THREE.TextureLoader().loadAsync(base + f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.magFilter = THREE.LinearFilter; return t; };
   const soft = f => load(f).catch(e => { console.warn(f, e); return null; });

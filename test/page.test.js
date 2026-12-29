@@ -1,0 +1,2 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync, readdirSync } from 'node:fs';
+test('the start page looks for every file the game needs', () => { const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), all = readdirSync(new URL('../js', import.meta.url)).filter(f => f.endsWith('.js')).map(f => 'js/' + f); assert.deepEqual(all.filter(f => !page.includes(`'${f}'`)), []); });

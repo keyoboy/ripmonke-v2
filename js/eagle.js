@@ -1,17 +1,10 @@
 // The Desert Eagle you see: the gun in the hand, its flash, the empty cases and the marks it leaves on walls.
 import * as T from '../vendor/three.module.js';
 import { MUZZLE } from './gun.js';
+import { bar, plate, bake } from './bake.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), R = (a, b) => a + Math.random() * (b - a), M = new T.Matrix4(), Q = new T.Quaternion(), UP = V(0, 1, 0), FRONT = V(0, 0, 1), SIZE = 1.15;
 const STEEL = 0x70757e, DARK = 0x3a3d44, BLACK = 0x131315, BORE = 0x020202;
 
-/** A shape seen from the front ([x, y]) from z0 to z1, or from the side ([z, y]) with that half width. */
-const poly = pts => new T.Shape(pts.map(p => new T.Vector2(...p))), fat = (s, depth, bevel) => new T.ExtrudeGeometry(s, { depth, bevelEnabled: !!bevel, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1, curveSegments: 10 });
-const bar = (pts, z0, z1, b = .0012) => fat(poly(pts), z1 - z0 - 2 * b, b).translate(0, 0, z0 + b);
-const plate = (pts, w, b = .0015, cut) => { const s = poly(pts.map(([z, y]) => [-z, y])); if (cut) s.holes.push(new T.Path(cut.map(([z, y]) => new T.Vector2(-z, y)))); return fat(s, 2 * w - 2 * b, b).translate(0, 0, -w + b).rotateY(Math.PI / 2); };
-function bake(list) {
-  const pos = [], nor = [], col = [], c = new T.Color(); for (let [g, tint] of list) { if (g.index) g = g.toNonIndexed(); c.set(tint); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); for (let i = g.attributes.position.count; i--;) col.push(c.r, c.g, c.b); }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); return g;
-}
 let made = null;
 function parts() {
   if (made) return made; const box = (x, y, z, w, h, d) => new T.BoxGeometry(w, h, d).translate(x, y, z), barrel = [[-.0145, .045], [.0145, .045], [.0145, .062], [.008, .080], [-.008, .080], [-.0145, .062]], back = [[-.0165, .044], [.0165, .044], [.0165, .070], [.011, .083], [-.011, .083], [-.0165, .070]];

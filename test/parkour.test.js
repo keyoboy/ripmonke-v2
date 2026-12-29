@@ -26,6 +26,6 @@ test('the stick rolls you over in the air, around your head, and you land uprigh
   l.vel.set(0, 6.5, 0); l.grounded = false; go(40, 1, 0); assert.ok(up() < .7); const r = V(1, 0, 0).applyQuaternion(l.tilt); assert.ok(r.y < 0 || up() < 0, 'to the right'); l.teleport(V(0, 1, 0), H); assert.ok(up() > .999);
 });
 test('spear, hurt and the roll go to the others', () => {
-  const q = new Quaternion().setFromAxisAngle(V(.6, 0, .8), 2.5), o = p => ({ p, q: new Quaternion() }), f = { spear: true, hurt: true, gripL: true, tilt: q.clone().set(-q.x, -q.y, -q.z, -q.w) }, a = packPose(o(V(1, 250, 2)), [o(V(1, 250, 2)), o(V(1.2, 250, 2))], f); assert.equal(a.length, 26);
+  const q = new Quaternion().setFromAxisAngle(V(.6, 0, .8), 2.5), o = p => ({ p, q: new Quaternion() }), f = { spear: true, hurt: true, gripL: true, tilt: q.clone().set(-q.x, -q.y, -q.z, -q.w) }, a = packPose(o(V(1, 250, 2)), [o(V(1, 250, 2)), o(V(1.2, 250, 2))], f); assert.equal(a.length, 28);
   for (const b of [a, readPoses(packPoses([[3, a]]))[0][1]]) { const r = readPose(b); assert.ok(r.spear && r.hurt && r.gripL && !r.blades); assert.ok(new Quaternion(...r.tilt).angleTo(q) < .01); assert.ok(Math.abs(r.head.p[1] - 250) < .01); } const bad = a.slice(); bad[23] = 5; assert.deepEqual(readPose(bad).tilt, [0, 0, 0, 1]);
 });

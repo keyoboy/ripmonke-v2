@@ -28,6 +28,8 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 | Roll over in the air | Right stick, once you are off the ground | Arrow keys |
 | Voice chat | Press the right stick in | T |
 | Camera | Press the left stick in | C (V changes the view, X flips it, B records) |
+| Take what hangs on your arm | Squeeze it with the other hand | G |
+| Fire the toy gun, squeak a plush | Trigger | Click |
 | COOLSKI MENU | Y or X on the left hand | M |
 
 - **Dislocate** by twisting a limb, or hold the body with one hand and pull with the other. **Keep pulling** to rip it off.
@@ -106,7 +108,13 @@ Go through **GAME MODES**, then **BE THE MONSTER**. You wait in a closed room in
 
 ## Coins and cosmetics
 
-Winning Be the Monster pays 150 coins. The other modes pay 10 coins for every 10 seconds you last. Spend them in the cosmetics hut in the forest: sunglasses 50, top hat 120, durag 300, crown 700, gold cape 1500, golden ape skull 3000. Coins are saved in your browser. The panel under the shop changes your colour for free.
+Winning Be the Monster pays 150 coins. The other modes pay 10 coins for every 10 seconds you last. Spend them in the cosmetics hut in the forest. Coins are saved in your browser. The small panel next to the shop changes your colour for free.
+
+- **Hats:** party hat 80, headband 90, top hat 120, bunny ears 250, durag 300, miner's helmet 500, crown 700, Gigamonk helmet 1200, golden ape skull 3000.
+- **Face and body:** sunglasses 50, tie 100, bandana 110, ski mask 350, gold cape 1500.
+- **To hold:** fork 60, rose 75, wrench 150, toy gun 400, mini monk plush 600, mini Gigamonk plush 900. They hang on your forearm (fork, wrench and toy gun on the left, the others on the right). Squeeze one with your other hand to take it, let go to put it back; on a computer G goes through what you have. The trigger or a click makes a BANG! flag jump out of the toy gun, and a plush squeaks.
+
+You can wear one thing on your head, eyes, face, neck and back, and one on each arm. What there is and what it costs is in `js/wallet.js`, how it looks in `js/closet.js`, and how it is held in `js/props.js`.
 
 ## Sewing things back on
 
@@ -147,7 +155,7 @@ Browsers record MP4 as a chain of one-second clips, and many galleries only play
 
 ## Tests
 
-`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset), `fly.cjs` (flying), `invincible.cjs` (invincible players and the website's tab for them), `stays.cjs` (the camera that stays put, and repairing old videos), `gun.cjs` (the Desert Eagle and SLAM, same servers), `carry.cjs` (players in somebody's hand and the soundboard, also in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `forest.cjs`, which starts in the giant tree, uses everything in there, walks out of it and throws itself at the wall in every direction, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, `caves.cjs`, which falls down the hole, swims, rides the train, finds the cards and opens the door, in parts (`desk`, `cards`, `life`, `ride`, `bells`, `scoop`, `room`, `friends`, `hole`, `vr`), and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
+`npm test` runs the rules and physics. `test/e2e/` drives the real game: `vr.cjs` in an emulated Quest 3 (needs `iwer`), `pockets.cjs` for what you wear and hold, `friends.cjs` with two browsers (needs a local `peerjs` server, like `party.cjs`, `modes.cjs`, `monster.cjs` and `voice.cjs`; give those last two their own server, because both use the public lobby), `models.cjs` (the player models), `apes.cjs` (apes on every map), `limp.cjs` (players without a head, also alone and in the emulated headset), `fly.cjs` (flying), `invincible.cjs` (invincible players and the website's tab for them), `stays.cjs` (the camera that stays put, and repairing old videos), `gun.cjs` (the Desert Eagle and SLAM, same servers), `carry.cjs` (players in somebody's hand and the soundboard, also in the emulated headset) and `vlog.cjs` (the camera in a hand and the MOD bar) with three, `forest.cjs`, which starts in the giant tree, uses everything in there, walks out of it and throws itself at the wall in every direction, `school.cjs`, which walks into every corner of the school and checks that nobody gets out, that it is never too much to draw and that no room is missing from a view, `camera.cjs`, which records and saves real videos, `caves.cjs`, which falls down the hole, swims, rides the train, finds the cards and opens the door, in parts (`desk`, `cards`, `life`, `ride`, `bells`, `scoop`, `room`, `friends`, `hole`, `vr`), and `mouse.cjs`. `account.cjs`, `authorizer.cjs`, `giga.cjs` and `smite.cjs` also need the server from `server/`, started fresh for each of them.
 
 ## Reports and bans
 
