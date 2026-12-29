@@ -1,5 +1,5 @@
-// Nothing makes everybody's game stand still at once. Players in one room, in a headset's browser. Usage: node test/e2e/smooth.cjs <url> <broker host:port> <shaders|boards>
-const { chromium } = require('playwright');
+// Nothing makes everybody's game stand still at once. Players in one room, in a headset's browser. Usage: node test/e2e/smooth.cjs <url> <broker host:port> <shaders|boards|headset>
+const { chromium } = require('playwright'), { slowCard } = require('./slowcard.cjs');
 const QUEST = 'Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/38.2.0.30 Chrome/134.0.0.0 VR Safari/537.36';
 (async () => {
   const [url, broker, part] = process.argv.slice(2), t0 = Date.now(); let bad = 0; const ok = (n, v, x = '') => { console.log((v ? 'ok   ' : 'FAIL ') + n, x, process.env.CLOCK ? ((Date.now() - t0) / 1000).toFixed(0) + ' s' : ''); if (!v) bad++; }, wait = ms => new Promise(r => setTimeout(r, ms));
@@ -10,6 +10,18 @@ const QUEST = 'Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHT
     await p.goto(url + '?debug&broker=' + broker); await p.waitForFunction(() => document.body.dataset.ready, null, { timeout: 80000 }); await p.click('#desk');
     await p.evaluate(n => { rm.net.name = n; window.key = code => dispatchEvent(new KeyboardEvent('keydown', { code })); window.V = (...a) => new rm.T.Vector3(...a); rm.renderer.domElement.requestPointerLock = () => {}; Object.defineProperty(document, 'pointerLockElement', { value: rm.renderer.domElement, configurable: true }); }, n); return p;
   };
+  if (part === 'headset') {
+    // one browser gets shaders ready on the side, the other one never says when it is done
+    for (const silent of [false, true]) {
+      const who = silent ? 'a browser that never says so' : 'a headset', c = await b.newContext({ viewport: { width: 320, height: 200 }, userAgent: QUEST }), p = await c.newPage(); p.on('pageerror', e => ok(who + ': no errors', false, e.message)); await p.addInitScript(slowCard, { ms: 150, silent });
+      const t = Date.now(); await p.goto(url + '?debug'); await p.waitForFunction(() => document.body.dataset.ready, null, { timeout: 80000 }); const s = (Date.now() - t) / 1000; await p.evaluate(async () => { window.patience = (await import('./js/stage.js')).patience; });
+      const say = () => p.evaluate(() => { const S = slow, o = { made: S.made, waited: Math.round(S.waited), late: patience.late, on: patience.on }; S.waited = 0; return o; }); let r = await say(); ok(who + ': everything is ready when the title page is', r.made > 60 && r.late === 0 && s < 45 && (silent ? !r.on : r.on && !r.waited), `${JSON.stringify(r)} after ${s.toFixed(0)} s`); await p.click('#desk');
+      r = await p.evaluate(async () => { rm.state.unlocked = true; const V = rm.arena.veil.material, o = { empty: 0, dark: 0 }, fr = () => new Promise(r => requestAnimationFrame(r)); rm.arena.visit('acid'); let t = 0, n = 0; const from = performance.now(); while (performance.now() - from < 25000) { await fr(); if (rm.arena.area !== 'acid') continue; t ||= performance.now(); if (rm.arena.held > 0) o.dark++; else { o.s ||= +((performance.now() - t) / 1000).toFixed(1); if (++n > 20) break; if ([...patience.missing].some(m => { while (m && m !== rm.arena.places.acid.g) m = m.parent; return m; })) o.empty++; /* a message that only turns up now may be a little late */ } } o.black = V.opacity; return o; });
+      r = { ...r, ...await say() }; ok(who + ': a new map stays dark until it is complete, but not for ever', r.dark > 0 && r.empty === 0 && r.s < 9 && r.black < 1 && (silent || !r.waited), JSON.stringify(r));
+      if (!silent) { const was = await p.evaluate(async () => { for (let n = -1, i = 0; i < 20 && n !== slow.made; i++) { n = slow.made; await new Promise(r => setTimeout(r, 1500)); } return slow.made; }); await p.evaluate(async () => { rm.sim.spawn(rm.me.head.p.clone().add(new rm.T.Vector3(0, 0, -1.4)), 0); await new Promise(r => setTimeout(r, 600)); const a = rm.sim.all().find(a => a.model.id < 2000); rm.sim.op(a, { t: 'tear', j: 4 }); await new Promise(r => setTimeout(r, 600)); rm.sim.op(a, { t: 'tear', j: 0 }); await new Promise(r => setTimeout(r, 900)); }); r = await say(); ok(who + ': an ape that is torn apart there needs nothing new', r.made === was && !r.waited, `${was} ${JSON.stringify(r)}`); } await c.close();
+    }
+    await b.close(); console.log(bad ? bad + ' failed' : 'all good'); process.exit(bad ? 1 : 0);
+  }
   const P = await Promise.all(NAMES.map(open)), [h, a] = P, until = (p, f, x, t = 20000) => p.waitForFunction(f, x, { timeout: t }).then(() => true, () => false);
   await h.evaluate(() => rm.net.host()); await until(h, () => rm.net.role === 'host'); const code = await h.evaluate(() => rm.net.code); await a.evaluate(x => rm.net.join(x), code); await until(a, () => rm.net.role === 'client');
   ok('two players in one room', (await Promise.all(P.map(p => until(p, () => [...rm.players.values()].some(q => q.ready))))).every(Boolean)); const id = await a.evaluate(() => rm.net.me);

@@ -16,6 +16,8 @@ function material(kind) {
   const t = new T.CanvasTexture(c); t.magFilter = t.minFilter = T.NearestFilter; t.generateMipmaps = false; t.colorSpace = T.SRGBColorSpace;
   return new T.MeshLambertMaterial({ map: t, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 }
+/** What such a face is painted with, to have its shader ready before anybody is in pain. */
+export const grimace = () => mats.cry ||= material('cry');
 function geometry(face) {
   if (geos.has(face)) return geos.get(face); const n = face.pos.length / 3, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = face.pos[i * 3 + k] + face.nor[i * 3 + k] * .0012; uv[i * 2] = ((face.pos[i * 3] - X0) / (X1 - X0) * 16 + 1) / 18; uv[i * 2 + 1] = ((face.pos[i * 3 + 1] - Y0) / (Y1 - Y0) * 15 + 1) / 17; }
