@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert'; import { Vector3, Quaternion, Scene } from '../vendor/three.module.js';
-import { loadTestApe } from './util.js'; import { makeWorld } from '../js/physics.js'; import { ApeSim } from '../js/apesim.js'; import { AREA, areaAt } from '../js/areas.js'; import { buildFacility, spawnCells, toWorld } from '../js/facility.js';
+import { loadTestApe } from './util.js'; import { makeWorld } from '../js/physics.js'; import { ApeSim } from '../js/apesim.js'; import { AREA, areaAt } from '../js/areas.js'; import { buildFacility, spawnCells, toWorld } from '../js/facility.js'; import { HOLE } from '../js/caveplan.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), asset = loadTestApe(), at = a => a.rb.get(0).translation();
 const world = async boxes => { const ph = await makeWorld(), ground = boxes.map(([p, h]) => ph.addBox(p, h)); ph.step(1 / 72); const s = new ApeSim(ph, asset); s.fx = []; s.ops = []; s.onfx = f => s.fx.push(f.k); s.onop = (id, o) => s.ops.push(o.t); s.run = (t, each) => { for (let i = 0; i < t * 72; i++) { each?.(i); s.step(1 / 72); } }; return { ph, s, ground }; };
 const places = { forest: 0, ...AREA };
@@ -11,6 +11,12 @@ test('they stop at an edge, calm or scared, and stay put where there is no room 
   const Y = AREA.parkour, { s } = await world([[V(0, Y - 1, 0), [1.6, 1, 1.6]], [V(10, Y - 1, 0), [.5, 1, .5]], [V(-10, Y - 1, 0), [3, 1, 3]]]), a = s.spawn(V(0, Y + .55, 0), 0), b = s.spawn(V(10, Y + .55, 0), 0); let far = 0;
   s.run(45, () => { far = Math.max(far, Math.abs(at(a).x), Math.abs(at(a).z)); }); assert.ok(s.get(a.model.id) && a.standing, 'still up there'); assert.ok(far > .4, 'it did walk around: ' + far); assert.ok(s.get(b.model.id) && Math.abs(at(b).x - 10) < .4 && Math.abs(at(b).z) < .4, 'the small one');
   const c = s.spawn(V(-10, Y + .55, 0), 0), p = V(0, 0, 0); s.players = () => [p]; let ran = 0; s.run(12, i => { c.fear = 6; ran = Math.max(ran, Math.hypot(c.rb.get(0).linvel().x, c.rb.get(0).linvel().z)); p.set(at(c).x + Math.sin(i / 90) * .8, Y + .9, at(c).z + Math.cos(i / 90) * .8); }); assert.ok(ran > .9 && s.get(c.model.id), 'chased around, and still up there: ' + ran);
+});
+test('they walk around the hole in the floor of the giant tree, and still fall in when somebody throws them', async () => {
+  const { x, z, r } = HOLE, R = 4, m = (R + r) / 2, h = (R - r) / 2, wall = [[R + .2, 0, .2, R], [-R - .2, 0, .2, R], [0, R + .2, R, .2], [0, -R - .2, R, .2]].map(([X, Z, a, b]) => [V(x + X, 1, z + Z), [a, 1, b]]), { s } = await world([[V(x - m, -1, z), [h, 1, R]], [V(x + m, -1, z), [h, 1, R]], [V(x, -1, z - m), [r, 1, h]], [V(x, -1, z + m), [r, 1, h]], ...wall]);
+  const L = [0, 1.6, 3.2, 4.8].map(a => s.spawn(V(x + Math.sin(a) * 2.4, .55, z + Math.cos(a) * 2.4), a + Math.PI)), low = () => Math.min(...L.map(a => at(a).y)); let y = 9, near = 9; s.run(60, () => { y = Math.min(y, low()); near = Math.min(near, ...L.map(a => Math.hypot(at(a).x - x, at(a).z - z))); }); assert.ok(y > .1 && L.every(a => a.standing), 'calm: ' + y); assert.ok(near < 1.9, 'they did come close: ' + near);
+  s.players = () => [V(x + 3.4, .9, z)]; s.run(12, () => { for (const a of L) a.fear = 6; y = Math.min(y, low()); }); assert.ok(y > .1, 'scared: ' + y);
+  const a = L[0], d = V(x, 1, z).sub(at(a)); for (const rb of a.rb.values()) { const p = rb.translation(); rb.setTranslation({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z }, true); rb.setLinvel({ x: 0, y: -2, z: 0 }, true); } s.run(1.5); assert.ok(at(a).y < -.4, 'thrown in: ' + at(a).y);
 });
 test('outside the forest an ape stays around the place where it appeared', async () => {
   const Y = AREA.monster, { s } = await world([[V(0, Y - 1, 0), [80, 1, 80]]]), a = s.spawn(V(50, Y + .55, -40), 0); let far = 0; s.run(100, () => { far = Math.max(far, Math.hypot(at(a).x - 50, at(a).z + 40)); }); assert.ok(far > 2 && far < 18, String(far));

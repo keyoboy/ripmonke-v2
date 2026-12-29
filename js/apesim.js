@@ -4,7 +4,7 @@ import { Ape, COLORS, carried } from './ape.js';
 import { Animator, ACTS } from './anim.js';
 import { RAPIER, GROUP, groups } from './physics.js';
 import { AREA, WOODS, areaAt } from './areas.js';
-import { BASE } from './caveplan.js';
+import { BASE, HOLE, OPEN } from './caveplan.js';
 
 const UP = new V3(0, 1, 0), REST = new Q4();
 const v3 = a => new V3(a[0], a[1], a[2]);
@@ -279,7 +279,7 @@ export class ApeSim {
       if (!this.still && a.area === 'forest' && Math.hypot(bp.x - WOODS.x, bp.z - WOODS.z) > WOODS.r - 4) a.yaw = Math.atan2(WOODS.x - bp.x, WOODS.z - bp.z);
       if (a.base) a.walk = 0; // it sits in a cart that moves
       // look where you are going: turn away from trees and rocks
-      a.scan = (a.scan || 0) - dt; if (a.walk && a.scan < 0) { a.scan = .2; const f = new V3(Math.sin(a.anim.yaw), .12, Math.cos(a.anim.yaw)), hit = this.phys.cast(bp, f.multiplyScalar(.55 + a.walk * .4), .14); a.dodge = hit && hit.n.y < .6 ? a.dodge || (hit.n.x * Math.cos(a.anim.yaw) - hit.n.z * Math.sin(a.anim.yaw) > 0 ? 1.5 : -1.5) : 0; if (a.dodge && !scared) { a.yaw += a.dodge * .4; } if (a.area !== 'forest') this.brink(a, bp, scared); }
+      a.scan = (a.scan || 0) - dt; if (a.walk && a.scan < 0) { a.scan = .2; const f = new V3(Math.sin(a.anim.yaw), .12, Math.cos(a.anim.yaw)), hit = this.phys.cast(bp, f.multiplyScalar(.55 + a.walk * .4), .14); a.dodge = hit && hit.n.y < .6 ? a.dodge || (hit.n.x * Math.cos(a.anim.yaw) - hit.n.z * Math.sin(a.anim.yaw) > 0 ? 1.5 : -1.5) : 0; if (a.dodge && !scared) { a.yaw += a.dodge * .4; } if (a.area !== 'forest' || (OPEN && Math.hypot(bp.x - HOLE.x, bp.z - HOLE.z) < 3.2)) this.brink(a, bp, scared); else { a.halt = false; a.veer = 0; } }
       const grip = [2, 4, 6, 3, 5, 7].find(i => a.held.get(i) > this.time - .1 && linked.has(i));
       const lost = [1, 4].map(i => m.joints[i]).find(j => j.state === 2);
       pose = a.anim.update(dt, { bp, bq, centre: v3(m.body(0).center), yaw: a.yaw + (scared ? (a.dodge || 0) + (a.veer || 0) : 0), walk: a.walk * (a.stun > 0 || a.halt ? 0 : 1), scared, near, usable: whole, stump: lost ? v3(lost.anchor) : null,
@@ -313,7 +313,7 @@ export class ApeSim {
       else if (ang > lim) this.steer(rb, qb, qb.clone().slerp(target, 1 - lim / ang), .3, 10);
     }
   }
-  /** Other maps have edges to walk off. An ape stops there and turns to where the ground goes on, or stays where it is when it doesn't. */
+  /** Other maps have edges to walk off, and the giant tree has a hole in its floor. An ape stops there and turns to where the ground goes on, or stays where it is when it doesn't. */
   brink(a, p, scared) {
     const firm = (y, r) => this.phys.ground({ x: p.x + Math.sin(y) * r, y: p.y, z: p.z + Math.cos(y) * r }, 1.5) !== null, open = y => firm(y, .3) && firm(y, .5 + a.walk * .45), want = a.yaw + (scared ? a.dodge || 0 : 0), u = a.rb.get(0).linvel(), sp = Math.hypot(u.x, u.z); if (scared) a.scan = .1;
     const turn = [0, .6, -.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, Math.PI].find(d => open(want + d)); a.halt = turn === undefined || !open(a.anim.yaw) || (sp > .3 && !firm(Math.atan2(u.x, u.z), .3 + sp * .4)); /* it can still slide towards an edge that it no longer looks at */ a.veer = turn || 0; if (!scared) { a.yaw = want + a.veer; if (turn === undefined) a.walk = 0; }

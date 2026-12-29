@@ -45,7 +45,7 @@ export class Caves {
 
   // ---------------------------------------------------------------- loading
   /** Starts to fetch them. They are built a little at a time, see build(). */
-  load() { if (this.phase !== 'none' && this.phase !== 'failed') return; this.phase = 'fetch'; this.got = 0; this.fetch().then(L => { this.phase = 'build'; this.work = this.raise(...L); }).catch(e => { console.warn(e); this.phase = 'failed'; }); }
+  load() { if (this.phase !== 'none' && this.phase !== 'failed') return; this.phase = 'fetch'; this.got = 0; this.fetch().then(L => { this.phase = 'build'; this.work = this.raise(...L); }).catch(e => { console.warn(e); this.phase = 'failed'; this.idle = -27; /* mouth() tries again in half a minute */ }); }
   async fetch() {
     const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return r; }, picture = async u => createImageBitmap(await (await get(u)).blob()), pictures = Promise.all([picture('assets/caves.webp'), picture('assets/ape.png')]); pictures.catch(() => { /* it is thrown again below */ });
     const r = await get('assets/caves.bin'), all = +r.headers.get('content-length') || 8e6, parts = [], S = r.body.getReader(); for (let n = 0; ;) { const { done, value } = await S.read(); if (done) break; parts.push(value); n += value.length; this.got = Math.min(.6, n / all * .6); }
@@ -188,9 +188,12 @@ export class Caves {
   /** Once a frame while you are in the forest. */
   mouth(dt) {
     if (!OPEN) return; const { me, phys, lobby, scene, input, warm } = this.G, p = me.head.p, S = V(HOLE.x, 0, HOLE.z);
-    if (!this.whole) { if ((this.idle = (this.idle || 0) + dt) > 3) this.load(); if (!this.bars) { const g = this.bars = new T.Group(), m = new T.MeshLambertMaterial({ color: 0x4a3c34 }); for (let i = -4; i <= 4; i++) for (const s of [0, 1]) { const b = new T.Mesh(new T.BoxGeometry(.035, .035, 2 * Math.sqrt(1 - (i * .22) ** 2)), m); b.position.set(s ? 0 : i * .22, .02 + s * .03, s ? i * .22 : 0); b.rotation.y = s * Math.PI / 2; g.add(b); } g.position.copy(S); lobby.add(g); this.shut = phys.addCylinder(S.clone().setY(.02), .04, HOLE.r); } return; }
+    if (this.whole && this.lit !== input.vr) { // how everything looks in the light of the caves is worked out now, by the graphics card on the side, and not while you fall: the bars stay until it is done
+      if (this.lighting?.vr !== input.vr) { const skip = new Set([lobby, ...Object.values(this.A.places).map(P => P.g)]); skip.delete(this.g); this.lighting = { vr: input.vr, skip, t: 0 }; }
+      const L = this.lighting, F = [scene.fog, scene.background]; this.real(true); this.g.visible = true; lobby.visible = false; scene.fog = new T.FogExp2(0, .01); const done = warm(L, L.skip); [scene.fog, scene.background] = F; lobby.visible = true; this.g.visible = false; if (done || (L.t += dt) > 20) { this.lit = input.vr; this.lighting = null; }
+    }
+    if (!this.whole || this.lit !== input.vr) { if ((this.idle = (this.idle || 0) + dt) > 3) this.load(); if (!this.bars) { const g = this.bars = new T.Group(), m = new T.MeshLambertMaterial({ color: 0x4a3c34 }); for (let i = -4; i <= 4; i++) for (const s of [0, 1]) { const b = new T.Mesh(new T.BoxGeometry(.035, .035, 2 * Math.sqrt(1 - (i * .22) ** 2)), m); b.position.set(s ? 0 : i * .22, .02 + s * .03, s ? i * .22 : 0); b.rotation.y = s * Math.PI / 2; g.add(b); } g.position.copy(S); lobby.add(g); this.shut = phys.addCylinder(S.clone().setY(.02), .04, HOLE.r); } return; }
     if (this.bars) { this.bars.removeFromParent(); phys.remove(this.shut); this.bars = null; } if (this.wall) { phys.addMesh(new Float32Array(this.wall), Uint32Array.from({ length: this.wall.length / 3 }, (_, i) => i)); this.wall = null; }
-    if (this.ready !== input.vr) { this.ready = input.vr; const F = [scene.fog, scene.background]; this.real(true); this.g.visible = true; lobby.visible = false; scene.fog = new T.FogExp2(0, .01); warm(); [scene.fog, scene.background] = F; lobby.visible = true; } // how everything looks in the light of the caves is worked out now and not while you fall
     const on = this.g.visible = Math.hypot(p.x - HOLE.x, p.z - HOLE.z) < 9 && p.y < 9; if (!on) return; this.real(false); this.air.set(...AIR.deep); look.uFog.value.copy(this.air); look.uUnder.value = 0; look.uAlarm.value = 0;
   }
   /** p: where your head is. Says whether you are in the hole, where the forest has to leave you alone. */
@@ -231,5 +234,5 @@ export class Caves {
   /** What a camera sees of all this. */
   look(camera) { this.view.look(camera, this.view.lift ? HOLE : null); }
   /** 0: the top of the drop. 1: behind the blast door. */
-  spawn(slot) { return slot === 1 ? { p: V(.6, BASE - 39 + .55, -58), yaw: Math.PI / 2 } : { p: V(HOLE.x, BASE + 101.5, HOLE.z), yaw: -2.14 }; }
+  spawn(slot) { return slot === 1 ? { p: V(.6, BASE - 39 + .55, -58), yaw: Math.PI / 2 } : { p: V(HOLE.x, TREE - 14.4, HOLE.z) /* any higher and it counts as the hole in the tree: cross() */, yaw: -2.14 }; }
 }

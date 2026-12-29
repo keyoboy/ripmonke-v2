@@ -1,7 +1,7 @@
 // The caves under the giant tree: where everything is. The game reads this, and so does the tool that builds the rock (tools/caves).
 // x and z are the same as in the forest, so the hole in the tree and the top of the drop are one place. y counts from the water of the big pool.
-/** Is the hole in the floor of the giant tree open? false: it is nailed shut and the SOON sign hangs over it. Write true to open it for everybody: the sign and the boards are gone then. With ?hole=open in the address it is open for a look. */
-export const OPEN = false || (typeof location !== 'undefined' && /[?&]hole=open\b/.test(location.search));
+/** Is the hole in the floor of the giant tree open? false nails it shut again, under a sign that says SOON. */
+export const OPEN = true;
 /** The hole itself. */
 export const HOLE = { x: -4.384, z: -22.268, r: .98 };
 /** How high the big pool stands in the world, and how far below the tree it is: that is five seconds. */

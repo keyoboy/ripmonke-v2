@@ -22,7 +22,7 @@ function swim(from) {
   const D = .5, best = new Map([['0,0,0', 0]]), Q = [[0, 0, 0]], at = c => V(from[0] + c[0] * D, from[1] + c[1] * D + BASE, from[2] + c[2] * D); for (let c; (c = Q.shift());) { const a = at(c), n = best.get(c.join()); if (seaAt(a) !== null && a.y > seaAt(a) - .3) return n * D; if (n > 90) break; for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const e = c.map((v, k) => v + d[k]), k = e.join(); if (best.has(k)) continue; if (ph.cast(a, V(...d).multiplyScalar(D), .22)) continue; best.set(k, n + 1); Q.push(e); } } return Infinity;
 }
 
-test('the boards stay on the hole until somebody opens it', () => { assert.equal(OPEN, false); });
+test('the hole is open', () => { assert.equal(OPEN, true); });
 test('the caves lie below every other map, and nothing else is there', () => { assert.equal(areaAt(BASE), 'caves'); assert.equal(areaAt(BASE - 45), 'caves'); assert.equal(areaAt(TREE - 1), 'caves'); assert.ok(TREE < LID && TOP.caves < LID && TOP.caves > TREE - 2); assert.equal(areaAt(LID + 1), 'monster'); for (const [k, y] of Object.entries(AREA)) if (k !== 'caves') assert.ok(y > LID, k); });
 test('numbers survive being packed', () => { const a = Uint16Array.from([0, 65535, 3, 40000, 12, 9]), b = Int8Array.from([-128, 127, 0, -1]), c = Uint32Array.from([0, 1, 2, 2, 60000, 5]); let r; for (const x of unpack(pack({ hi: 1 }, [[a, 3], [b, 2], [c, 1]]))) r = x; assert.deepEqual(r, { head: { hi: 1 }, lists: [a, b, c] }); });
 test('the plan and the file name the same places', () => {

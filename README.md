@@ -62,7 +62,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 
 A circle 92 metres across, inside a wall of sharpened logs that nobody gets past, however high they climb.
 
-- **The giant tree** stands in the middle, and everybody starts inside it. The HOW TO PLAY, HOST A ROOM and REPORT A PLAYER boards hang on its wall, next to the computer for public lobbies and the GAME MODES portal. The hole in its floor leads to the caves (below). It is nailed shut for now, under a sign that says SOON™. Pegs lead up to a knothole, and shelf mushrooms outside to a balcony and a crow's nest.
+- **The giant tree** stands in the middle, and everybody starts inside it. The HOW TO PLAY, HOST A ROOM and REPORT A PLAYER boards hang on its wall, next to the computer for public lobbies and the GAME MODES portal. The hole in its floor leads to the caves (below). Pegs lead up to a knothole, and shelf mushrooms outside to a balcony and a crow's nest.
 - **The clearing** south of it has the red button that spawns apes, the hollow tree with the moderators' door, the treehouse and the cosmetics hut.
 - **Further out** paths lead to a waterfall, a camp fire, standing stones, giant mushrooms, old bones, a hollow log to crawl through and a walkway high up in the trees.
 
@@ -70,7 +70,7 @@ A circle 92 metres across, inside a wall of sharpened logs that nobody gets past
 
 ## The caves
 
-Under the giant tree. **The hole is still closed:** set `OPEN` in `js/caveplan.js` to `true`, and the boards and the SOON™ sign are gone and the hole is open. Until then moderators get there with TELEPORT in the mod menu (CAVES, or LAB for the far end), and `?hole=open` behind the address opens it for whoever uses that link.
+Jump into the hole in the floor of the giant tree. Bars cover it for the first few seconds, until the caves have loaded. Moderators also get there with TELEPORT in the mod menu (CAVES, or LAB for the far end). Setting `OPEN` in `js/caveplan.js` to `false` nails the hole shut again, under a sign that says SOON™.
 
 - **The drop:** a hundred metres straight down, about five seconds, into a deep pool.
 - **Swimming:** pull the water back with your hands, or steer with the left stick (mouse: WASD where you look, Space up, Z down). You float when you do nothing, and never run out of air.
@@ -78,7 +78,7 @@ Under the giant tree. **The hole is still closed:** set `OPEN` in `js/caveplan.j
 - **Two keycards:** the blue one lies at the bottom of the flooded cave, the red one floats on the lava in a miner's hat. Take one and it hangs on your chest, where everybody sees it. Leave the room or the caves and it goes back to its place. Lava puts you back on the last safe ground.
 - **The blast door** opens for everybody once both cards are in their readers. Behind it is **Lab 13**: the flesh monster and the failed ones in their tanks, one of them burst open; the robot workshop, and an empty cell with its glass smashed. A portal in the cold store leads back to the forest. When everybody has left, the door shuts and the cards go back.
 
-The rules are in `js/caverules.js`, the train in `js/train.js`, and `js/caves.js` ties them to the game. Everything you see is one file, `assets/caves.bin`, with its light already worked out, so the caves are lighter to draw than the forest. `tools/caves/build.mjs` makes it from code: `field.mjs` is the shape of the rock, `fill.mjs` and `deep.mjs` what stands in it, `lab.mjs` the lab. It is downloaded when somebody goes there, and once the hole is open, in the background right after the game starts.
+The rules are in `js/caverules.js`, the train in `js/train.js`, and `js/caves.js` ties them to the game. Everything you see is one file, `assets/caves.bin`, with its light already worked out, so the caves are lighter to draw than the forest. `tools/caves/build.mjs` makes it from code: `field.mjs` is the shape of the rock, `fill.mjs` and `deep.mjs` what stands in it, `lab.mjs` the lab. It is downloaded in the background right after the game starts (8 MB), and its shaders are prepared one a frame, so that nobody feels it.
 
 ## Game modes
 
