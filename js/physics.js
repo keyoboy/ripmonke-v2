@@ -10,6 +10,9 @@ export async function makeWorld() {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -9.8, z: 0 });
   world.timestep = 1 / 72;
+  // After every step, and whenever a body goes, Rapier walks through everything solid there is, in case something soft made or lost a piece of it on its own.
+  // Nothing here is soft, but there are thousands of solid things in all the maps. That walk was most of the work of a step and left 70 MB of rubbish a second, and every few seconds the browser stopped the game to clear it away.
+  world.mapNewSoftBodies = world.colliders.unmapRemovedColliders = () => {};
   const solid = d => world.createCollider(d.setFriction(.9).setCollisionGroups(groups(GROUP.WORLD, 7)));
   const balls = new Map();
   const ball = r => { if (!balls.has(r)) balls.set(r, new RAPIER.Ball(r)); return balls.get(r); };
