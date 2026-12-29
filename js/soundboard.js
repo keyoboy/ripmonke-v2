@@ -4,6 +4,10 @@ export const CLIPS = [
   { name: 'TIKI TIKI X YARA YARA', file: 'tiki', secs: 16.9, vol: .75 },
   { name: 'THE RAKE SCREAM', file: 'rake', secs: 2.3, vol: .26 },
   { name: 'BLYYAAAAAAAT', file: 'blyat', secs: 3.9, vol: 1.05 },
+  { name: 'HUSS HUSS HUSS', file: 'huss', secs: 2.35, vol: 1.1 },
+  { name: 'LOUD DUNK', file: 'dunk', secs: 2.45, vol: .2 },
+  { name: 'MLG AIRHORN', file: 'airhorn', secs: 3, vol: .66 },
+  { name: 'I WANT A HAMBURGER', file: 'hamburger', secs: 8.9, vol: 1.15 },
 ];
 const LATE = 1.2; // seconds: whoever gets it later than this starts in the middle, where the others are by then
 
