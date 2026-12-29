@@ -1,12 +1,12 @@
 import test from 'node:test'; import assert from 'node:assert';
-import { Vector3, Quaternion } from '../vendor/three.module.js'; import { loadTestApe } from './util.js'; import { makeWorld } from '../js/physics.js'; import { ApeSim, SELF, v } from '../js/apesim.js'; import { Hands } from '../js/interact.js'; import { Carry, CARRY, toss } from '../js/carry.js'; import { Locomotion } from '../js/locomotion.js';
+import { Vector3, Quaternion } from '../vendor/three.module.js'; import { loadTestApe } from './util.js'; import { makeWorld } from '../js/physics.js'; import { ApeSim, SELF, v } from '../js/apesim.js'; import { Hands } from '../js/interact.js'; import { Carry, CARRY, headroom, toss } from '../js/carry.js'; import { Locomotion } from '../js/locomotion.js';
 import { Hunt, PICK, HEAD } from '../js/hunt.js'; import { AREA } from '../js/areas.js'; import { packPose, readPose, packPoses, readPoses } from '../js/net.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), asset = loadTestApe(), dt = 1 / 72, Q = () => new Quaternion(), UP = V(0, 1, 0);
 let seed = 0; Math.random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 /** Players who stand still in a row, two metres apart. The bodies go wherever their heads are carried. */
 async function room(n = 2) {
   seed = 7; const phys = await makeWorld(); phys.addBox(V(0, -1, 0), [60, 1, 60]); const sim = new ApeSim(phys, asset), P = [], news = [], fx = []; sim.onfx = f => fx.push(f);
-  const carry = new Carry({ pose: id => P[id], tell: m => news.push(m), free: (a, b) => { const d = b.clone().sub(a), c = phys.cast(a, d, .1); return c ? a.clone().addScaledVector(d, c.t * .97) : b; } }), H = new Hands(sim, carry);
+  const carry = new Carry({ pose: id => P[id], tell: m => news.push(m), free: headroom(phys) }), H = new Hands(sim, carry);
   for (let id = 0; id < n; id++) { const a = sim.addSelf(id), base = V(id * 2, .01, 0), eye = V(...a.model.body(1).center); P.push({ base, eye, head: { p: base.clone().add(eye) }, hands: [0, 1].map(i => ({ p: base.clone().add(V(i ? .3 : -.3, .3, .5)), q: Q(), grip: false })), hs: H.add(id), o: {} }); }
   const run = (n, f) => { for (let i = 1; i <= n; i++) { f?.(i / n); P.forEach((p, id) => { const c = carry.of(id), at = c && carry.spot(c, dt), a = sim.selves.get(SELF + id); if (at) { p.base.copy(at).sub(p.eye); p.head.p.copy(at); } if (!a.limp) sim.drive(a, B => ({ p: V(...B.center).add(p.base), q: Q() })); }); for (const p of P) H.update(p.hs, { hands: p.hands, ...p.o }, dt); sim.step(dt); } };
   const gap = (id, h) => Math.min(...[...sim.selves.get(SELF + id).rb.values()].map(rb => v(rb.collider(0).projectPoint(h.p, true).point).distanceTo(h.p))); // from a hand to that player's body

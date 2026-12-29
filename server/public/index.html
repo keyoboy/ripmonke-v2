@@ -5,6 +5,8 @@
 <button role="tab" id="t-reports" aria-controls="reports" aria-selected="true">Reports <b id="n" hidden>0</b></button>
 <button role="tab" id="t-authorizer" aria-controls="authorizer" aria-selected="false" tabindex="-1">Authorizer <b id="an" hidden>0</b></button>
 <button role="tab" id="t-gigamonk" aria-controls="gigamonk" aria-selected="false" tabindex="-1">Gigamonk</button>
+<button role="tab" id="t-thragg" aria-controls="thragg" aria-selected="false" tabindex="-1">Thragg</button>
+<button role="tab" id="t-op" aria-controls="op" aria-selected="false" tabindex="-1">OP menu</button>
 <button role="tab" id="t-smite" aria-controls="smite" aria-selected="false" tabindex="-1">Smite</button>
 <button role="tab" id="t-invincible" aria-controls="invincible" aria-selected="false" tabindex="-1">Invincible mode</button>
 </div>
@@ -33,6 +35,19 @@
 <div id="finder" hidden><label for="find">Find a player</label><input id="find" type="search" autocomplete="off" placeholder="Name"></div>
 <h2>Playing now</h2><ul id="here"></ul>
 <details><summary>Played in the last 7 days</summary><ul id="lately"></ul></details>
+</section>
+<section id="thragg" role="tabpanel" aria-labelledby="t-thragg" hidden>
+<div class="intro"><img src="thragg.webp" width="132" height="168" alt="Thragg, with a cape and white fur on his shoulders"><p class="hint">Pick a player and they turn into Thragg. Everybody in their game sees it, and they stay Thragg until you change them back, even after they restart the game. A player has one body at a time, so this ends Gigamonk.</p></div>
+<h2>Thraggs</h2><ul id="thragg-has"></ul>
+<div class="finder"><label for="thragg-who">Player's name</label><input id="thragg-who" type="search" autocomplete="off" placeholder="Name"></div>
+<h2 id="thragg-title">Playing now</h2><ul id="thragg-pick"></ul>
+</section>
+<section id="op" role="tabpanel" aria-labelledby="t-op" hidden>
+<div class="intro"><img src="op.webp" width="132" height="168" alt="The ban hammer in an ape's hand"><p class="hint">Pick a player and they get the OP menu in the game, next to the mod menu. With it they can stop any player and pull them over, and take out the ban hammer. Whoever the hammer touches is banned until you lift the ban, so only give it to people you trust.</p></div>
+<h2>Have the OP menu</h2><ul id="op-has"></ul>
+<div class="finder"><label for="op-who">Player's name</label><input id="op-who" type="search" autocomplete="off" placeholder="Name"></div>
+<h2 id="op-title">Playing now</h2><ul id="op-pick"></ul>
+<h2>Banned with the hammer</h2><ul id="hammered"></ul>
 </section>
 <section id="smite" role="tabpanel" aria-labelledby="t-smite" hidden>
 <div class="intro"><img src="smite.webp" width="132" height="168" alt="A giant lightning bolt hits an ape"><p class="hint">Search for a player and smite them. A giant lightning bolt hits them, their game freezes, and they are banned for one day. Everybody in their room sees it happen.</p></div>

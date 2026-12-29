@@ -15,12 +15,13 @@ import { Pace } from './power.js';
 import { SERVER } from './config.js';
 import { ApeSim, SELF } from './apesim.js';
 import { Hands } from './interact.js';
-import { CARRY, Carry } from './carry.js';
+import { CARRY, Carry, headroom, toss } from './carry.js';
+import { Pull } from './pull.js'; import { HAMMER, Stamp, headAt, headOf, touches } from './hammer.js'; import { opMenu } from './opmenu.js';
 import { bullet, GUN, MUZZLE } from './gun.js';
 import { Shots } from './eagle.js';
 import { CLIPS, Soundboard } from './soundboard.js';
-import { Ape, COLORS, FLESHY, GIGA, cleanColor, cleanShape, isHull, headless, carried } from './ape.js';
-import { shapes, loadRobot, loadGiga } from './models.js';
+import { Ape, COLORS, FLESHY, GIGA, THRAGG, cleanColor, cleanShape, isHull, headless, carried } from './ape.js';
+import { shapes, cloak, loadRobot, loadGiga, loadThragg } from './models.js';
 import { loadMonster } from './monster.js';
 import { initApeView, ApeView, Avatar, nameTag, looks, sane } from './apeview.js';
 import { meanwhile } from './meanwhile.js';
@@ -56,7 +57,7 @@ const size = () => { if (renderer.xr.isPresenting) return; renderer.setSize(inne
 const pace = new Pace(r => { if (!renderer.xr.isPresenting) renderer.setPixelRatio(r); }, 1), lighten = () => { const P = power.now; pace.ratio = Math.min(devicePixelRatio, P.ratio); renderer.setPixelRatio(pace.ratio); size(); }; lighten();
 
 const soft = p => p.catch(e => { console.warn(e); return null; }); // the game goes on without it
-const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadMonster()), soft(loadRobot()), soft(loadGiga())]); asset.shapes = shapes(asset.meshes, monster, ...bodies);
+const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadMonster()), soft(loadRobot()), soft(loadGiga()), soft(loadThragg())]); asset.shapes = shapes(asset.meshes, monster, ...bodies); asset.cloak = bodies[2] && cloak(bodies[2]);
 const lobby = new T.Group(); scene.add(lobby); // everything that belongs to the forest
 const forest = buildForest(scene, phys, lobby, asset); let arena = null; const floorAt = (x, z, y, exact) => arena ? arena.floor(x, z, y, exact) : height(x, z);
 const shadows = () => { const n = power.now.shadow; renderer.shadowMap.enabled = n > 0; scene.traverse(o => { if (o.isDirectionalLight && o.castShadow && n && o.shadow.mapSize.x > n) { o.shadow.mapSize.setScalar(n); o.shadow.map?.dispose(); o.shadow.map = null; } }); renderer.shadowMap.needsUpdate = true; };
@@ -71,7 +72,7 @@ fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P =
 const storm = new Storm({ scene, sound, buzz, floor: (x, z, y) => floorAt(x, z, y), sparks: fx.sparks });
 
 // ---------------------------------------------------------------- apes: simulated here (solo/host) or mirrored (friend)
-const carry = new Carry({ pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), tell: m => net.cast(m), on: m => handed(m), free: (a, b) => { const d = b.clone().sub(a), c = phys.cast(a, d, .1); return c ? a.clone().addScaledVector(d, c.t * .97) : b; } });
+const carry = new Carry({ pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), tell: m => net.cast(m), on: m => handed(m), free: headroom(phys) });
 const sim = new ApeSim(phys, asset), hands = new Hands(sim, carry), views = new Map(), mirror = new Map();
 sim.ward = id => !!(id === net.me ? acct.ward : net.peers.get(id)?.ward); // the moderators made them invincible
 const model = id => (net.role === 'client' ? mirror.get(id) : sim.get(id)?.model);
@@ -92,7 +93,7 @@ const near = y => !arena || areaAt(y) === arena.area; // in the same map as you
 const shots = new Shots(scene, floorAt, p => sound.play('case', p, .5));
 /** Somebody fired a gun. */
 function bang(f) { if (!near(f.p[1])) return; const p = V(...f.p), e = V(...f.e), n = f.n ? V(...f.n) : null; avatarOf(f.who)?.fire(f.h); shots.shot(p, V(...f.d), e, n); sound.play('gun', p, 1.3); if (n) { sound.play('chip', e, .8); fx.sparks.burst(e, n.multiplyScalar(.8), 9, 2.2); } if (f.who === net.me) buzz(f.h, 1, 90); }
-function show(f) { if (f.k === 'smite') return struck(f); if (f.k === 'shot') { if (net.role !== 'client' || f.who !== net.me) bang(f); /* your own you have already seen */ return; } if (f.p && !near(f.p[1])) fx.far(f); else fx.event(f, (a, b) => model(a)?.body(b)?.center); if (f.who !== undefined && f.h !== undefined) { const k = f.far || f.tin || (f.b && f.b.every(b => fx.metal(f.a, b))) ? 0 : f.k === 'punch' ? (f.bloody ? .16 : 0) : MESS[f.k]; if (k) { views.get(SELF + f.who)?.soak(f.h, k); if (f.k === 'slice') avatarOf(f.who)?.stainBlade(f.h); } }
+function show(f) { if (f.k === 'smite') return struck(f); if (f.k === 'ban') return bonk(f); if (f.k === 'shot') { if (net.role !== 'client' || f.who !== net.me) bang(f); /* your own you have already seen */ return; } if (f.p && !near(f.p[1])) fx.far(f); else fx.event(f, (a, b) => model(a)?.body(b)?.center); if (f.who !== undefined && f.h !== undefined) { const k = f.far || f.tin || (f.b && f.b.every(b => fx.metal(f.a, b))) ? 0 : f.k === 'punch' ? (f.bloody ? .16 : 0) : MESS[f.k]; if (k) { views.get(SELF + f.who)?.soak(f.h, k); if (f.k === 'slice') avatarOf(f.who)?.stainBlade(f.h); } }
   if (f.who === net.me && f.h !== undefined) { if (f.k === 'grab') input.holding[f.h] = true; buzz(f.h, { punch: .7, crack: 1, rip: 1, smash: 1, slice: .8, squelch: .6, slam: 1, grab: .3, join: .9 }[f.k] || .3, f.k === 'rip' || f.k === 'smash' ? 160 : 60); } }
 sim.onop = (id, op, r) => { showOp(id, op, r); net.cast({ t: 'op', a: id, o: op }); };
 sim.onfx = f => { const g = { ...f }; show(g); for (const k of ['p', 'd', 'n', 'r']) if (g[k]) g[k] = g[k].map(x => Math.round(x * 1e3) / 1e3); net.cast({ t: 'fx', f: g }); };
@@ -141,8 +142,8 @@ function admin(id, m) {
 /** Gives a player another body: see SHAPES. */
 const reshape = (id, s) => { const a = sim.selves.get(SELF + id), p = id === net.me ? me.head.p : players.get(id)?.cur.head.p; if (!a || !p || a.model.shape === cleanShape(s)) return; sim.addSelf(id, cleanShape(s)); sim.onfx({ k: 'morph', p: p.clone().add(V(0, -.38, 0)).toArray(), who: id, h: 1 }); };
 const shapeOf = id => model(SELF + id)?.shape || 0;
-/** What a player is without having picked a body in the mod menu: whoever the moderators turned into Gigamonk on their website, is one. */
-const born = id => ((id === net.me ? acct?.giga : net.peers.get(id)?.giga) ? GIGA : 0), mine = () => state.shape ?? born(net.me);
+/** What a player is without having picked a body in the mod menu: whoever the moderators turned into Gigamonk or Thragg on their website, is one. */
+const SUITS = [0, GIGA, THRAGG], born = id => SUITS[(id === net.me ? acct?.suit : net.peers.get(id)?.suit) || 0] || 0, mine = () => state.shape ?? born(net.me);
 const order = m => { net.role === 'client' ? net.send({ t: 'admin', ...m }) : admin(net.me, m); };
 function gift(g, mine = false) { const text = wallet.gift(g); if (!text) return text; shop.panel.refresh(); sound.play('coin'); if (!mine) say(`A MODERATOR GAVE YOU: ${text}`.replace('GAVE YOU: NO MORE', 'TOOK AWAY YOUR'), 4); return text; }
 /** Somebody plays a sound from the soundboard, or stops it. */
@@ -151,7 +152,7 @@ const wantSpawn = () => { net.role === 'client' ? net.send({ t: 'spawn' }) : spa
 
 // ---------------------------------------------------------------- players
 const pose0 = () => ({ p: V(0, 1, 0), q: new T.Quaternion() });
-const me = { head: pose0(), hands: [pose0(), pose0()] }, state = { platforms: false, fly: false, speed: false, longArms: false, superPunch: false, headSmash: false, blades: false, spear: false, hurt: false, bar: false, effortless: false, takePlayers: false, slam: false, gunL: false, gunR: false, unlocked: false, shape: null /* the body picked in the mod menu */ };
+const me = { head: pose0(), hands: [pose0(), pose0()] }, state = { platforms: false, fly: false, speed: false, longArms: false, superPunch: false, headSmash: false, blades: false, spear: false, hurt: false, bar: false, effortless: false, takePlayers: false, slam: false, gunL: false, gunR: false, unlocked: false, shape: null /* the body picked in the mod menu */, pull: false, hammer: -1 /* from the OP menu, hammer: the hand it is in */ };
 let myAvatar = new Avatar(scene, asset, { local: true, bare: true });
 const players = new Map();
 class Smooth { // spreads each new sample over the time until the next one
@@ -188,16 +189,33 @@ const shield = id => { carry.drop(id); healFor(id); };
 const heal = () => { if (!limp(net.me) && arena.burst()) return; net.role === 'client' ? net.send({ t: 'heal' }) : healFor(0); };
 // ---- players in somebody's hand
 /** Somebody was picked up (m.by), or let go (m.v: how fast they fly). Only the monster and moderators may do that with you. */
-function handed(m) {
+function handed(m) { // m.f: from far away, with the OP menu
   const own = m.id === net.me; if (m.by === undefined) { if (own) loco.unhand(m.v && V(...m.v).clampLength(0, CARRY.most)); return; }
   const c = carry.of(m.id), beast = m.by === monsterNow(); if (m.by === net.me && beast && performance.now() - handed.told > 25000) { handed.told = performance.now(); say(`NOW HIT THEM WITH ${input.vr ? 'YOUR OTHER FIST, OR BITE' : 'A PUNCH'}`, 4); } if (!own) return;
-  const go = () => { c.ok = true; say(beast ? 'THE MONSTER GRABBED YOU!' : `${net.everyone().find(o => o.id === m.by)?.name || 'A MODERATOR'} PICKED YOU UP`, 3); sound.play(beast ? 'growl' : 'grab', null, 1.2); for (const i of [0, 1]) buzz(i, .8, 200); };
-  if (net.role !== 'client' || beast) go(); else acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m && carry.of(net.me) === c) go(); });
+  const go = () => { c.ok = true; const who = net.everyone().find(o => o.id === m.by)?.name; say(m.f ? `${who || 'SOMEBODY'} PULLS YOU OVER` : beast ? 'THE MONSTER GRABBED YOU!' : `${who || 'A MODERATOR'} PICKED YOU UP`, 3); sound.play(m.f ? 'pull' : beast ? 'growl' : 'grab', null, 1.2); for (const i of [0, 1]) buzz(i, .8, 200); };
+  if (net.role !== 'client' || (beast && !m.f)) go(); else acct.read(net.roster.get(m.by)?.card).then(o => { if ((m.f ? o?.o : o?.m) && carry.of(net.me) === c) go(); });
 } handed.told = -1e9;
+// ---- the OP menu, for whoever runs the room
+/** May player `by` use the OP menu? */
+const isOp = by => !!(by === net.me ? acct.op : net.peers.get(by)?.op);
+/** Is that pull still possible? c: { by, h }. Not without that hand, not from one map into another, and nothing moves an invincible player. */
+const reaches = (id, c) => { const P = carry.pose(c.by), O = carry.pose(id); return !!P && !!O && isOp(c.by) && !limp(c.by) && !broken(c.by).gone[c.h] && !limp(id) && !sim.ward(id) && areaAt(P.head.p.y) === areaAt(O.head.p.y); };
+/** Somebody points at a player who has to stop and come over (m.id), or lets go. */
+function drag(by, m) {
+  const h = m.h ? 1 : 0; for (const id of carry.load(by)) { const c = carry.of(id); if (c.pull && c.h === h) carry.drop(id, toss(hands.list.find(o => o.player === by && o.i === h)?.fast || V())); } if (!Number.isInteger(m.id) || !isOp(by)) return;
+  if (sim.ward(m.id)) { by === net.me ? unmoved() : net.tell(by, { t: 'warded' }); return; } if (reaches(m.id, { by, h })) carry.take(m.id, by, h, null, true);
+}
+const unmoved = () => say('THEY ARE INVINCIBLE. NOTHING MOVES THEM', 3);
+/** Somebody's ban hammer touched a player, and the server was asked. An invincible player breaks the hand that holds it. Everybody else is out, if the server says so. */
+async function hammered(by, m) {
+  if (!isOp(by) || m.id === by) return; const P = net.peers.get(m.id), at = carry.pose(m.id)?.head.p, H = hands.list.find(o => o.player === by && o.i === (m.h ? 1 : 0)); if (!at) return; if (sim.ward(m.id)) { if (H) hands.burst(H, H.vel.clone().negate()); return; }
+  const show = () => sim.onfx({ k: 'ban', who: m.id, p: at.toArray() }); if (m.id === net.me) { if (acct.state === 'banned' || (await acct.check([]), acct.state === 'banned')) show(); return; }
+  if (!P?.pid || !(await acct.check([P.pid])).gone.includes(P.pid) || net.peers.get(m.id) !== P) return; show(); setTimeout(() => net.expel([P.pid]), 700);
+}
 /** Draws everybody in the hand that holds them, before their own game has even heard about it. */
 const inHand = dt => { for (const [id, c] of carry.list) { const p = id !== net.me && players.get(id), at = p?.ready && !limp(id) && carry.drawn(c, p.cur.head.p, dt); if (at) p.cur.put(at); } };
 /** Whoever runs the room lets go of players who are not really there any more. */
-const slipped = dt => { for (const [id, c] of [...carry.list]) { const at = carry.spot(c), p = id === net.me ? me.head.p : players.get(id)?.cur.goal?.head.p; c.lag = !at || !p || p.distanceTo(at) > CARRY.lost ? c.lag + dt : 0; if (c.lag > 1) carry.drop(id); } };
+const slipped = dt => { for (const [id, c] of [...carry.list]) { if (c.pull && !reaches(id, c)) { carry.drop(id); continue; } const at = carry.spot(c), p = id === net.me ? me.head.p : players.get(id)?.cur.goal?.head.p; c.lag = !at || !p || p.distanceTo(at) > CARRY.lost ? c.lag + dt : 0; if (c.lag > 1) carry.drop(id); } };
 const setPose = (id, o) => { const many = (net.role === 'client' ? net.roster.size : net.peers.size + 1) > 7, p = players.get(id); if (!p) return; const c = t => arena.caves.incoming(o.cart, { p: V(...t.p), q: new T.Quaternion(...t.q) }), head = c(o.head); if (o.jump) { p.cur.goal = null; p.moved = true; if (p.hs) hands.jumped(p.hs); const c = p.hs && carry.of(id), at = c && carry.spot(c); if (at && at.distanceTo(head.p) > CARRY.lost) carry.drop(id); /* a portal, for example */ } p.cur.aim({ head, hands: o.hands.map(c) }, many ? 1 / 16 : 1 / 26); o.tilt = new T.Quaternion(...o.tilt); p.flags = o; p.ready = true; };
 
 // ---------------------------------------------------------------- friends
@@ -206,7 +224,7 @@ const device = (() => { let d = store?.getItem('rm2-device'); if (!d) { d = Arra
 const secret = (() => { let k = ''; try { k = store?.getItem('rm2-key') || ''; if (!k) store?.setItem('rm2-key', k = Array.from(crypto.getRandomValues(new Uint32Array(6)), x => x.toString(36).padStart(7, '0')).join('')); } catch { /* private mode */ } return k; })();
 const prefs = { name: store?.getItem('rm2-name') || 'MONKE' + (100 + Math.floor(Math.random() * 900)), setName(n) { this.name = net.name = n; try { store?.setItem('rm2-name', n); } catch { /* full */ } } };
 const broker = params.get('broker'), options = broker ? { host: broker.split(':')[0], port: +broker.split(':')[1], path: '/' } : {};
-let film = null, voice = null, talk, desktop, board, menu, pad, reports, ready = false, asking = false, /* the moderators have yet to say whether you may use the menu */ suited = false, /* you are Gigamonk */ warded = false; /* you are invincible */ let ice = null; /* the moderators' lightning hit you, see callDown() */ const door = { goal: null, held: -1, was: [false, false], shown: 0 };
+let film = null, voice = null, talk, op = null, desktop, board, menu, pad, reports, ready = false, asking = false, /* the moderators have yet to say whether you may use the menu */ suited = 0, /* you are Gigamonk or Thragg */ warded = false, /* you are invincible */ opped = false, /* you have the OP menu */ leaving = 0; let ice = null; /* the moderators' lightning hit you, see callDown() */ const door = { goal: null, held: -1, was: [false, false], shown: 0 };
 const wipe = () => { asked.length = 0; carry.clear(); clips.clear(); sim.clear(); for (const id of [...sim.selves.keys()]) sim.remove(id); for (const v of views.values()) v.dispose(); views.clear(); mirror.clear(); fx.clear(); flesh.clear(); };
 const over = () => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); sim.still = false; sim.addSelf(0, mine()); furs.clear(); look(0, outfit()); arena.reset(); }; // back from somebody else's room
 const net = new Net({
@@ -215,7 +233,7 @@ const net = new Net({
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
   cam: (id, m) => { tripods.hear(id, m); net.cast(tripods.all.has(id) ? { t: 'cam', d: m.d, s: m.s, f: m.f, r: m.r, id } : { t: 'cam', id }); },
   smitten: async id => { const P = net.peers.get(id); if (P?.pid && (await acct.check([P.pid])).struck.includes(P.pid)) smite(id); }, // they say so, but the server knows
-  admin, demoted: id => { reshape(id, born(id)); admin(id, { do: 'sound', n: -1 }); }, suited: id => reshape(id, born(id)), warded: id => shield(id), state: () => ({ still: sim.still, held: carry.snapshot(), holds: [...glue.holds.values()].filter(H => H.on).map(({ who, i, a, b, r, q }) => [who, i, { a, b, r, q }]), games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
+  admin, pull: drag, hammer: hammered, deopped: id => { for (const o of carry.load(id)) if (carry.of(o).pull) carry.drop(o); }, demoted: id => { reshape(id, born(id)); admin(id, { do: 'sound', n: -1 }); }, suited: id => reshape(id, born(id)), warded: id => shield(id), state: () => ({ still: sim.still, held: carry.snapshot(), holds: [...glue.holds.values()].filter(H => H.on).map(({ who, i, a, b, r, q }) => [who, i, { a, b, r, q }]), games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
   welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); for (const h of m.held || []) carry.news(h); furs.clear(); for (const [who, i, H] of m.holds || []) glue.set(who, i, H); look(net.me, outfit()); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
   ended: () => { if (ice) ice.owed = true; else over(); },
   msg: m => {
@@ -226,6 +244,7 @@ const net = new Net({
     else if (m.t === 'cam') { if (players.has(m.id)) tripods.hear(m.id, m); }
     else if (m.t === 'hold') glue.set(m.id, m.h, m.H);
     else if (m.t === 'clip') { if (Number.isInteger(m.n)) heard(m); }
+    else if (m.t === 'warded') unmoved();
     else if (m.t === 'no') say('THE ROOM COULD NOT CONFIRM YOU ARE A MODERATOR', 4);
     else if (m.t === 'coins') acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) gift(m); }); // only from someone the server calls a moderator
     else if (m.t === 'warp') { if (m.by === net.me) warp(m.a, true); else acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) warp(m.a); }); }
@@ -238,20 +257,23 @@ const net = new Net({
 sim.addSelf(0); net.worn = wallet.look; look(0, wallet.look);
 // who you are, according to the server
 const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.hostname), acct = new Account({ url: local8 ? params.get('server') || '' : SERVER, store, device, secret, name: prefs.name, login: launch.login, why: launch.why, changed: () => {
-  const fresh = !!acct.card && acct.card !== net.card; prefs.locked = !!acct.name; net.name = acct.name || prefs.name; if (fresh && net.role === 'client') net.send({ t: 'card', card: acct.card }); net.card = acct.card; net.pid = acct.pid; if (fresh && net.role === 'host') net.sendRoster(); /* cards run out: the friends of a host need the new one, or they stop believing them */ if (acct.state === 'banned') { const later = acct.smite && input.playing && ['host', 'client'].includes(net.role); /* the others get to see the lightning first */ if (net.role !== 'solo' && !later) { net.leave(); if (!acct.smite) say('YOU WERE REPORTED AND BANNED', 6); } net.say(acct.stop, true); } if (['ok', 'banned'].includes(acct.state) && !acct.mod) { if (state.unlocked && door.goal !== null && !acct.smite) say('THE MODERATORS TOOK THE MENU BACK', 6); shutMenu(); door.goal = door.goal ? 0 : door.goal; }
-  if (suited !== acct.giga && acct.state === 'ok') { suited = acct.giga; state.shape = null; if (net.role !== 'client') reshape(net.me, mine()); if (input.playing) say(suited ? 'A MODERATOR TURNED YOU INTO GIGAMONK!' : 'YOU ARE AN APE AGAIN', 5); } // a room hears it from your card
+  const fresh = !!acct.card && acct.card !== net.card; prefs.locked = !!acct.name; net.name = acct.name || prefs.name; if (fresh && net.role === 'client') net.send({ t: 'card', card: acct.card }); net.card = acct.card; net.pid = acct.pid; if (fresh && net.role === 'host') net.sendRoster(); /* cards run out: the friends of a host need the new one, or they stop believing them */ if (acct.state === 'banned') { const later = acct.smite && input.playing && ['host', 'client'].includes(net.role); /* the others get to see the lightning first */ if (acct.forever && net.role !== 'solo' && net.role !== 'busy' && input.playing) { if (!leaving) { leaving = setTimeout(() => { leaving = 0; if (acct.state === 'banned' && net.role !== 'solo') { net.leave(); net.say(acct.stop, true); } }, 1100); say('THE BAN HAMMER HIT YOU. YOU ARE BANNED', 8); } } /* the others get to see it first */ else if (net.role !== 'solo' && !later) { net.leave(); if (!acct.smite) say('YOU WERE REPORTED AND BANNED', 6); } net.say(acct.stop, true); } if (['ok', 'banned'].includes(acct.state) && !acct.mod) { if (state.unlocked && door.goal !== null && !acct.smite) say('THE MODERATORS TOOK THE MENU BACK', 6); shutMenu(); door.goal = door.goal ? 0 : door.goal; }
+  if (suited !== acct.suit && acct.state === 'ok') { suited = acct.suit; state.shape = null; if (net.role !== 'client') reshape(net.me, mine()); if (input.playing) say(suited ? `A MODERATOR TURNED YOU INTO ${['', 'GIGAMONK', 'THRAGG'][suited]}!` : 'YOU ARE AN APE AGAIN', 5); } // a room hears it from your card
   if (warded !== acct.ward && acct.state === 'ok') { warded = acct.ward; if (warded && net.role !== 'client') shield(net.me); if (input.playing) say(warded ? 'A MODERATOR MADE YOU INVINCIBLE!' : 'YOU ARE NOT INVINCIBLE ANY MORE', 5); }
+  if (opped !== acct.op) { opped = acct.op; if (!opped) shutOp(); if (input.playing && acct.state === 'ok') say(opped ? `A MODERATOR GAVE YOU THE OP MENU! PRESS ${pads.name('menu', input.vr)}` : 'THE MODERATORS TOOK THE OP MENU BACK', 8); op?.refresh(); }
   if (asking && acct.mod) letIn(); else if (asking && acct.asked === 'no') { say(acct.last ? 'THE MODERATORS SAID NO. THAT WAS YOUR LAST REQUEST' : 'THE MODERATORS SAID NO. YOU CAN ASK ONE MORE TIME', 6); sound.play('deny'); } asking = acct.asked === 'ask' && !acct.mod; attire(); board?.refresh(); reports?.refresh(); pad?.refresh();
 } });
 // a card that somebody copied opens nothing, and an old one may say more than its owner may still do
-if (acct.on) { net.gate = async (c, ask) => { const o = await acct.read(c); if (!o) return null; const { gone, off } = await acct.check([o.p], o.m ? [o.p] : []); if (gone.includes(o.p) || (o.pub && !await acct.owns(o, ask, net.peer?.id))) return null; return o.pub && !off.includes(o.p) ? o : { ...o, m: 0 }; }; net.prove = (n, room) => acct.sign(`${n} ${room}`); net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
+if (acct.on) { net.gate = async (c, ask) => { const o = await acct.read(c); if (!o) return null; const { gone, off, deop } = await acct.check([o.p], o.m ? [o.p] : [], o.o ? [o.p] : []); if (deop.length) o.o = 0; if (gone.includes(o.p) || (o.pub && !await acct.owns(o, ask, net.peer?.id))) return null; return { ...o, m: o.pub && !off.includes(o.p) ? o.m : 0, o: o.pub ? o.o : 0 }; }; net.prove = (n, room) => acct.sign(`${n} ${room}`); net.hooks.barred = () => acct.start(); net.blocked = () => acct.stop; }
 /** The moderators said yes on their website while you were waiting. */
 const letIn = () => { door.goal = 1.9; door.wait = .9; sound.play('unlock'); state.unlocked = true; say(`A MODERATOR LET YOU IN! PRESS ${pads.name('menu', input.vr)} FOR THE MENU`, 9); };
 const shutMenu = () => { state.unlocked = false; attire(); if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'fly', 'speed', 'longArms', 'superPunch', 'headSmash', 'blades', 'spear', 'hurt', 'bar', 'effortless', 'takePlayers', 'slam', 'gunL', 'gunR']) state[k] = false; if (net.role !== 'client' && clips.now(net.me)) order({ do: 'sound', n: -1 }); if (state.shape !== null) { state.shape = null; order({ do: 'model', s: born(net.me) }); } };
+/** Without the OP menu there is no hammer and no pull. */
+const shutOp = () => { state.pull = false; state.hammer = -1; pull?.clear(); if (op) op.mesh.visible = false; };
 const become = s => { state.shape = s; order({ do: 'model', s }); };
 const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.refresh(); };
 const pidOf = c => { try { return JSON.parse(atob(c.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).p; } catch { return ''; } };
-setInterval(async () => { if (acct.on && ['host', 'client'].includes(net.role)) { const all = [...net.peers.values()].filter(P => P.pid), { gone, struck, off } = await acct.check(all.map(P => P.pid), all.filter(P => P.mod).map(P => P.pid)), plain = gone.filter(p => !struck.includes(p)); if (plain.length) net.expel(plain); for (const P of all) if (struck.includes(P.pid)) smite(P.id); if (off.length) net.demote(off); } }, params.has('debug') && local8 ? 3000 : 45000);
+setInterval(async () => { if (acct.on && ['host', 'client'].includes(net.role)) { const all = [...net.peers.values()].filter(P => P.pid), { gone, struck, off, deop } = await acct.check(all.map(P => P.pid), all.filter(P => P.mod).map(P => P.pid), all.filter(P => P.op).map(P => P.pid)), plain = gone.filter(p => !struck.includes(p)); if (plain.length) net.expel(plain); for (const P of all) if (struck.includes(P.pid)) smite(P.id); if (off.length) net.demote(off); if (deop.length) net.deop(deop); } }, params.has('debug') && local8 ? 3000 : 45000);
 function mirrorOp(id, op) {
   if (op.t === 'spawn') { mirror.set(id, new Ape(asset, id, op.c, op.s)); showOp(id, op); } else if (op.t === 'remove') { showOp(id, op); mirror.delete(id); } else { const a = mirror.get(id), r = a?.apply(op); if (r) showOp(id, op, r); }
 }
@@ -275,14 +297,21 @@ desktop = computer(lobby, phys, net, forest.home.desk.p, forest.home.desk.yaw, '
 menu = coolskiMenu(state, net, { playing: () => !!arena?.playing, leave: () => { menu.mesh.visible = false; arena.leave(); } }, {
   area: () => arena?.area ?? 'forest', where: id => (id === net.me ? arena?.area ?? 'forest' : players.get(id)?.ready ? areaAt(players.get(id).cur.head.p.y) : ''), touring: () => !!arena?.touring, visit: a => warp(a, true), send: (to, a) => { order({ do: 'move', to, a }); return `${to < 0 ? 'EVERYBODY' : net.others().find(o => o.id === to)?.name || 'MONKE'}: ${NAMES[a]}`; }, purse: () => wallet.purse, still: () => sim.still,
   rank: () => rank, wearRank: r => { rank = cleanRank(r); try { store?.setItem('rm2-rank', rank); } catch { /* full */ } attire(); sound.play('unlock', null, .5); },
-  arm: i => { const k = i ? 'gunR' : 'gunL'; state[k] = !state[k]; if (state[k]) { sound.play('unlock', me.hands[i].p, .4); buzz(i, .8, 80); say(input.vr ? 'PULL THE TRIGGER TO SHOOT' : 'CLICK TO SHOOT', 4); } },
+  arm: i => { const k = i ? 'gunR' : 'gunL'; state[k] = !state[k]; if (state[k]) { if (state.hammer === i) state.hammer = -1; op?.refresh(); sound.play('unlock', me.hands[i].p, .4); buzz(i, .8, 80); say(input.vr ? 'PULL THE TRIGGER TO SHOOT' : 'CLICK TO SHOOT', 4); } },
   shape: () => shapeOf(net.me), become, play: n => order({ do: 'sound', n }), playing: () => clips.now(net.me), spawn: c => { if (arena.area !== 'forest' && !roomFor(me.head)) { say('THERE IS NO GROUND FOR AN APE HERE', 3); return; } order({ do: 'spawn', c }); }, clear: () => order({ do: 'clear' }), setStill: on => { sim.still = on; order({ do: 'still', on }); },
   coins: (to, g) => { if (to === net.me) return gift(g, true); order({ do: 'coins', to, ...g }); const who = net.others().find(o => o.id === to)?.name || 'MONKE'; return 'inf' in g ? `${g.inf ? 'INFINITE COINS FOR' : 'NO MORE INFINITE COINS FOR'} ${who}` : `${g.n.toLocaleString('en-US')} COINS FOR ${who}`; },
 }); menu.mesh.visible = false; scene.add(menu.mesh); board.refresh(); menu.refresh();
+op = opMenu(state, { vr: () => input.vr, alone: () => !state.unlocked, playing: () => !!arena?.playing, leave: () => { shutMenus(); arena.leave(); },
+  pull: () => { state.pull = !state.pull; if (!state.pull) pull.clear(); else if (!net.others().length) say('NOBODY ELSE IS HERE YET', 3); },
+  hammer: i => { state.hammer = state.hammer === i ? -1 : i; smack.wait = HAMMER.rest; if (state.hammer < 0) return; state[i ? 'gunR' : 'gunL'] = false; menu.refresh(); sound.play('clang', me.hands[i].p, .8); buzz(i, .9, 120); say('CAREFUL: WHOEVER IT TOUCHES IS BANNED', 4); },
+}); op.mesh.visible = false; scene.add(op.mesh); const shutMenus = () => { menu.mesh.visible = op.mesh.visible = false; };
 let hint = null; const unsay = () => { scene.remove(hint); hint.material.map.dispose(); hint.material.dispose(); hint = null; }, say = (t, s = 6) => { if (hint) unsay(); hint = nameTag(t, true); hint.material.depthTest = false; hint.material.fog = false; hint.renderOrder = 51; /* above every veil */ hint.scale.multiplyScalar(1.5); hint.userData.t = s; scene.add(hint); };
+/** The OP menu stands to the right of the mod menu like the page of an open book, turned towards you. */
+const beside = () => { const m = menu.mesh, x = V(1, 0, 0).applyQuaternion(m.quaternion).multiplyScalar(menu.sx / 2 + .008), q = op.mesh.quaternion.copy(m.quaternion).multiply(new T.Quaternion().setFromAxisAngle(UP, input.vr ? -.5 : -.3)); op.mesh.position.copy(m.position).add(x).add(V(op.sx / 2, 0, 0).applyQuaternion(q)); };
 function toggleMenu() {
-  if (!state.unlocked) { if (arena.playing) { arena.quit(); return; } say('MODERATORS ONLY: USE THE HAND SCANNER ON THE TREE', 3); return; } film.hide(); talk.mesh.visible = false; menu.home(); menu.refresh(); menu.mesh.visible = !menu.mesh.visible; if (menu.mesh.visible) acct.opened(); sound.play('click', null, .8);
-  if (menu.mesh.visible && !input.vr) { const f = V(0, 0, -1).applyQuaternion(me.head.q); menu.mesh.position.copy(me.head.p).addScaledVector(f, .55); menu.mesh.quaternion.copy(me.head.q); }
+  if (!state.unlocked && !acct.op) { if (arena.playing) { arena.quit(); return; } say('MODERATORS ONLY: USE THE HAND SCANNER ON THE TREE', 3); return; } film.hide(); talk.mesh.visible = false; const on = !(menu.mesh.visible || op.mesh.visible); sound.play('click', null, .8);
+  if (state.unlocked) { menu.home(); menu.refresh(); menu.mesh.visible = on; if (on) acct.opened(); } if (acct.op) { op.refresh(); op.mesh.visible = on; } op.twin = on && state.unlocked && acct.op; // side by side
+  if (on && !input.vr) { const f = V(0, 0, -1).applyQuaternion(me.head.q); for (const { mesh } of [menu, op]) { mesh.position.copy(me.head.p).addScaledVector(f, .55); mesh.quaternion.copy(me.head.q); } if (op.twin) beside(); }
 }
 
 // ---------------------------------------------------------------- input
@@ -300,12 +329,12 @@ const warm = (W, skip) => {
   if (wait.length < 4 && W.list.length) { const had = new Set(P), n = P.length; renderer.compile({ traverse: f => { while (W.list.length && P.length === n) f(W.list.pop()); }, traverseVisible: () => { /* the lights come from the scene */ } }, camera, scene); for (const p of P) if (!had.has(p)) wait.push(p); }
   return !W.list.length && !wait.length;
 };
-arena = new Arena({ whole: fresh => { if (fresh && patience) { patience.quiet = 0; Object.assign(rest, { done: false, list: null }); } /* another map has other lights, and every shader is made for its lights */ return patience?.calm ?? true; }, inView: v => inView(v), avatar: id => avatarOf(id), scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, pockets: () => pockets, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, ward: id => sim.ward(id), renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (...a) => sim.flood(...a), bathe: (...a) => sim.bathe(...a), haul: (...a) => sim.haul(...a), pass: (...a) => sim.pass(...a), warm, apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
+arena = new Arena({ whole: fresh => { if (fresh && patience) { patience.quiet = 0; Object.assign(rest, { done: false, list: null }); } /* another map has other lights, and every shader is made for its lights */ return patience?.calm ?? true; }, inView: v => inView(v), avatar: id => avatarOf(id), scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, pockets: () => pockets, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, ward: id => sim.ward(id), renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (...a) => sim.flood(...a), bathe: (...a) => sim.bathe(...a), haul: (...a) => sim.haul(...a), pass: (...a) => sim.pass(...a), warm, apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; if (op) op.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
 function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
 // the camera sees your whole body, hats and all, but not the things that only float in front of you
 film = new Camera({ renderer, scene, me, sound, say, vr: () => input.vr, cast: phys.cast, here: p => areaAt(p.y) === arena.area, tell: m => { if (net.role === 'client') net.send(m); else if (net.role === 'host') net.cast({ ...m, id: 0 }); }, hand: () => (loco.off[0] ? (loco.off[1] ? -1 : 1) : 0), up: () => UP.clone().applyQuaternion(loco.tilt), cam: () => (myAvatar.cam?.g.visible ? myAvatar.cam : null), dress: view => {
   const undo = [], set = (o, v) => { if (o && o.visible !== v) { undo.push([o, o.visible]); o.visible = v; } }, own = views.get(SELF + net.me), monster = arena.info.monster.ph === 'play' && arena.info.monster.who === net.me && arena.area === 'monster';
-  for (const o of [hint, arena.hud, arena.veil, storm.veil, storm.sign?.mesh, menu.mesh, talk.mesh, myAvatar.cam?.g]) set(o, false);
+  for (const o of [hint, arena.hud, arena.veil, storm.veil, storm.sign?.mesh, menu.mesh, op.mesh, talk.mesh, myAvatar.cam?.g]) set(o, false);
   if (view !== 'first' && input.playing) { if (myAvatar.bar?.userData.on) set(myAvatar.bar, true); if (monster) arena.suit?.wear(myAvatar.root.visible ? myAvatar : null, false); else if (own) { const on = carried(own.model); for (const [b, P] of own.parts) if (on.has(b) && own.model.body(b).part === 'Head' && !own.model.body(b).flags.smashed) { set(P.g, true); if (own.model.shape !== FLESHY) for (const o of myAvatar.outfit || []) if (o.userData.mine && !o.userData.under) set(o, true); } } }
   return () => { for (const [o, v] of undo) o.visible = v; if (monster) arena.suit?.wear(myAvatar.root.visible ? myAvatar : null, true); };
 } });
@@ -322,10 +351,33 @@ function shoot(i) {
   const arm = p.clone().sub(me.head.p), l = arm.length(), w = phys.look(me.head.p, arm.divideScalar(l), l); if (w) p.copy(me.head.p).addScaledVector(arm, Math.max(0, w.d - .02)); // not from behind a wall
   if (net.role !== 'client') { bullet(hands, { p, d, player: net.me, i, hurt: state.hurt }); return; } const e = phys.look(p, d, GUN.range), r = a => a.toArray().map(x => Math.round(x * 1e4) / 1e4); net.send({ t: 'shoot', h: i, p: r(p), d: r(d) }); bang({ p: p.toArray(), d: d.toArray(), e: p.clone().addScaledVector(d, e?.d ?? GUN.range).toArray(), n: e?.n.toArray(), who: net.me, h: i });
 }
+/** Does this hand hold the ban hammer right now? */
+const hammerIn = i => !!acct.op && state.hammer === i && film.hand !== i && !loco.off[i];
+const smack = { wait: 0, was: null, done: new Map() }; // wait: how long it does nothing yet, was: where its head was, done: whom it touched, and until when that counts
+/** The head of your hammer goes through the players around you. */
+function swing(dt) {
+  const i = [0, 1].find(hammerIn); if (i === undefined || !input.playing || input.away || limp(net.me)) { smack.was = null; smack.wait = Math.max(smack.wait, .2); return; } const now = headOf(me.hands[i], i), was = smack.was || now, t = performance.now(); smack.was = now; if ((smack.wait -= dt) > 0 || was[0].distanceTo(now[0]) > 1.5) return;
+  for (const p of players.values()) { const v = views.get(SELF + p.id); if (!p.ready || !v?.root.visible || !near(p.cur.head.p.y) || smack.done.get(p.id) > t) continue; const on = v.model.connected(0); if (touches(was, now, [...v.parts].filter(([b]) => on.has(b)).map(([b, P]) => ({ part: v.model.body(b).part, p: P.g.position, q: P.g.quaternion })))) { smack.done.set(p.id, t + 4000); ban(p.id, i); } }
+}
+/** You touched somebody with it. The server bans them, if you may do that, and then whoever runs the room shows it and throws them out. */
+async function ban(id, h) {
+  const o = net.everyone().find(o => o.id === id); sound.play('clang', me.hands[h].p, 1); buzz(h, 1, 200); let why = ''; if (!o?.card) return say('THE SERVER DOES NOT KNOW THEM', 3); try { await acct.hammer(o); } catch (e) { why = e.told ? e.message : 'NO ANSWER FROM THE SERVER'; }
+  if (why && !/INVINCIBLE/.test(why)) return say(why, 4); const m = { t: 'hammer', h, id }; net.role === 'client' ? net.send(m) : hammered(net.me, m);
+}
+/** Somebody was banned with it. */
+function bonk(f) { const p = V(...f.p), name = net.everyone().find(o => o.id === f.who)?.name || 'MONKE'; if (f.who !== net.me) say(`${name} WAS BANNED`, 5); if (!near(p.y)) return; stamp.hit(p, name); sound.play('ban', p, 1.4); fx.sparks.burst(p, V(0, 1, 0), 60, 4); fx.mist.puff(p, V(0, .6, 0), 6, .22); }
+/** What every hand points at, and pulls over. A hand that does that does nothing else. */
+const pull = new Pull({ scene, me, id: () => net.me, carry, sound, buzz: (...a) => buzz(...a), send: m => (net.role === 'client' ? net.send(m) : drag(net.me, m)), hand: (by, h) => carry.pose(by)?.hands[h].p, body: id => carry.pose(id)?.head.p,
+  list: () => [...players.values()].filter(p => p.ready && near(p.cur.head.p.y) && !limp(p.id) && !carry.of(p.id)).map(p => ({ id: p.id, p: p.cur.head.p })), clear: (a, b) => { const d = b.clone().sub(a), l = d.length(); return l < .01 || !phys.look(a, d.divideScalar(l), Math.max(.01, l - .15)); } }), stamp = new Stamp(scene);
+const pulling = dt => {
+  const able = !!acct.op && state.pull && input.playing && !input.away && !limp(net.me) && !carry.of(net.me), ok = i => able && !hammerIn(i) && !gunIn(i) && film.hand !== i && !loco.off[i] && !pockets.held[i] && !input.holding[i] && !grips.on[i] && door.held !== i && arena.caves.held(i) < 0, vr = input.vr, one = vr ? -1 : [1, 0].find(i => pull.busy(i) || ok(i)) ?? -1, eye = V(0, 0, -1).applyQuaternion(me.head.q);
+  pull.tick(dt, [0, 1].map(i => ok(i) && (vr || i === one)), vr ? input.trig : [input.tug, input.tug], i => (vr ? { p: me.hands[i].p, d: V(0, 0, -1).applyQuaternion(me.hands[i].q) } : { p: me.head.p, d: eye }));
+  if (vr) for (const i of [0, 1]) if (pull.busy(i)) { input.trig[i] = input.grip[i] = input.squeeze[i] = false; input.feel[i] = { squeeze: 1, point: true, thumb: true }; }
+};
 /** A hand with a gun in it grabs nothing. */
-const holdGuns = () => { for (const i of [0, 1]) { const t = input.trig[i], on = gunIn(i); if (on) { input.grip[i] = false; input.feel[i] = { squeeze: 1, trigger: 1, thumb: true }; } if (input.vr && on && t && !pulled[i] && !input.away) shoot(i); pulled[i] = t; } };
+const holdGuns = () => { for (const i of [0, 1]) { if (hammerIn(i)) { input.grip[i] = input.squeeze[i] = input.trig[i] = false; input.feel[i] = { squeeze: 1, trigger: 1, thumb: true }; } const t = input.trig[i], on = gunIn(i); if (on) { input.grip[i] = false; input.feel[i] = { squeeze: 1, trigger: 1, thumb: true }; } if (input.vr && on && t && !pulled[i] && !input.away) shoot(i); pulled[i] = t; } };
 /** What hangs on your arms, and what you took off them: a hand with something in it does nothing else. */
-const pick = arena.caves.mines.pick, pockets = new Pockets({ av: () => myAvatar, hands: me.hands, sound, buzz: (...a) => buzz(...a), more: i => (arena.area === 'caves' ? pick.reach(i) : 0), tool: () => pick.have }), idle = i => !loco.off[i] && film.hand !== i && !gunIn(i) && !input.holding[i] && door.held !== i && arena.caves.held(i) < 0;
+const pick = arena.caves.mines.pick, pockets = new Pockets({ av: () => myAvatar, hands: me.hands, sound, buzz: (...a) => buzz(...a), more: i => (arena.area === 'caves' ? pick.reach(i) : 0), tool: () => pick.have }), idle = i => !loco.off[i] && film.hand !== i && !gunIn(i) && !hammerIn(i) && !pull.busy(i) && !input.holding[i] && door.held !== i && arena.caves.held(i) < 0;
 const FIST = { squeeze: 1, trigger: 1, thumb: true }, busy = () => { for (const i of [0, 1]) if (pockets.held[i]) { input.grip[i] = input.squeeze[i] = input.trig[i] = false; input.feel[i] = { ...FIST }; } };
 const holdThings = dt => { if (input.away || !input.playing || limp(net.me)) pockets.clear(); else pockets.tick(dt, input.squeeze, input.trig, [idle(0), idle(1)], input.vr); busy(); };
 /** Swinging on the chains in the caves. */
@@ -336,12 +388,12 @@ const holdChains = (dt, hp, hs, tq) => {
 };
 /** Something in somebody's hand goes off: the flag jumps out of the toy gun, or a plush squeaks. */
 const goesOff = at => (i, id, on) => { if (on && near(at.hands[i].p.y)) sound.play(id === 'toygun' ? 'pop' : 'squeak', at.hands[i].p, .9); };
-const toggleCamera = () => { menu.mesh.visible = talk.mesh.visible = false; film.toggle(); };
+const toggleCamera = () => { menu.mesh.visible = op.mesh.visible = talk.mesh.visible = false; film.toggle(); };
 // voices: only from players in the same place, and each from its own head
 voice = new Voice({ net, sound, store, say, me: () => me.head.p, hint: () => `WANT TO TALK? PRESS ${pads.name('talk', input.vr)}`, ask: () => (input.vr && watch.pc ? 'YOUR BROWSER ASKS ON THE MONITOR: ALLOW THE MICROPHONE' : ''), key: o => (o.card && pidOf(o.card)) || `${net.code} ${o.id} ${o.name}`, where: id => { const p = players.get(id); return p?.ready && areaAt(p.cur.head.p.y) === areaAt(me.head.p.y) ? p.cur.head.p : null; }, changed: () => { if (talk?.mesh.visible) talk.refresh(); } });
 talk = voicePanel(voice); scene.add(talk.mesh);
-function toggleTalk() { menu.mesh.visible = false; film.hide(); const m = talk.mesh; m.visible = !m.visible; talk.refresh(); sound.play('click', null, .8); if (m.visible && !input.vr) { m.position.copy(me.head.p).addScaledVector(V(0, 0, -1).applyQuaternion(me.head.q), .55); m.quaternion.copy(me.head.q); } }
-const panels = () => (limp(net.me) ? [menu, film.panel, talk] : [menu, film.panel, talk, board, desktop, pad, reports, shop.panel, shop.dye, arena.places.monster?.pc, arena.caves.mines.shop]).filter(Boolean);
+function toggleTalk() { shutMenus(); film.hide(); const m = talk.mesh; m.visible = !m.visible; talk.refresh(); sound.play('click', null, .8); if (m.visible && !input.vr) { m.position.copy(me.head.p).addScaledVector(V(0, 0, -1).applyQuaternion(me.head.q), .55); m.quaternion.copy(me.head.q); } }
+const panels = () => (limp(net.me) ? [menu, op, film.panel, talk] : [menu, op, film.panel, talk, board, desktop, pad, reports, shop.panel, shop.dye, arena.places.monster?.pc, arena.caves.mines.shop]).filter(Boolean);
 /** Turns an offset from your head so that it is in front of you, also when you hang in the air upside down. */
 const inView = v => v.applyAxisAngle(UP, yawOf(loco.tilt.clone().invert().multiply(me.head.q))).applyQuaternion(loco.tilt);
 /** The mod menu lets you fly, as long as you are in one piece. */
@@ -356,7 +408,7 @@ function readXR(frame, dt) {
   }
   seen.forEach((ok, h) => { if (!ok) { local.hands[h].p.copy(local.head.p).add(V(h ? .22 : -.22, -.4, -.12).applyAxisAngle(UP, yawOf(local.head.q))); local.hands[h].q.copy(local.head.q); } });
   film.carry(input.squeeze.map((s, i) => s && !loco.off[i])); { const c = film.hand, t = input.trig[Math.max(0, c)]; if (c >= 0 && t && !input.flipDown) { film.turn(); buzz(c, .5, 40); } input.flipDown = t; if (c >= 0) holdCam(c); } // its trigger turns the camera around
-  holdGuns(); holdThings(dt);
+  holdGuns(); pulling(dt); holdThings(dt);
   // flying: either trigger rises, either grip sinks, unless that hand needs the button for something else
   for (const i of [0, 1]) if (!input.holding[i] && door.held !== i && film.hand !== i) input.fly[2] += (input.trig[i] && !gunIn(i) && !(i && arena.area === 'blackout') ? 1 : 0) - (input.squeeze[i] ? 1 : 0); input.fly[2] = Math.sign(input.fly[2]);
   // the right stick turns you on the ground and rolls you over in the air. A stick that is already pushed waits until it is let go first
@@ -370,24 +422,25 @@ const desk = [0, 1].map(i => ({ punch: 0, reach: 0, dist: .7, want: false, pull:
 function aim(max) { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = max; const L = []; const men = state.takePlayers || state.hurt || state.slam || arena.hunting; for (const [id, v] of views) { if (id < SELF || (men && id !== SELF + net.me && v.root.visible)) { L.push(v.root); continue; } const on = carried(v.model); for (const [b, P] of v.parts) if (!on.has(b) || (b === 0 && id === SELF + net.me)) L.push(P.g); } const h = ray.intersectObjects(L, true)[0]; return h ? h.distance : null; }
 function aimPanel() { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = 2.6; for (const p of panels()) { if (!p.shown()) continue; const h = ray.intersectObject(p.mesh, false)[0]; if (h) { const l = p.mesh.worldToLocal(h.point.clone()); return [p, p.at(l.x, l.y)]; } } return null; }
 function readDesk(dt) {
-  input.trig = [false, false]; holdThings(dt);
+  input.trig = [false, false]; pulling(dt); holdThings(dt);
   film.carry(desk.map((d, i) => d.want && d.reach > .93 && !loco.off[i]), ['KeyQ', 'KeyE'].map((c, i) => input.keys.has(c) && !loco.off[i])); const k = input.keys, q = new T.Quaternion().setFromEuler(new T.Euler(input.pitch, input.yaw, 0, 'YXZ')); local.head.p.copy(HEAD); local.head.q.copy(q);
   const key = n => (k.has(n) ? 1 : 0); input.roll = [key('ArrowRight') - key('ArrowLeft'), key('ArrowUp') - key('ArrowDown')];
   input.fly = [key('KeyD') - key('KeyA'), key('KeyW') - key('KeyS'), key('Space') - key('KeyZ')]; if (!flying() && !(loco.wet > .5) && !loco.hang.some(Boolean)) { const w = V((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), 0, (k.has('KeyS') ? 1 : 0) - (k.has('KeyW') ? 1 : 0)).applyAxisAngle(UP, input.yaw); if (w.lengthSq()) w.setLength((k.has('ShiftLeft') ? 5 : 3) * (state.speed ? 1.8 : arena.hunting ? 1.12 : 1)); const blend = loco.shoved > -.35 ? .015 : 1 - Math.exp(-dt * (loco.grounded ? 12 : 5)); loco.vel.x += (w.x - loco.vel.x) * blend; loco.vel.z += (w.z - loco.vel.z) * blend; if (k.has('Space') && loco.grounded) loco.vel.y = Math.min(loco.maxJump, state.speed ? 7 : 4.6); }
   desk.forEach((d, i) => {
-    const cam = film.hand === i; d.cam += ((cam ? 1 : 0) - d.cam) * (1 - Math.exp(-dt * 14)); d.want = !cam && !gunIn(i) && !pockets.held[i] && k.has(i ? 'KeyE' : 'KeyQ'); if (d.want && !d.was) { d.dist = film.ahead() ?? Math.min(state.longArms ? 2.2 : 1.35, aim(2.2) ?? .7) + .03; d.pull = d.twist = 0; lastDesk = i; } d.was = d.want; d.reach += ((d.want ? 1 : 0) - d.reach) * (1 - Math.exp(-dt * 24)); if (d.want && d.twist !== 0 && !k.has('KeyR')) d.twist *= Math.exp(-dt * 4); if (d.want && k.has('KeyR') && i === lastDesk) d.twist += dt * 2.6; input.grip[i] = input.squeeze[i] = d.want && d.reach > .93;
+    const cam = film.hand === i; d.cam += ((cam ? 1 : 0) - d.cam) * (1 - Math.exp(-dt * 14)); d.want = !cam && !gunIn(i) && !hammerIn(i) && !pull.busy(i) && !pockets.held[i] && k.has(i ? 'KeyE' : 'KeyQ'); if (d.want && !d.was) { d.dist = film.ahead() ?? Math.min(state.longArms ? 2.2 : 1.35, aim(2.2) ?? .7) + .03; d.pull = d.twist = 0; lastDesk = i; } d.was = d.want; d.reach += ((d.want ? 1 : 0) - d.reach) * (1 - Math.exp(-dt * 24)); if (d.want && d.twist !== 0 && !k.has('KeyR')) d.twist *= Math.exp(-dt * 4); if (d.want && k.has('KeyR') && i === lastDesk) d.twist += dt * 2.6; input.grip[i] = input.squeeze[i] = d.want && d.reach > .93;
     const rest = V(.20 * d.side, -.20, -.36).lerp(film.open ? V(.29 * d.side, -.18, -.38) : film.flip ? V(.15 * d.side, -.19, -.52) : V(.21 * d.side, -.19, -.50), d.cam), hq = q.clone(); let p = rest.clone();
-    if (gunIn(i) && !d.want) { p.set(.15 * d.side, -.17, -.44); hq.multiply(new T.Quaternion().setFromUnitVectors(V(0, 0, -1), V(0, 0, -12).sub(p).normalize())); }
+    if ((gunIn(i) || pull.busy(i)) && !d.want) { p.set(.15 * d.side, -.17, pull.busy(i) ? -.56 : -.44); hq.multiply(new T.Quaternion().setFromUnitVectors(V(0, 0, -1), V(0, 0, -12).sub(p).normalize())); }
     else if (kindOf(pockets.held[i]) === HELD.pick) { const was = d.swing; if (was > 0 || d.dig) { d.swing = Math.min(1, was + dt / SWIPE.time); if (was < SWIPE.at && d.swing >= SWIPE.at) pick.strike(me.head.p, V(0, 0, -1).applyQuaternion(q), i); if (d.swing >= 1) d.swing = d.dig ? 1e-6 : 0; } const w = swipe(d.swing, d.side); p.copy(w.p); hq.multiply(new T.Quaternion().setFromEuler(new T.Euler(w.a, w.y, 0))); }
     else if (pockets.held[i] && !(d.punch > 0)) { p.set(.16 * d.side, -.17, -.43); if (pockets.id(i) === 'toygun') hq.multiply(new T.Quaternion().setFromUnitVectors(V(0, 0, -1), V(0, 0, -12).sub(p).normalize())); }
     else if (d.want) { p.lerp(V(0, 0, -d.dist), d.reach); p.add(V(d.side * d.pull * .75, 0, d.pull * .6)); hq.multiply(new T.Quaternion().setFromAxisAngle(V(.25 * d.side, -.8, -.5).normalize(), d.twist)); }
+    else if (hammerIn(i)) { d.swing = d.punch > 0 || d.swing > 0 ? Math.min(1, (d.swing || 1e-6) + dt / SWIPE.time) : 0; d.punch = 0; if (d.swing >= 1) d.swing = 0; const w = swipe(d.swing, d.side); p.copy(w.p).add(V(0, .03, 0)); hq.multiply(new T.Quaternion().setFromEuler(new T.Euler(w.a, w.y * .4, 0))); }
     else if (d.punch > 0) { d.punch = Math.max(0, d.punch - dt / (state.spear && d.punch < .58 && d.held ? 1.3 : .3)); const t = 1 - d.punch; if (state.blades) { const a = d.side * (1.25 - 2.6 * Math.min(1, t * 1.35)); p.set(-Math.sin(-a) * .42, -.10 - .1 * Math.sin(t * 3), -Math.cos(a) * .42); hq.multiply(new T.Quaternion().setFromAxisAngle(UP, -a)); } else { const e = t < .42 ? (t / .42) ** 2 : 1 - (t - .42) / .58; p.lerp(V(.02 * d.side, -.02, state.longArms ? -1.9 : -1.12), e); } }
     local.hands[i].p.copy(p.applyQuaternion(q).add(HEAD)); local.hands[i].q.copy(hq);
   });
 }
 const canvas = renderer.domElement;
-canvas.addEventListener('mousedown', e => { if (!input.playing || input.vr) return; if (document.pointerLockElement !== canvas) { lock(); return; } const h = aimPanel(); if (limp(net.me) && !h) return; if (arena.area === 'blackout' && !h) { const g = [1, 0].find(gunIn); if (e.button === 2) { if (g !== undefined) shoot(g); else arena.burst(); } else input.scan = true; return; } if (h) { if (h[0].press(h[1])) sound.play('click', null, .8); return; } if (e.button === 0 && arena.area === 'forest' && nearDoor()) { if (door.goal > .5) door.goal = 0; else locked(); return; } const b = nearButton(); if (e.button === 0 && b) { b(); return; } const g = [e.button === 2 ? 1 : 0, 1].find(gunIn); if (g !== undefined) { shoot(g); return; } const w = [e.button === 2 ? 1 : 0, 1].find(i => pockets.works(i)); if (w !== undefined) { pockets.use(w); return; } const P = pick.held.lastIndexOf(true); if (P >= 0) { desk[P].dig = true; desk[P].swing ||= 1e-6; return; } const D = desk[e.button === 2 || film.hand === 0 || desk[0].want ? 1 : 0]; D.punch = 1; D.held = true; });
-addEventListener('mouseup', e => { if (e.button === 0) input.scan = false; if (!(e.buttons & 3)) for (const d of desk) d.dig = false; if (!(e.buttons & 1)) desk[0].held = false; if (!(e.buttons & (film.hand === 0 || desk[0].want ? 3 : 2))) desk[1].held = false; });
+canvas.addEventListener('mousedown', e => { if (!input.playing || input.vr) return; if (document.pointerLockElement !== canvas) { lock(); return; } const h = aimPanel(); if (limp(net.me) && !h) return; if (!h && e.button === 0 && pull.aim.some(x => x !== null)) { input.tug = true; return; } if (arena.area === 'blackout' && !h) { const g = [1, 0].find(gunIn); if (e.button === 2) { if (g !== undefined) shoot(g); else arena.burst(); } else input.scan = true; return; } if (h) { if (h[0].press(h[1])) sound.play('click', null, .8); return; } if (e.button === 0 && arena.area === 'forest' && nearDoor()) { if (door.goal > .5) door.goal = 0; else locked(); return; } const b = nearButton(); if (e.button === 0 && b) { b(); return; } const g = [e.button === 2 ? 1 : 0, 1].find(gunIn); if (g !== undefined) { shoot(g); return; } const w = [e.button === 2 ? 1 : 0, 1].find(i => pockets.works(i)); if (w !== undefined) { pockets.use(w); return; } const ham = [0, 1].find(hammerIn); if (ham !== undefined) { desk[ham].punch = 1; return; } const P = pick.held.lastIndexOf(true); if (P >= 0) { desk[P].dig = true; desk[P].swing ||= 1e-6; return; } const D = desk[e.button === 2 || film.hand === 0 || desk[0].want ? 1 : 0]; D.punch = 1; D.held = true; });
+addEventListener('mouseup', e => { if (e.button === 0) input.scan = input.tug = false; if (!(e.buttons & 3)) for (const d of desk) d.dig = false; if (!(e.buttons & 1)) desk[0].held = false; if (!(e.buttons & (film.hand === 0 || desk[0].want ? 3 : 2))) desk[1].held = false; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas || performance.now() < input.calm) return; input.yaw -= e.movementX * .0023; input.pitch = Math.max(-1.5, Math.min(1.5, input.pitch - e.movementY * .0023)); });
 addEventListener('wheel', e => { const d = desk[lastDesk]; if (d.want) d.pull = Math.max(-.3, Math.min(1.4, d.pull + Math.sign(e.deltaY) * .07)); }, { passive: true });
@@ -420,7 +473,7 @@ function callDown() {
 }
 /** Nothing moves any more. Only a headset still follows your head, because a picture that sticks to your face makes people sick. */
 function standStill(dt, xr, wait) {
-  if (!ice.still) { ice.still = true; menu.mesh.visible = talk.mesh.visible = arena.hud.visible = false; film.hide(); input.keys.clear(); if (hint) hint.visible = false; if (document.pointerLockElement) document.exitPointerLock(); $('paused').hidden = $('dot').hidden = true; }
+  if (!ice.still) { ice.still = true; menu.mesh.visible = op.mesh.visible = talk.mesh.visible = arena.hud.visible = false; film.hide(); input.keys.clear(); if (hint) hint.visible = false; if (document.pointerLockElement) document.exitPointerLock(); $('paused').hidden = $('dot').hidden = true; }
   const at = input.vr && xr?.getViewerPose(renderer.xr.getReferenceSpace())?.transform; if (at) { local.head.p.copy(at.position); local.head.q.copy(at.orientation); } const eye = { p: local.head.p.clone().applyQuaternion(rig.quaternion).add(rig.position), q: rig.quaternion.clone().multiply(local.head.q) };
   storm.hold(dt, eye, { until: acct.smite, ban: acct.until, vr: input.vr, pc: watch.pc }); voice.tick(dt, true); if (film.rec) { if (ice.t > CHARGE + GONE + 1) film.stop(); else film.tick(dt, wait, yawOf(eye.q)); }
   if (net.role !== 'solo' && ice.t > CHARGE + (net.role === 'host' ? GONE : 8)) { net.leave(); net.say(acct.stop, true); } // the others have seen it
@@ -477,7 +530,9 @@ function tend(a, av, dt) {
 // ---------------------------------------------------------------- frame
 let last = 0, acc = 0, sendPose = 0, sendBodies = 0, full = 0, blades = false, jumps = 0, jumpSent = true;
 const TIP = V(0, .02, -.112); // where the index finger ends, seen from the controller
-const flags = () => ({ fistL: input.feel[0].squeeze > .5, fistR: input.feel[1].squeeze > .5, pointL: !!input.feel[0].point, pointR: !!input.feel[1].point, thumbL: !!input.feel[0].thumb, thumbR: !!input.feel[1].thumb, gripL: input.grip[0] && arena.caves.held(0) < 0 && !grips.on[0], gripR: input.grip[1] && arena.caves.held(1) < 0 && !grips.on[1], cart: arena.caves.seat, blades: state.blades, spear: state.spear, hurt: state.hurt, bar: state.bar, cam: film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, power: state.superPunch, smash: state.headSmash, take: state.takePlayers, light: state.effortless, slam: state.slam, gunL: !!gunIn(0), gunR: !!gunIn(1), trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1], pack: pick.stowed, held: pockets.told.map((n, i) => grips.held(i) || n) });
+/** What your hands hold, as numbers: see HELD. */
+const armful = () => pockets.told.map((n, i) => (hammerIn(i) ? HELD.hammer : n));
+const flags = () => ({ fistL: input.feel[0].squeeze > .5, fistR: input.feel[1].squeeze > .5, pointL: !!input.feel[0].point, pointR: !!input.feel[1].point, thumbL: !!input.feel[0].thumb, thumbR: !!input.feel[1].thumb, gripL: input.grip[0] && arena.caves.held(0) < 0 && !grips.on[0], gripR: input.grip[1] && arena.caves.held(1) < 0 && !grips.on[1], cart: arena.caves.seat, blades: state.blades, spear: state.spear, hurt: state.hurt, bar: state.bar, cam: film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, power: state.superPunch, smash: state.headSmash, take: state.takePlayers, light: state.effortless, slam: state.slam, gunL: !!gunIn(0), gunR: !!gunIn(1), trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1], pack: pick.stowed, held: armful().map((n, i) => grips.held(i) || n) });
 let drawn = 0;
 // mouse and keyboard: hold 1 to point, 2 for thumbs up, 3 for a fist
 function deskFeel() { const k = input.keys, g = k.has('Digit1') ? { squeeze: 1, point: true, thumb: true } : k.has('Digit2') ? { squeeze: 1, trigger: 1 } : k.has('Digit3') ? { squeeze: 1, trigger: 1, thumb: true } : null; desk.forEach((d, i) => { input.feel[i] = g || (input.squeeze[i] || d.punch > 0 ? { squeeze: 1, trigger: 1, thumb: true } : {}); }); if (film.hand >= 0) holdCam(film.hand); holdGuns(); busy(); }
@@ -487,6 +542,8 @@ function clap(dt) {
   claps.wait -= dt; if (!input.playing || input.away) return; const all = [[-1, me.hands[1], loco.off[1]]]; for (const p of players.values()) if (p.ready) { const gone = broken(p.id).gone; p.cur.hands.forEach((h, i) => all.push([p.id * 2 + i, h, gone[i]])); }
   me.hands.forEach((h, i) => { if (!loco.off[i]) for (const [id, o, gone] of all) { if (gone || o === h) continue; const key = id * 2 + i, d = h.p.distanceTo(o.p), was = claps.near.get(key) ?? d; claps.near.set(key, d); if (d < .13 && (was - d) / Math.max(dt, .005) > .7 && claps.wait < 0) { claps.wait = .3; sound.play('slap', h.p.clone().lerp(o.p, .5), 1); buzz(i, .9, 60); if (id < 0) buzz(1, .9, 60); } } });
 }
+/** The ban hammer in hand i, for what it does to apes: the middle of its head as seen from the hand. */
+const tool = (f, i) => (kindOf(f.held?.[i] || 0) === HELD.hammer ? headAt(i) : null);
 function frame(now, xr, spare) {
   if (!spare) drawn = performance.now();
   const dt = Math.min(.1, Math.max(.001, (now - last) / 1000)); last = now; forest.time.value += dt; input.vr = renderer.xr.isPresenting;
@@ -513,22 +570,23 @@ function frame(now, xr, spare) {
   input.grip.forEach((g, i) => { if (!g) input.holding[i] = false; });
   if ((state.blades || state.spear) !== blades) { blades = state.blades || state.spear; if (blades) sound.play('blades', me.hands[1].p); }
   arena.caves.swing(dt, grips.holds()); arena.tick(dt); arena.hud.visible = !!arena.hud.was && !menu.mesh.visible; if (arena.area === 'school') arena.ahead(5); else if (menu.mesh.visible && !arena.playing) arena.ahead(); if (arena.area === 'forest') { forest.tick(me.head.p); useDoor(dt); shop.tick(dt, me.head.p); } pressButtons(dt); platforms();
-  myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(me.head, me.hands, { blades: state.blades, spear: state.spear, cam: menu.mesh.visible || talk.mesh.visible ? -1 : film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, gun: [gunIn(0), gunIn(1)], ...mine }, dt); drawHeld(myAvatar, pockets.told, me.hands, dt, { asset, gone: mine.gone, dark: arena.area === 'blackout', seen: goesOff(me) }); pick.wear(myAvatar, pick.stowed); if (!input.vr) deskFeel(); myAvatar.curl = myAvatar.curl.map((c, i) => ease(c, gesture({ ...input.feel[i], flat: loco.hands[i].touching }), dt)); clap(dt);
+  myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(me.head, me.hands, { blades: state.blades, spear: state.spear, cam: menu.mesh.visible || op.mesh.visible || talk.mesh.visible ? -1 : film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, gun: [gunIn(0), gunIn(1)], full: [hammerIn(0), hammerIn(1)], ...mine }, dt); drawHeld(myAvatar, armful(), me.hands, dt, { asset, gone: mine.gone, dark: arena.area === 'blackout', seen: goesOff(me) }); pick.wear(myAvatar, pick.stowed); if (!input.vr) deskFeel(); myAvatar.curl = myAvatar.curl.map((c, i) => ease(c, gesture({ ...input.feel[i], flat: loco.hands[i].touching }), dt)); clap(dt);
   // menus ride on the left hand in VR
-  if (input.vr) for (const { mesh } of [menu, talk]) if (mesh.visible) { mesh.position.copy(me.hands[0].p).add(V(0, .27, 0)); mesh.lookAt(me.head.p); }
+  if (op.twin && !menu.mesh.visible) { op.mesh.visible = false; op.twin = false; }
+  if (input.vr) { for (const { mesh } of [menu, op, talk]) if (mesh.visible) { mesh.position.copy(me.hands[0].p).add(V(0, .27, 0)); mesh.lookAt(me.head.p); } if (op.mesh.visible && op.twin) beside(); }
   tripods.tick(dt, id => (players.get(id)?.ready ? players.get(id).cur.head : null), p => areaAt(p.y) === arena.area); voice.tick(dt, wait || !!input.away || unseen() || !input.playing); if (talk.mesh.visible && (talk.next = (talk.next || 0) - dt) < 0) { talk.next = .25; const s = voice.others().map(o => voice.talking(o.id)).join(); if (s !== talk.said) { talk.said = s; talk.refresh(); } }
-  const tips = me.hands.map(h => TIP.clone().applyQuaternion(h.q).add(h.p)); if (input.away) { /* no buttons while the Quest menu is open */ } else if (input.vr) for (const [p, t] of [...[menu, film.panel, talk].map(p => [p, [null, tips[1]]]), ...panels().filter(p => p !== menu && p !== film.panel && p !== talk).map(p => [p, tips])]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
+  const tips = me.hands.map(h => TIP.clone().applyQuaternion(h.q).add(h.p)); if (input.away) { /* no buttons while the Quest menu is open */ } else if (input.vr) for (const [p, t] of [...[menu, op, film.panel, talk].map(p => [p, [null, tips[1]]]), ...panels().filter(p => p !== menu && p !== op && p !== film.panel && p !== talk).map(p => [p, tips])]) { const i = p.poke(t, dt); if (i >= 0) { sound.play('click', null, .8); buzz(i, .5, 30); } }
   else { for (const p of panels()) p.wait = Math.max(0, p.wait - dt); const h = input.playing && aimPanel(); for (const p of panels()) { const id = h && h[0] === p ? h[1]?.id ?? null : null; if (p.hot !== id) { p.hot = id; p.refresh(); } } }
   if (hint) { hint.userData.t -= dt; hint.position.copy(me.head.p).add(inView(V(0, film.hand >= 0 ? .26 : .12, -.9))); if (hint.userData.t < 0) unsay(); }
 
   // simulate
-  if (loco.jumps !== jumps) { jumps = loco.jumps; jumpSent = false; mySmooth.goal = null; hands.jumped(myHands); }
+  if (loco.jumps !== jumps) { jumps = loco.jumps; jumpSent = false; mySmooth.goal = null; hands.jumped(myHands); smack.was = null; /* turning around in one go does not swing the hammer through anybody */ }
   mySmooth.aim({ head: { p: me.head.p.clone(), q: me.head.q.clone() }, hands: me.hands.map(h => ({ p: h.p.clone(), q: h.q.clone() })) }, dt);
   acc = Math.min(acc + dt, STEP * 5); const hosting = net.role !== 'client';
   if (hosting) for (const a of sim.selves.values()) { const v = avatarOf(a.owner); if (!v || v.yaw === null) continue; if (a.model.ops.length) { const y = a.rb.get(0).translation().y; arena.footing(areaAt(y), y); } if (a.limp) tend(a, v, dt); else { (a.owner === net.me ? own : players.get(a.owner)).moved = false; sim.drive(a, B => v.place(B.part, B.center)); } }
   while (acc >= STEP) {
     acc -= STEP; for (const p of players.values()) p.cur.step(STEP); inHand(STEP);
-    arena.caves.push(acc, STEP); if (hosting) { mySmooth.step(STEP); const beast = monsterNow(), inp = (id, s, f, mod) => ({ take: id === beast ? CARRY.claw : mod && (f.take || f.slam) ? CARRY.reach : 0, light: id === beast || (!!mod && (!!f.light || !!f.slam)), slam: !!mod && !!f.slam, mod: !!mod, hurt: f.hurt, power: f.power, smash: f.smash, head: s.head.p, hands: s.hands.map((h, i) => ({ p: h.p, q: h.q, grip: i ? f.gripR : f.gripL, blade: f.blades && !f[i ? 'gunR' : 'gunL'], spear: f.spear && !f[i ? 'gunR' : 'gunL'], trig: i ? f.trigR : f.trigL })) }); if (input.playing) hands.update(myHands, inp(net.me, mySmooth, (f => ({ ...f, gripL: f.gripL && door.held !== 0, gripR: f.gripR && door.held !== 1 }))(flags()), state.unlocked), STEP); for (const p of players.values()) if (p.ready) hands.update(p.hs, inp(p.id, p.cur, p.flags, net.peers.get(p.id)?.mod), STEP); sim.step(STEP); hands.slam.step(STEP); arena.simulate(STEP); } else phys.step(STEP);
+    arena.caves.push(acc, STEP); if (hosting) { mySmooth.step(STEP); const beast = monsterNow(), inp = (id, s, f, mod) => ({ take: id === beast ? CARRY.claw : mod && (f.take || f.slam) ? CARRY.reach : 0, light: id === beast || (!!mod && (!!f.light || !!f.slam)), slam: !!mod && !!f.slam, mod: !!mod, hurt: f.hurt, power: f.power, smash: f.smash, head: s.head.p, hands: s.hands.map((h, i) => ({ p: h.p, q: h.q, grip: i ? f.gripR : f.gripL, blade: f.blades && !f[i ? 'gunR' : 'gunL'] && !tool(f, i), spear: f.spear && !f[i ? 'gunR' : 'gunL'] && !tool(f, i), tool: tool(f, i), trig: i ? f.trigR : f.trigL })) }); if (input.playing) hands.update(myHands, inp(net.me, mySmooth, (f => ({ ...f, gripL: f.gripL && door.held !== 0, gripR: f.gripR && door.held !== 1 }))(flags()), state.unlocked), STEP); for (const p of players.values()) if (p.ready) hands.update(p.hs, inp(p.id, p.cur, p.flags, net.peers.get(p.id)?.mod), STEP); sim.step(STEP); hands.slam.step(STEP); arena.simulate(STEP); } else phys.step(STEP);
   }
   if (hosting) slipped(dt); inHand(0); clips.tick(); if (menu.mesh.visible && (menu.next = (menu.next || 0) - dt) < 0) { menu.next = .25; if (menu.stale() || clips.now(net.me)) menu.refresh(); } // where everybody is, how far a sound is
   if (asked.length) bringApes(); const shade = [];
@@ -537,7 +595,7 @@ function frame(now, xr, spare) {
   else { const k = 1 - Math.exp(-dt * 20); for (const [id, v] of views) { const on = id >= SELF && carried(v.model); for (const [b, P] of v.parts) if (!P.fresh && !(on && on.has(b))) { const j = P.g.position.distanceToSquared(P.tp) > 9 ? 1 : k; /* it was put somewhere else */ P.g.position.lerp(P.tp, j); P.g.quaternion.slerp(P.tq, j); } } }
   const below = (p, r) => { const y = arena.under(p); if (y !== null) shade.push([p, y, r]); }; for (const [id, v] of views) if (id < SELF) { const P = v.parts.get(0); v.root.visible = !!P && (hosting || !P.fresh) && near(P.g.position.y); if (v.root.visible) below(P.g.position, .75); } // apes in other maps are not drawn
   below(me.head.p, .6);
-  for (const p of players.values()) if (p.ready) { p.avatar.pose(p.cur.head, p.cur.hands, { ...p.flags, gun: [p.flags.gunL, p.flags.gunR], ...broken(p.id) }, dt); drawHeld(p.avatar, p.flags.held, p.cur.hands, dt, { asset, gone: broken(p.id).gone, dark: arena.area === 'blackout', seen: goesOff(p.cur) }); pick.wear(p.avatar, p.flags.pack); p.avatar.curl = p.avatar.curl.map((c, i) => ease(c, gesture({ squeeze: +(i ? p.flags.fistR : p.flags.fistL), trigger: +(i ? p.flags.trigR : p.flags.trigL), point: i ? p.flags.pointR : p.flags.pointL, thumb: i ? p.flags.thumbR : p.flags.thumbL }), dt)); const here = near(p.cur.head.p.y); p.avatar.root.visible = here; if (p.avatar.tag) { p.avatar.tag.visible = arena.area !== 'blackout'; p.avatar.tag.material.color.set(voice.talking(p.id) ? 0x8dff5a : 0xffffff); } if (here) below(p.cur.head.p, .7); [p.flags.platL, p.flags.platR].forEach((on, i) => { const m = p.avatar.plat[i]; if (on && !m.visible) m.position.copy(p.cur.hands[i].p).add(V(0, -.075, 0)); m.visible = !!on; }); }
+  for (const p of players.values()) if (p.ready) { p.avatar.pose(p.cur.head, p.cur.hands, { ...p.flags, gun: [p.flags.gunL, p.flags.gunR], full: p.flags.held.map(n => kindOf(n) === HELD.hammer), ...broken(p.id) }, dt); drawHeld(p.avatar, p.flags.held, p.cur.hands, dt, { asset, gone: broken(p.id).gone, dark: arena.area === 'blackout', seen: goesOff(p.cur) }); pick.wear(p.avatar, p.flags.pack); p.avatar.curl = p.avatar.curl.map((c, i) => ease(c, gesture({ squeeze: +(i ? p.flags.fistR : p.flags.fistL), trigger: +(i ? p.flags.trigR : p.flags.trigL), point: i ? p.flags.pointR : p.flags.pointL, thumb: i ? p.flags.thumbR : p.flags.thumbL }), dt)); const here = near(p.cur.head.p.y); p.avatar.root.visible = here; if (p.avatar.tag) { p.avatar.tag.visible = arena.area !== 'blackout'; p.avatar.tag.material.color.set(voice.talking(p.id) ? 0x8dff5a : 0xffffff); } if (here) below(p.cur.head.p, .7); [p.flags.platL, p.flags.platR].forEach((on, i) => { const m = p.avatar.plat[i]; if (on && !m.visible) m.position.copy(p.cur.hands[i].p).add(V(0, -.075, 0)); m.visible = !!on; }); }
   // whoever is the monster wears its body instead of their own
   const beast = monsterNow(); { const av = beast >= 0 && arena.area === 'monster' ? avatarOf(beast) : null; arena.suit?.wear(av?.root.visible ? av : null, beast === net.me, beast >= 0 ? broken(beast).gone : []); }
   for (const [id, v] of views) { const av = id >= SELF && avatarOf(id - SELF); if (av && av.fit(beast === id - SELF ? 0 : v.model.shape)) dress(av, av.mask, asset); } // the monster's suit was made for the ape's arms
@@ -556,7 +614,7 @@ function frame(now, xr, spare) {
   glue.draw(dt, views, (id, i) => (id === net.me ? (input.grip[i] && !input.away ? me.hands[i] : null) : players.get(id)?.ready ? players.get(id).cur.hands[i] : null), hosting ? GLUE.near : GLUE.far);
   for (const v of views.values()) if (v.root.visible) for (const P of v.parts.values()) P.spine?.update(dt, P.g, floorAt);
   for (const [id, v] of views) if (id < SELF) setMood(v, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
-  forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); shots.update(dt); storm.tick(dt, me.head); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
+  forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); shots.update(dt); swing(dt); pull.draw(dt, near); stamp.tick(dt, me.head); storm.tick(dt, me.head); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
 
   // talk
   sendPose -= dt; sendBodies -= dt; full -= dt; const seen = arena.caves.outgoing(me);
@@ -601,7 +659,7 @@ vr.onclick = async () => {
   if (watch.pc) { vr.disabled = true; vr.textContent = 'Looking…'; await new Promise(r => setTimeout(r, 700)); } const ok = await seekVR(), help = $('note').textContent; if (ok && watch.pc && navigator.userActivation?.isActive === false) { $('note').textContent = 'There it is. Click Enter VR.'; return; }
   if (!ok && !(navigator.xr && onQuest(navigator.userAgent))) return; if (!await enter() && !ok) $('note').textContent += '. ' + help; // a Quest can do VR, so try even when its browser says no
 };
-if (params.has('debug')) window.rm = { attire, grips, flags, pockets, glue, tripods, shots, shoot, gunIn, carry, clips, order, storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
+if (params.has('debug')) window.rm = { op, pull, smack, stamp, hammered, attire, grips, flags, pockets, glue, tripods, shots, shoot, gunIn, carry, clips, order, storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';
 addEventListener('hashchange', () => { if (/[#&]app=1/.test(location.hash)) location.reload(); }); // the app was opened again while the game was still there

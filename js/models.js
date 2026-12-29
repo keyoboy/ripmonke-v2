@@ -1,5 +1,5 @@
-// The other bodies a player can have: the monster from Be the Monster, the robot and Gigamonk. The first two are the ape
-// with parts added or swapped, Gigamonk has a whole body of its own. All are made of the same named pieces, so they come
+// The other bodies a player can have: the monster from Be the Monster, the robot, Gigamonk and Thragg. The first two are the ape
+// with parts added or swapped, Gigamonk has a whole body of its own, Thragg is the ape in another skin with armour and hair on top. All are made of the same named pieces, so they come
 // apart, bleed, heal and get sewn back together the same way.
 // On these parts the second picture coordinate says what a point is made of (see furMaterial in gore.js).
 import { PARTS } from './ape.js';
@@ -46,12 +46,16 @@ export function gigamonk({ meta, buf }) {
   }
   return out;
 }
+/** The ape's bones and organs in Thragg's skin, which is cut into the same pieces. What he wears sits on the part it belongs to, see tools/build_thragg.py. */
+export function thragg(base, file) { const out = {}; for (const [n, m] of Object.entries(base)) if (!m.fur) out[n] = m; for (const [n, { win, ...m }] of Object.entries(gigamonk(file))) if (n !== 'cape') out[n] = m; return out; }
+/** His cape: rows of points from the shoulders down, `row` in each. */
+export const cloak = file => ({ ...gigamonk(file).cape.geo, row: file.meta.meshes.find(m => m.name === 'cape').row });
 export const robotEnd = meta => meta.meshes.reduce((n, m) => Math.max(n, m.at + m.verts * 16 + m.tris * 6), 0);
 export const gigaEnd = meta => meta.meshes.reduce((n, m) => { const e = m.at + m.verts * (m.fur ? 16 : 12) + m.tris * 6; return Math.max(n, e + e % 2); }, 0);
 const fetched = (name, end) => async (base = 'assets/') => {
   const [meta, buf] = await Promise.all(['json', 'bin'].map(async k => { const f = `${base}${name}.${k}`, r = await fetch(f); if (!r.ok) throw new Error(`${f} did not load (error ${r.status})`); return k === 'json' ? r.json() : r.arrayBuffer(); }));
   if (buf.byteLength !== end(meta)) throw new Error(`${base}${name}.bin is damaged. Upload it again as a binary file`); return { meta, buf };
 };
-export const loadRobot = fetched('robot', robotEnd), loadGiga = fetched('giga', gigaEnd);
+export const loadRobot = fetched('robot', robotEnd), loadGiga = fetched('giga', gigaEnd), loadThragg = fetched('thragg', gigaEnd);
 /** Everything a body can be made of, by shape: see SHAPES in ape.js. What did not load stays an ape. */
-export const shapes = (base, monster, metal, giga) => [base, monster && fleshy(base, monster), metal && robot(base, metal), giga && gigamonk(giga)];
+export const shapes = (base, monster, metal, giga, royal) => [base, monster && fleshy(base, monster), metal && robot(base, metal), giga && gigamonk(giga), royal && thragg(base, royal)];

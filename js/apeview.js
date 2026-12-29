@@ -1,7 +1,7 @@
 // Draws apes (whole, open and in pieces) and player avatars.
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometry } from './slice.js';
-import { PARTS, jointsFor, S, COLORS, FLESHY, ROBOT, GIGA } from './ape.js';
+import { PARTS, SHAPES, jointsFor, S, COLORS, ROBOT, GIGA, THRAGG } from './ape.js';
 import { basis } from './anim.js';
 import { Lean } from './lean.js';
 import { Spine } from './spine.js';
@@ -16,25 +16,27 @@ import { holes } from './gun.js';
 // The arms reach into the chest and the shoulders into the head: [middle z, half width, half depth, from this height up]
 const IN_CHEST = [.010, .158, .127, -1], IN_HEAD = [.026, .097, .092, .374], GIGA_CHEST = [.012, .170, .124, -2], GIGA_HEAD = [.030, .104, .096, .370];
 
-let tex, tin, chad, goreMat; const cache = new Map(), furs = new Map(), wornFurs = [];
-const dyed = shape => !shape || shape === GIGA; // the other two have no purple fur to dye
-const hide = (wounds, color, shape) => furMaterial(shape === ROBOT ? tin : shape === GIGA ? chad : tex, wounds, dyed(shape) ? color : 0, shape);
+let tex, tin, chad, royal, goreMat; const cache = new Map(), furs = new Map(), wornFurs = [];
+const dyed = shape => !shape || shape === GIGA; // the others have no purple fur to dye
+/** The picture a body is painted with. */
+export const coat = shape => (shape === ROBOT ? tin : shape === GIGA ? chad : shape === THRAGG ? royal : tex);
+const hide = (wounds, color, shape) => furMaterial(coat(shape), wounds, dyed(shape) ? color : 0, shape);
 /** The fur of everybody who looks like that. worn: on a player, who must not look out through their own skin. */
 const shared = (color, shape, worn) => { const k = [dyed(shape) ? color : 0, shape, +worn].join(); if (!furs.has(k)) { const m = hide([], color, shape); if (worn) m.side = THREE.FrontSide; furs.set(k, m); } return furs.get(k); };
 
 /** Fur for something that is not an ape: a toy, say. */
-export const furOf = (color, shape) => shared(color, shape, false), coat = shape => (shape === ROBOT ? tin : shape === GIGA ? chad : tex);
+export const furOf = (color, shape) => shared(color, shape, false);
 
 export async function initApeView(base = 'assets/') {
   const load = async f => { const t = await new THREE.TextureLoader().loadAsync(base + f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.magFilter = THREE.LinearFilter; return t; };
   const soft = f => load(f).catch(e => { console.warn(f, e); return null; });
-  [tex, tin, chad] = await Promise.all([load('ape.png'), soft('robot.webp'), soft('giga.webp')]); tin ||= tex; chad ||= tex;
+  [tex, tin, chad, royal] = await Promise.all([load('ape.png'), soft('robot.webp'), soft('giga.webp'), soft('thragg.webp')]); if (royal) royal.magFilter = THREE.NearestFilter; /* painted in big squares */ tin ||= tex; chad ||= tex; royal ||= tex;
   COLORS.forEach((_, i) => { shared(i, 0, false); wornFurs[i] = shared(i, 0, true); });
   goreMat = goreMaterial();
 }
 
 /** One of everything a body can look like, as [material, bends with bones]. */
-export const looks = () => [...[0, FLESHY, ROBOT, GIGA].flatMap(s => [[shared(0, s, true)], [shared(0, s, false)]]), [goreMat], [goreMat, true]];
+export const looks = () => [...SHAPES.flatMap((_, s) => [[shared(0, s, true)], [shared(0, s, false)]]), [goreMat], [goreMat, true]];
 
 export function toBuffer(g) {
   const b = new THREE.BufferGeometry();
@@ -167,7 +169,7 @@ export class Avatar {
     if (this.parts.Head) { this.parts.Head.position.copy(head.p); this.parts.Head.quaternion.copy(head.q).multiply(turn); }
     this.parts.Body.position.copy(neck); this.parts.Body.quaternion.copy(bq);
     this.arm.forEach((A, i) => {
-      const armed = !!opt.gun?.[i] && !opt.gone?.[i], G0 = armed ? this.guns[i] || this.root.add(this.guns[i] = makeEagle()) && this.guns[i] : this.guns[i], H = armed ? recoil(G0, hands[i], dt) : hands[i]; if (G0) { G0.visible = armed; if (armed) { G0.position.copy(H.p); G0.quaternion.copy(H.q); } }
+      const armed = !!opt.gun?.[i] && !opt.gone?.[i], G0 = armed ? this.guns[i] || this.root.add(this.guns[i] = makeEagle()) && this.guns[i] : this.guns[i], H = armed ? recoil(G0, hands[i], dt) : hands[i], full = armed || !!opt.full?.[i]; /* no blade grows out of a hand that holds a hammer */ if (G0) { G0.visible = armed; if (armed) { G0.position.copy(H.p); G0.quaternion.copy(H.q); } }
       const hq = H.q.clone(), sh = A.sh.clone().applyQuaternion(bq).add(neck);
       const wrist = H.p.clone().add(V(0, 0, .05).applyQuaternion(hq));
       const to = wrist.clone().sub(sh), dist = Math.max(.02, to.length()), k = Math.max(1, dist / ((A.l1 + A.l2) * .995)), l1 = A.l1 * k, l2 = A.l2 * k;
@@ -181,7 +183,7 @@ export class Avatar {
       G.position.copy(wrist); G.quaternion.copy(hq).multiply(this.grasp[i]);
       // the forearm turns along with the wrist, like real arm bones do
       { const r = F.quaternion.clone().invert().multiply(G.quaternion), f = A.f; let a = 2 * Math.atan2(r.x * f.x + r.y * f.y + r.z * f.z, r.w); while (a - this.roll[i] > Math.PI) a -= 2 * Math.PI; while (a - this.roll[i] < -Math.PI) a += 2 * Math.PI; if (Math.abs(a) > 4.4) a -= Math.sign(a) * 2 * Math.PI; this.roll[i] = a; F.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(f, a * .55)); }
-      const b = this.blades[i]; b.visible = !!opt.blades && !armed && !opt.gone?.[i]; if (!opt.blades) b.userData.blood.value = 0; const r = this.spears[i]; r.visible = !!opt.spear && !armed && !opt.gone?.[i]; if (!opt.spear) r.userData.blood.value = 0; r.position.copy(H.p); r.quaternion.copy(hq);
+      const b = this.blades[i]; b.visible = !!opt.blades && !full && !opt.gone?.[i]; if (!opt.blades) b.userData.blood.value = 0; const r = this.spears[i]; r.visible = !!opt.spear && !full && !opt.gone?.[i]; if (!opt.spear) r.userData.blood.value = 0; r.position.copy(H.p); r.quaternion.copy(hq);
       const dis = opt.dis; if (dis) { const n = 1 + i * 3, a = dis[n] === 1 ? .045 : 0, e = dis[n + 1] === 1 ? .05 : 0, w = dis[n + 2] === 1 ? .035 : 0; U.position.y -= a; F.position.y -= a * .6 + e; G.position.y -= e * .4 + w; } b.position.copy(H.p); b.quaternion.copy(hq);
     });
     if (this.tag) this.tag.position.copy(head.p).add(V(0, .3, 0));

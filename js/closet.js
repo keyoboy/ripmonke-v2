@@ -1,7 +1,7 @@
 // Every cosmetic as a shape: hats around the ape's resting head, ties on its chest, and what you can hold around a fist
 // (its middle in the origin, up along the thumb, the barrel of a gun along -z).
 import * as T from '../vendor/three.module.js';
-import { GIGA } from './ape.js';
+import { GIGA, THRAGG } from './ape.js';
 import { bake, sheet, cord, hoop, Skin, plate, bar, poly, fat } from './bake.js';
 import { front } from './badge.js';
 import { mergeGeometry } from './slice.js';
@@ -35,7 +35,7 @@ const leaf = (L, W, open, cup, tint, n = 6, fatAt = .55) => sheet(4, n, (u, v) =
 export const MAKE = {
   shades(g) { const black = phong(0x07070a, { shininess: 150, specular: 0xffffff }); for (const x of [-1, 1]) { put(g, box(.066, .040, .010), black, [x * .041, .500, .138]); put(g, box(.007, .010, .150), black, [x * .113, .507, .062]); put(g, box(.046, .010, .012), black, [x * .092, .512, .134]); } put(g, box(.03, .008, .010), black, [0, .512, .138]); },
   tophat(g) { const felt = phong(0x15151b, { shininess: 25 }), o = [0, .592, 0]; put(g, rod(.158, .158, .012, 32), felt, o); put(g, rod(.108, .098, .17, 32), felt, [0, .682, 0]); put(g, rod(.1015, .1, .032, 32), phong(0xb01220), [0, .615, 0]); g.rotation.z = -.05; },
-  durag(g, { M, big }) { const silk = phong(0x1b3fd0, { specular: 0xaabfff, shininess: 100, side: T.DoubleSide }), f = (x, y, z) => Math.min(Math.max(y - .538, Math.min(.015 - z, y - .47)), big ? .1125 - Math.abs(x) : 1) * 40; put(g, pick([M.head_skin.geo, M.face_skin.geo], f, .007), silk); put(g, box(big ? .165 : .20, .016, .008), silk, [0, .546, big ? .136 : .128]); for (const s of [-1, 1]) { put(g, box(.034, .19, .005), silk, [s * .026, .405, -.112], [.12, 0, s * .16]); } put(g, ball(.02), silk, [0, .488, -.105]); },
+  durag(g, { M, big }) { const hair = M.Head_shell, back = hair ? -.012 : 0, silk = phong(0x1b3fd0, { specular: 0xaabfff, shininess: 100, side: T.DoubleSide }), f = (x, y, z) => Math.min(Math.max(y - .538, Math.min(.015 - z, y - .47)), big ? .1125 - Math.abs(x) : 1) * 40; put(g, pick((hair ? [hair, M.Head_face] : [M.head_skin, M.face_skin]).map(m => m.geo), f, .007), silk); /* over the hair, if there is any */ put(g, box(big || hair ? .165 : .20, .016, .008), silk, [0, .546, big ? .136 : .128]); for (const s of [-1, 1]) { put(g, box(.034, .19, .005), silk, [s * .026, .405, -.112 + back], [.12, 0, s * .16]); } put(g, ball(.02), silk, [0, .488, -.105 + back]); },
   crown(g) { const m = gold(); m.side = T.DoubleSide; put(g, rod(.118, .106, .046, 32, true), m, [0, .606, 0]); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.2832, x = Math.sin(a) * .117, z = Math.cos(a) * .117; put(g, new T.ConeGeometry(.026, .062, 4), m, [x, .655, z], [0, a, 0]); put(g, ball(.0085, 10), m, [x, .69, z]); put(g, new T.OctahedronGeometry(.0105), phong([0xd0142c, 0x1450e6, 0x18b050][i % 3], { shininess: 140, specular: 0xffffff }), [x * .97, .606, z * .97]); } },
   skull(g, { asset }) { const m = gold(); for (const n of ['skull', 'skullcap', 'jaw']) { const s = asset.meshes[n].geo, b = new T.BufferGeometry(); b.setAttribute('position', new T.BufferAttribute(s.pos, 3)); b.setAttribute('normal', new T.BufferAttribute(s.nor, 3)); b.setIndex(new T.BufferAttribute(s.idx, 1)); put(g, b, m); } for (const n of ['eyeL', 'eyeR']) { const c = asset.meshes[n].center; put(g, ball(.0165), phong(0x050200, { specular: 0 }), [c[0], c[1], c[2] + .004]); } g.scale.setScalar(1.12); g.position.set(0, .575 - .43 * 1.12, .012); },
 
@@ -156,6 +156,6 @@ export const HELMET = big => { const k = big ? 1.13 : 1.20; return { k, y: .486 
 const made = new Map();
 /** One of these, ready to hang somewhere. It is built once and shared by everybody who has one. shape: whose body it has to fit, see SHAPES in ape.js. */
 export function thing(id, asset, shape = 0) {
-  const own = shape === GIGA && asset.shapes?.[GIGA], key = id + !!own; if (!made.has(key)) { const g = new T.Group(), M = own || asset.meshes, skin = (part, skip) => new Skin(Object.values(M).filter(m => m.part === part && m.fur), skip); MAKE[id](g, { asset, M, big: !!own, get head() { return skin('Head', x => Math.abs(x) > .121); }, get body() { return skin('Body'); } }); made.set(key, melt(g)); }
+  const own = (shape === GIGA || shape === THRAGG) && asset.shapes?.[shape], big = !!own && shape === GIGA, key = id + (own ? shape : ''); if (!made.has(key)) { const g = new T.Group(), M = own || asset.meshes, skin = (part, skip) => new Skin(Object.values(M).filter(m => m.part === part && m.fur), skip); MAKE[id](g, { asset, M, big, get head() { return skin('Head', x => Math.abs(x) > .121); }, get body() { return skin('Body'); } }); made.set(key, melt(g)); }
   const g = new T.Group(); for (const [geo, mat, glow] of made.get(key)) { const o = new T.Mesh(geo, mat); o.userData.glow = glow; g.add(o); } return g;
 }

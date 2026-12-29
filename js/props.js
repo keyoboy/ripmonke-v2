@@ -8,9 +8,9 @@ import { ink, words } from './theme.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), PI = Math.PI, clamp = x => Math.max(0, Math.min(1, x));
 /**
- * What a hand can hold. Others get it as one number: the kind, and 16 times a detail (up to 1023). `left` and `right` are what hangs on that arm; which thing that is they know from your clothes. `pick`: the pickaxe from the mine, see pick.js. `chain`: the detail is which one, see chains.js.
+ * What a hand can hold. Others get it as one number: the kind, and 16 times a detail (up to 1023). `left` and `right` are what hangs on that arm; which thing that is they know from your clothes. `pick`: the pickaxe from the mine, see pick.js. `chain`: the detail is which one, see chains.js. `hammer`: the ban hammer, see hammer.js; only players with the OP menu have it, see net.js.
  */
-export const HELD = { none: 0, left: 1, right: 2, pick: 3, chain: 5 };
+export const HELD = { none: 0, left: 1, right: 2, pick: 3, chain: 5, hammer: 6 };
 export const pack = (kind, more = 0) => kind | more << 4, kindOf = n => n & 15, moreOf = n => n >> 4;
 const NEAR = .07; // how far from a thing your fist may be to take it
 const FIST = V(.030, -.004, -.026), GUN = 1.12; // the middle of a closed left hand

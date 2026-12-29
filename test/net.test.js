@@ -40,9 +40,9 @@ test('a room can have whoever joins sign something, and does not wait forever', 
   const d = mk(Peer, 'friend002'); d.card = 'THIEF'; d.join(h.code); await wait(200); assert.equal(d.role, 'solo'); assert.match(d.message, /COULD NOT CONFIRM/); assert.equal(h.others().length, 1);
 });
 test('every new card counts, even when two come right after each other, and one that changed while joining is sent along', async () => {
-  const Peer = fakePeers(), suited = [], seen = [], h = mk(Peer, 'hosthost1', { suited: id => suited.push(h.peers.get(id).giga) }); h.patience = 60; h.gate = async card => { seen.push(card); if (card === 'E') await wait(40); return { p: 'p1', n: 'ANNA', g: /G/.test(card) ? 1 : 0 }; }; h.host(); await wait();
-  const c = mk(Peer, 'friend001'); c.card = 'A'; c.join(h.code); await wait(); const P = [...h.peers.values()][0]; assert.equal(P.giga, false); c.send({ t: 'card', card: 'BG' }); c.send({ t: 'card', card: 'C' }); c.send({ t: 'card', card: 'DG' }); await wait(2300); assert.equal(P.card, 'DG'); assert.deepEqual(suited, [true]); assert.deepEqual(seen, ['A', 'BG', 'DG'], 'only the newest one'); assert.ok(P.giga);
-  const d = mk(Peer, 'friend002'); d.card = 'E'; d.join(h.code); while (!seen.includes('E')) await wait(2); d.card = 'FG'; await wait(120); assert.ok([...h.peers.values()].some(p => p.card === 'FG' && p.giga));
+  const Peer = fakePeers(), suited = [], seen = [], h = mk(Peer, 'hosthost1', { suited: id => suited.push(h.peers.get(id).suit) }); h.patience = 60; h.gate = async card => { seen.push(card); if (card === 'E') await wait(40); return { p: 'p1', n: 'ANNA', g: /G/.test(card) ? 1 : /T/.test(card) ? 2 : 0 }; }; h.host(); await wait();
+  const c = mk(Peer, 'friend001'); c.card = 'A'; c.join(h.code); await wait(); const P = [...h.peers.values()][0]; assert.equal(P.suit, 0); c.send({ t: 'card', card: 'BG' }); c.send({ t: 'card', card: 'C' }); c.send({ t: 'card', card: 'DT' }); await wait(2300); assert.equal(P.card, 'DT'); assert.deepEqual(suited, [1, 2]); assert.deepEqual(seen, ['A', 'BG', 'DT'], 'only the newest one'); assert.equal(P.suit, 2);
+  const d = mk(Peer, 'friend002'); d.card = 'E'; d.join(h.code); while (!seen.includes('E')) await wait(2); d.card = 'FG'; await wait(120); assert.ok([...h.peers.values()].some(p => p.card === 'FG' && p.suit === 1));
 });
 const still = { p: { x: 1, y: 1, z: 1 }, q: { x: 0, y: 0, z: 0, w: 1 } };
 test('the camera in a hand and the MOD bar travel with the pose, in both kinds of packet', () => {

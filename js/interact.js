@@ -30,7 +30,7 @@ export class Hands {
   armed(h) { const a = this.sim.get(SELF + h.player); return !a || carried(a.model).has(h.i ? 7 : 6); }
   drop(player) { for (const h of this.list) if (h.player === player) this.letGo(h); this.carry.drop(player); this.list = this.list.filter(h => h.player !== player); }
 
-  /** inp: {head: where their head is, hands:[{p:V3,q:Q4,grip,blade,spear}], power, smash, hurt, mod, take, light, slam} — called every physics step. mod: this player really is a moderator. take: how close a hand has to be to pick up a player, 0: it may not. light: nothing weighs anything in it. slam: what it throws or swings into walls and floors gets hurt. */
+  /** inp: {head: where their head is, hands:[{p:V3,q:Q4,grip,blade,spear,tool}], (tool: the middle of the hammer it holds, as seen from the hand) power, smash, hurt, mod, take, light, slam} — called every physics step. mod: this player really is a moderator. take: how close a hand has to be to pick up a player, 0: it may not. light: nothing weighs anything in it. slam: what it throws or swings into walls and floors gets hurt. */
   update(hands, inp, dt) {
     const up = !!this.carry.of(hands[0].player);
     hands.forEach((h, i) => {
@@ -47,7 +47,7 @@ export class Hands {
       if (!n.grip) { this.letGo(h, toss(h.fast, h.slam ? SLAM.throw : undefined)); h.hold = null; }
       if (h.man) { h.stress = 0; return; }
       if (pressed) this.grab(h); else if (h.take && !h.hold && h.since < CARRY.late) this.grab(h, true); if (h.man) return; if (n.spear) spear(this, h, dt); else if (h.stuck?.length) unspear(h);
-      if (h.hold) this.pull(h, dt); else { h.stress = 0; if (n.spear) return; if (n.blade) this.cut(h, dt); else this.punch(h, inp.power, inp.smash); }
+      if (h.hold) this.pull(h, dt); else { h.stress = 0; if (n.spear) return; if (n.blade) this.cut(h, dt); else this.punch(h, inp.power, inp.smash, n.tool, dt); }
     });
   }
 
@@ -227,16 +227,17 @@ export class Hands {
     return Math.abs(an);
   }
 
-  punch(h, power, smash) {
-    const d = h.p.clone().sub(h.last), sp = h.vel.length(); if (smash && !h.grip && sp >= TUNE.punch && d.length() < .4 && this.headshot(h, d)) return; if (h.cool || h.grip || sp < TUNE.punch || d.lengthSq() < 1e-8 || d.length() > .4) return; // over .4 m in one step is a tracking jump
-    const hit = this.sim.phys.world.castShape(h.last, ID, d, this.shape, 0, 1, true, undefined, TOUCH, undefined, undefined, this.filter(h)); if (!hit) return;
+  /** tool: a hammer, and it is its head that hits. */
+  punch(h, power, smash, tool = null, dt = 1) {
+    const at = (p, r) => (tool ? tool.clone().applyQuaternion(r).add(p) : p), from = at(h.last, h.lastQ), to = at(h.p, h.q), d = to.clone().sub(from), vel = tool ? d.clone().divideScalar(dt) : h.vel, sp = vel.length(); if (smash && !tool && !h.grip && sp >= TUNE.punch && d.length() < .4 && this.headshot(h, d)) return; if (h.cool || h.grip || sp < TUNE.punch || d.lengthSq() < 1e-8 || d.length() > .4) return; // over .4 m in one step is a tracking jump
+    const hit = this.sim.phys.world.castShape(from, ID, d, tool ? new RAPIER.Ball(.11) : this.shape, 0, 1, true, undefined, TOUCH, undefined, undefined, this.filter(h)); if (!hit) return;
     const o = this.sim.byCollider.get(hit.collider.handle); if (!o) return;
-    const [a, id] = o, rb = a.rb.get(id), dir = h.vel.clone().normalize();
+    const [a, id] = o, rb = a.rb.get(id), dir = vel.clone().normalize();
     // arms brush past you all the time while climbing, so hitting yourself has to be on purpose
-    if (rb.isKinematic() && (sp < 2.8 || dir.dot(v(rb.translation()).sub(h.p).normalize()) < .7)) return;
+    if (rb.isKinematic() && (tool || sp < 2.8 || dir.dot(v(rb.translation()).sub(h.p).normalize()) < .7)) return;
     if (smash && (!rb.isKinematic() || a.owner !== h.player) && this.sim.smash(a, id, dir, h.player, h.i)) { h.cool = .22; return; } // your own head is safe
-    const s = Math.min(sp, 9) * (power ? 3.2 : 1);
-    const p = h.last.clone().addScaledVector(d, hit.time_of_impact).addScaledVector(dir, .05);
+    const s = Math.min(sp, 9) * (power || tool ? 3.2 : 1);
+    const p = from.clone().addScaledVector(d, hit.time_of_impact).addScaledVector(dir, .05);
     h.cool = .22;
     rb.applyImpulseAtPoint(dir.clone().multiplyScalar(s * (a.model.body(id).gib ? .25 : 4.2)), p, true);
     if (a.rb.get(0) && id !== 0 && a.model.connected(0).has(id)) a.rb.get(0).applyImpulse(dir.clone().multiplyScalar(s * 3), true);

@@ -138,7 +138,7 @@ const COAT = ['', `
    float sky = .16 + .84*vMade.y; sheen = c*smoothstep(t,t+.025,x)*sky; diffuseColor.rgb = c*sky*(1. - .3*smoothstep(t,t+.025,x)); glow = vec3(.95,.22,.013)*vMade.z*(.05 + c)*3.2;
    if (made == 7.) { diffuseColor.rgb = vec3(.30,.05,.004); glow = vec3(1.,.30,.035)*1.7; sheen = vec3(0.); }
    if (!gl_FrontFacing) { diffuseColor.rgb = vec3(.030,.026,.023)*(.5 + a.r); sheen *= .1; glow = vec3(0.); }
-  } }`, ''];
+  } }`, '', ''];
 // light on bare metal: the sky above, the dark ground below and the sun
 const METAL = `
  if (hard) { vec3 e = normalize(vViewPosition), u = inverseTransformDirection(reflect(-e, normal), viewMatrix), s = sheen*(1. - min(1., wet)); float fr = .5 + .5*pow(1. - min(abs(dot(e, normal)), 1.), 3.);

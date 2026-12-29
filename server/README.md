@@ -1,6 +1,6 @@
 # Ripmonke server
 
-Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu and who is Gigamonk or invincible, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
+Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu or the OP menu and who is Gigamonk, Thragg or invincible, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
 
 ## Put it online (about ten steps, once)
 
@@ -38,6 +38,23 @@ The **Gigamonk** tab lists who is playing now and who played in the last 7 days.
 - It says nothing about what a player may do: a Gigamonk doesn't get the mod menu.
 - The player's game shows the server's signature to the others, so nobody can give themselves the body.
 
+## Thragg
+
+The **Thragg** tab works like Gigamonk's: find a player, press **Turn into Thragg**, and **Change back** to undo it. Whoever you choose stops being Gigamonk, and the other way round.
+
+## OP menu
+
+The **OP menu** tab gives a player a second menu in the game, whether they have the mod menu or not. **Give OP menu** turns it on within a second or two, **Take it away** turns it off again. With it they can:
+
+- stop any player they point at and pull them over,
+- take out the **ban hammer**. Whoever it touches is banned until a moderator lifts the ban, not just for a day.
+
+Only give it to people you trust. Everybody they hit is listed under **Banned with the hammer** in the same tab, with the name of whoever swung it, and under **Banned now** in **Reports**. **Lift ban** lets the player back in at once.
+
+- The server checks every hit. It refuses names under `MODERATORS`, invincible players, and more than 60 bans an hour from one player. Players from the Authorizer can be banned.
+- These bans never run out, and the player's name stays on the list as long as the ban does.
+- Whoever has the OP menu can still be reported, smitten and banned, and has no hammer while they are.
+
 ## Smite
 
 The **Smite** tab finds players by name: whoever is playing now, and whoever played in the last 7 days. Press **Smite** twice and a giant lightning bolt hits them. Their game freezes and they are banned for one day.
@@ -62,7 +79,7 @@ The **Invincible mode** tab finds players by name, like Smite. **Make invincible
 
 ## Active players
 
-A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk, Smite or Invincible mode tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban, a new body or invincibility arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
+A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk, Thragg, OP menu, Smite or Invincible mode tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban, a new body or invincibility arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
 
 ## Who used the mod menu
 
@@ -75,4 +92,4 @@ The website lists everybody who opened the menu in the game: name, moderator, al
 
 ## Try it here
 
-`npx wrangler@4 dev --port 8790` with a `.dev.vars` file that has the three secrets and `META_URL=http://127.0.0.1:8791`, then `node server/test/server.mjs http://localhost:8790 8791`.
+`npx wrangler@4 dev --port 8790` with a `.dev.vars` file that has the three secrets and `META_URL=http://127.0.0.1:8791`, then `node server/test/server.mjs http://localhost:8790 8791`. `server/test/op.mjs` (Thragg, the OP menu and the ban hammer) runs in the same way, on a server that was just started: one address may only log in 60 times an hour.

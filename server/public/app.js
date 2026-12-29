@@ -2,12 +2,12 @@ const $ = id => document.getElementById(id), el = (t, c, s) => { const e = docum
 let last = null, lastAsk = null, key = '', sure = null, all = null, tab = 'reports', used = Date.now(), ticks = 0; const plain = document.title;
 const say = t => { $('msg').textContent = t || ''; $('msg').hidden = !t; };
 const call = async (path, body) => { const r = await fetch('/mod/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }), o = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(o.error || 'Something went wrong'), { status: r.status }); return o; };
-const when = t => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-const act = (label, path, body, cls = 'quiet', ask) => { const b = el('button', cls, label), id = path + JSON.stringify(body); b.onclick = async () => { if (ask && sure !== id) { sure = id; b.textContent = ask; return; } sure = null; try { await call(path, body); await load(); if (path === 'smite' || path === 'ward' || path === 'giga') setTimeout(load, 1200); } catch (e) { say(e.message); } }; return b; };
+const when = t => (t >= all?.forever ? 'a moderator lifts it' : new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })), endless = t => !!t && t >= all?.forever;
+const act = (label, path, body, cls = 'quiet', ask) => { const b = el('button', cls, label), id = path + JSON.stringify(body); b.onclick = async () => { if (ask && sure !== id) { sure = id; b.textContent = ask; return; } sure = null; try { await call(path, body); await load(); if (['smite', 'ward', 'giga', 'thragg', 'op'].includes(path)) setTimeout(load, 1200); } catch (e) { say(e.message); } }; return b; };
 const fill = (ul, list, none, f) => ul.replaceChildren(...(list.length ? list.map(f) : [el('li', 'none', none)]));
 function report(r) {
   const li = el('li'); li.append(el('strong', '', r.name)); if (r.until) li.append(el('span', 'tag', 'Banned until ' + when(r.until))); li.append(el('p', '', `${r.reason[0] + r.reason.slice(1).toLowerCase()}. Reported by ${r.byName}, ${when(r.at)}`)); const a = el('div', 'acts');
-  if (r.until) a.append(act('Lift ban', 'lift', { pid: r.target })); a.append(act('Ban for 7 days', 'ban', { pid: r.target, days: 7 }, 'bad', 'Press again to ban for 7 days')); if (!r.done) a.append(act('Mark as handled', 'done', { id: r.id }));
+  if (r.until) a.append(act('Lift ban', 'lift', { pid: r.target })); if (!endless(r.until)) a.append(act('Ban for 7 days', 'ban', { pid: r.target, days: 7 }, 'bad', 'Press again to ban for 7 days')); if (!r.done) a.append(act('Mark as handled', 'done', { id: r.id }));
   a.append(act("Delete this player's data", 'forget', { pid: r.target }, 'bad', 'Press again to delete')); li.append(a); return li;
 }
 /** Somebody who wants the mod menu, or got it, or didn't. */
@@ -30,17 +30,27 @@ function giant(p) {
   else { if (p.got) say(p.here ? 'Changing back now. That can take up to 2 minutes.' : 'Is an ape again the next time they play.'); else if (p.seen) say(`Last played ${when(p.seen)}`); a.append(act(p.got ? 'Keep Gigamonk' : 'Turn into Gigamonk', 'giga', { pid: p.pid, on: true }, p.got ? 'quiet' : 'go')); }
   li.append(a); return li;
 }
-/** Somebody who can be made invincible (or not any more). */
-function tough(p) {
-  const li = el('li'), a = el('div', 'acts'); li.append(el('strong', '', p.name || 'MONKE'), el('span', p.meta ? 'tag ok' : 'tag plain', p.meta ? 'Name confirmed by Meta' : 'Browser player')); const say = t => li.append(el('p', '', t));
-  if (p.want) { say(p.got ? `Invincible since ${when(p.at)}. ${p.here ? 'Playing now.' : 'Not playing right now.'}` : p.here ? 'Becoming invincible now. That can take up to 2 minutes.' : 'Is invincible the next time they play.'); a.append(act('Turn off', 'ward', { pid: p.pid, on: false })); }
-  else { if (p.got) say(p.here ? 'Turning off now. That can take up to 2 minutes.' : 'Can be hurt again the next time they play.'); else if (p.seen) say(`Last played ${when(p.seen)}`); a.append(act(p.got ? 'Keep invincible' : 'Make invincible', 'ward', { pid: p.pid, on: true }, p.got ? 'quiet' : 'go')); }
+/** The tabs where moderators choose something for a player, each with its own words. has, who, title, pick: where that is on the page. */
+const PICKS = {
+  thragg: { has: 'thragg-has', who: 'thragg-who', title: 'thragg-title', pick: 'thragg-pick', since: 'Thragg since', soon: 'Turning into Thragg now.', next: 'Turns into Thragg the next time they play.', off: 'Change back', ending: 'Changing back now.', ended: 'Is an ape again the next time they play.', on: 'Turn into Thragg', keep: 'Keep Thragg', none: 'Nobody is Thragg yet.' },
+  op: { has: 'op-has', who: 'op-who', title: 'op-title', pick: 'op-pick', since: 'Has it since', soon: 'Getting it now.', next: 'Gets it the next time they play.', off: 'Take it away', ending: 'Losing it now.', ended: 'Has it no more the next time they play.', on: 'Give OP menu', keep: 'Let them keep it', none: 'Nobody has it yet.' },
+  ward: { has: 'wards', who: 'who', title: 'pick-title', pick: 'pick', since: 'Invincible since', soon: 'Becoming invincible now.', next: 'Is invincible the next time they play.', off: 'Turn off', ending: 'Turning off now.', ended: 'Can be hurt again the next time they play.', on: 'Make invincible', keep: 'Keep invincible', none: 'Nobody is invincible.' },
+};
+/** Somebody a moderator can choose that for, or chose it for. */
+const given = kind => p => {
+  const W = PICKS[kind], li = el('li'), a = el('div', 'acts'), slow = ' That can take up to 2 minutes.'; li.append(el('strong', '', p.name || 'MONKE'), el('span', p.meta ? 'tag ok' : 'tag plain', p.meta ? 'Name confirmed by Meta' : 'Browser player')); const say = t => li.append(el('p', '', t));
+  if (p.want) { say(p.got ? `${W.since} ${when(p.at)}. ${p.here ? 'Playing now.' : 'Not playing right now.'}` : p.here ? W.soon + slow : W.next); a.append(act(W.off, kind, { pid: p.pid, on: false })); }
+  else { if (p.got) say(p.here ? W.ending + slow : W.ended); else if (p.seen) say(`Last played ${when(p.seen)}`); a.append(act(p.got ? W.keep : W.on, kind, { pid: p.pid, on: true }, p.got ? 'quiet' : 'go')); }
   li.append(a); return li;
+};
+/** The lists of such a tab. Without a name in the box: whoever is playing now. */
+function picks(kind) {
+  const W = PICKS[kind], L = all[kind] || [], in_ = new Set(L.map(p => p.pid)), q = $(W.who).value.trim().toLowerCase(), hits = l => (l || []).filter(p => !in_.has(p.pid) && (p.name || 'MONKE').toLowerCase().includes(q)), now = hits(all.players), was = q ? hits(all.lately) : [];
+  $(W.title).textContent = q ? 'Found' : 'Playing now'; fill($(W.pick), [...now, ...was], q ? 'Nobody with that name played in the last 7 days.' : in_.size && all.players?.length ? 'Nobody else is playing right now.' : 'Nobody is playing right now. You can still search for players from the last 7 days.', given(kind)); fill($(W.has), L, W.none, given(kind));
 }
-/** The lists of the Invincible tab. Without a name in the box: whoever is playing now. */
-function toughs() {
-  const W = all.ward || [], in_ = new Set(W.map(p => p.pid)), q = $('who').value.trim().toLowerCase(), hits = l => (l || []).filter(p => !in_.has(p.pid) && (p.name || 'MONKE').toLowerCase().includes(q)), now = hits(all.players), was = q ? hits(all.lately) : [];
-  $('pick-title').textContent = q ? 'Found' : 'Playing now'; fill($('pick'), [...now, ...was], q ? 'Nobody with that name played in the last 7 days.' : in_.size && all.players?.length ? 'Nobody else is playing right now.' : 'Nobody is playing right now. You can still search for players from the last 7 days.', tough); fill($('wards'), W, 'Nobody is invincible.', tough);
+/** Somebody who is banned. by: whose ban hammer it was. */
+function out(b) {
+  const li = el('li'), a = el('div', 'acts'), hammer = b.reason === 'BAN HAMMER'; li.append(el('strong', '', b.name || 'Unknown player'), el('p', '', `Until ${when(b.until)}. ${hammer ? `Hit by the ban hammer of ${b.byName || 'an unknown player'}.` : `Reason: ${b.reason.toLowerCase()}`}`)); a.append(act('Lift ban', 'lift', { pid: b.pid })); li.append(a); return li;
 }
 /** The lists of the Gigamonk tab, with only the names somebody is looking for. */
 function giants() {
@@ -63,17 +73,17 @@ function foes() {
   $('found-title').textContent = q ? 'Found' : 'Playing now'; fill($('found'), [...now, ...was], q ? 'Nobody with that name played in the last 7 days.' : 'Nobody is playing right now. You can still search for players from the last 7 days.', foe); fill($('smitten'), S, 'Nobody is smitten.', hit);
 }
 /** Is a change still on its way to a player who is playing? */
-const underway = () => tab === 'invincible' ? (all?.ward || []).some(p => p.here && p.want !== p.got) : tab === 'gigamonk' ? (all?.giga || []).some(p => p.here && p.want !== p.got) : tab === 'smite' && (all?.smites || []).some(p => !p.hit && Date.now() - p.at < 15e4);
+const KIND = { gigamonk: 'giga', thragg: 'thragg', op: 'op', invincible: 'ward' }, underway = () => KIND[tab] ? (all?.[KIND[tab]] || []).some(p => p.here && p.want !== p.got) : tab === 'smite' && (all?.smites || []).some(p => !p.hit && Date.now() - p.at < 15e4);
 async function load() {
   try {
-    const s = await call(['gigamonk', 'smite', 'invincible'].includes(tab) && Date.now() - used < 3e5 ? 'watch' : 'state'), fresh = s.reports.filter(r => !r.done), may = s.access || [], asks = may.filter(a => a.state === 'ask'); all = s; key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = $('tabs').hidden = false; for (const [id, n] of [['n', fresh.length], ['an', asks.length]]) { $(id).textContent = n; $(id).hidden = !n; } $('live').firstElementChild.textContent = s.playing ?? 0; $('live').lastElementChild.textContent = s.playing === 1 ? 'player right now' : 'players right now'; document.title = (fresh.length + asks.length ? `(${fresh.length + asks.length}) ` : '') + plain;
+    const s = await call((KIND[tab] || tab === 'smite') && Date.now() - used < 3e5 ? 'watch' : 'state'), fresh = s.reports.filter(r => !r.done), may = s.access || [], asks = may.filter(a => a.state === 'ask'); all = s; key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = $('tabs').hidden = false; for (const [id, n] of [['n', fresh.length], ['an', asks.length]]) { $(id).textContent = n; $(id).hidden = !n; } $('live').firstElementChild.textContent = s.playing ?? 0; $('live').lastElementChild.textContent = s.playing === 1 ? 'player right now' : 'players right now'; document.title = (fresh.length + asks.length ? `(${fresh.length + asks.length}) ` : '') + plain;
     if (sure) return; const top = s.reports[0]?.id || 0; if (last !== null && top > last) say(`New report: ${s.reports[0].name}, ${s.reports[0].reason.toLowerCase()}`); last = top; const ask = asks[0]?.at || 0; if (lastAsk !== null && ask > lastAsk) say(`${asks[0].name} asks for the mod menu. See Authorizer.`); lastAsk = Math.max(ask, lastAsk || 0);
-    fill($('asks'), asks, 'Nobody is asking.', wants); fill($('yes'), may.filter(a => a.state === 'yes'), 'Nobody yet.', wants); fill($('no'), may.filter(a => a.state === 'no'), 'Nobody.', wants); giants(); foes(); toughs(); const M = s.mods || []; $('always').textContent = M.length ? `Always allowed, by Meta name: ${M.join(', ')}.` : '';
-    fill($('new'), fresh, 'No new reports.', report); fill($('old'), s.reports.filter(r => r.done), 'Nothing here yet.', report); fill($('menu'), s.menu || [], 'Nobody has opened it yet.', opened); fill($('bans'), s.bans, 'Nobody is banned.', b => { const li = el('li'); li.append(el('strong', '', b.name || 'Unknown player'), el('p', '', `Until ${when(b.until)}. Reason: ${b.reason.toLowerCase()}`)); const a = el('div', 'acts'); a.append(act('Lift ban', 'lift', { pid: b.pid })); li.append(a); return li; });
+    fill($('asks'), asks, 'Nobody is asking.', wants); fill($('yes'), may.filter(a => a.state === 'yes'), 'Nobody yet.', wants); fill($('no'), may.filter(a => a.state === 'no'), 'Nobody.', wants); giants(); foes(); for (const k in PICKS) picks(k); const M = s.mods || []; $('always').textContent = M.length ? `Always allowed, by Meta name: ${M.join(', ')}.` : '';
+    fill($('new'), fresh, 'No new reports.', report); fill($('old'), s.reports.filter(r => r.done), 'Nothing here yet.', report); fill($('menu'), s.menu || [], 'Nobody has opened it yet.', opened); fill($('bans'), s.bans, 'Nobody is banned.', out); fill($('hammered'), s.bans.filter(b => b.reason === 'BAN HAMMER'), 'Nobody.', out);
   } catch (e) { if (e.status === 401) { $('desk').hidden = $('tools').hidden = $('tabs').hidden = true; $('login').hidden = e.message === 'setup'; if (e.message === 'setup') say('Almost ready. Add a MOD_PASSWORD secret in Cloudflare, then reload this page.'); } else say('No connection. Trying again soon.'); }
 }
 // ---- the tabs
-const TABS = ['reports', 'authorizer', 'gigamonk', 'smite', 'invincible'], show = t => { t = TABS.includes(t) ? t : TABS[0]; tab = t; used = Date.now(); for (const k of TABS) { const on = k === t, b = $('t-' + k); $(k).hidden = !on; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on) b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } sure = null; };
+const TABS = ['reports', 'authorizer', 'gigamonk', 'thragg', 'op', 'smite', 'invincible'], show = t => { t = TABS.includes(t) ? t : TABS[0]; tab = t; used = Date.now(); for (const k of TABS) { const on = k === t, b = $('t-' + k); $(k).hidden = !on; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on) b.scrollIntoView?.({ block: 'nearest' }); } sure = null; };
 for (const t of TABS) $('t-' + t).onclick = () => { history.replaceState(null, '', '#' + t); show(t); if (all) load(); };
 $('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const i = TABS.findIndex(t => $('t-' + t) === document.activeElement), b = $('t-' + TABS[(i + d + TABS.length) % TABS.length]); b.focus(); b.click(); };
 addEventListener('hashchange', () => show(location.hash.slice(1))); show(location.hash.slice(1));
@@ -84,5 +94,5 @@ const bell = async () => { if (!('serviceWorker' in navigator) || !('PushManager
 $('bell').onclick = async () => {
   try { if (await Notification.requestPermission() !== 'granted') return say('Notices are blocked for this site. Allow them in your browser settings.'); const reg = await navigator.serviceWorker.ready, raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw }); await call('push', { endpoint: s.endpoint }); await bell(); say('Notices are on. You get one for every report and every request for the mod menu, even when this page is closed.'); } catch (e) { say('Notices could not be turned on: ' + e.message); }
 };
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { used = Date.now(); }, { passive: true }); $('find').oninput = () => { if (all) giants(); }; $('prey').oninput = () => { sure = null; if (all) foes(); }; $('who').oninput = () => { if (all) toughs(); }; // forgotten open, the page stops asking the games to hurry
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { used = Date.now(); }, { passive: true }); $('find').oninput = () => { if (all) giants(); }; $('prey').oninput = () => { sure = null; if (all) foes(); }; for (const k in PICKS) $(PICKS[k].who).oninput = () => { if (all) picks(k); }; // forgotten open, the page stops asking the games to hurry
 load(); setInterval(() => { if (!document.hidden && (++ticks % 3 === 0 || underway())) load(); }, 5000); addEventListener('visibilitychange', () => { if (!document.hidden) load(); }); bell().catch(() => {});

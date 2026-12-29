@@ -1,5 +1,5 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 22, WEAR = 0x7fffffff /* 24 bits of clothes, 4 of colour, 3 of a moderator's badge */, PLAIN = 0xfffffff, NAME = 20;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 23, WEAR = 0x7fffffff /* 24 bits of clothes, 4 of colour, 3 of a moderator's badge */, PLAIN = 0xfffffff, NAME = 20;
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
@@ -16,7 +16,7 @@ export class BanList {
 }
 
 // ---- pose packets: head + two hands, 7 numbers each, two numbers of flags, how far you are rolled over in the air (x, y, z of a rotation), and what each hand holds
-const BAR = 16, POSE = 28, SIZE = 64, HAND = 1 << 14; // the MOD bar; how many numbers a pose has, and how many bytes; one more than the most a hand can hold, see props.js
+const BAR = 16, POSE = 28, SIZE = 64, HAND = 1 << 14, HAMMER = 6; // the MOD bar; how many numbers a pose has, and how many bytes; one more than the most a hand can hold, and the ban hammer, see props.js
 export function packPose(head, hands, f) { const a = new Float32Array(POSE); [head, ...hands].forEach((o, i) => a.set([o.p.x, o.p.y, o.p.z, o.q.x, o.q.y, o.q.z, o.q.w], i * 7)); a[21] = (f.gripL ? 1 : 0) | (f.gripR ? 2 : 0) | (f.blades ? 4 : 0) | (f.power ? 8 : 0) | (f.platL ? 16 : 0) | (f.platR ? 32 : 0) | (f.jump ? 64 : 0) | (f.trigL ? 128 : 0) | (f.trigR ? 256 : 0) | (f.fistL ? 512 : 0) | (f.fistR ? 1024 : 0) | (f.pointL ? 2048 : 0) | (f.pointR ? 4096 : 0) | (f.thumbL ? 8192 : 0) | (f.thumbR ? 16384 : 0) | (f.smash ? 32768 : 0); a[22] = (f.spear ? 1 : 0) | (f.hurt ? 2 : 0) | (f.cam >= 0 ? 4 : 0) | (f.flip ? 8 : 0) | (f.bar ? BAR : 0) | (f.cam === 1 ? 32 : 0) | (f.rec ? 64 : 0) | (f.take ? 128 : 0) | (f.light ? 256 : 0) | (f.gunL ? 512 : 0) | (f.gunR ? 1024 : 0) | (f.slam ? 2048 : 0) | (f.cart >= 0 ? f.cart + 1 << 12 : 0) | (f.pack ? 16384 : 0); if (f.tilt) { const s = f.tilt.w < 0 ? -1 : 1; a.set([f.tilt.x * s, f.tilt.y * s, f.tilt.z * s], 23); } if (f.held) a.set(f.held, 26); return Array.from(a, x => Math.round(x * 1e4) / 1e4); }
 /** Returns null unless it is 28 sane numbers: in bounds, unit rotations, hands within reach of the head. */
 export function readPose(a) {
@@ -80,21 +80,23 @@ export class Net {
         if (m.v !== PROTO) return refuse('full', { why: 'DIFFERENT VERSION. BOTH RELOAD THE PAGE' }); const ban = this.bans.check(m.dev); if (ban) return refuse('banned', { days: ban.days, reason: ban.reason });
         asked = true; const id = this.gate ? await this.gate(m.card, ask) : {}; if (!c.open || this.role !== 'host') return; if (!id) return refuse('barred');
         if (this.peers.size >= this.limit - 1) return refuse('full', { why: 'ROOM IS FULL' });
-        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, giga: !!id.g, ward: !!id.i /* invincible */, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
+        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, suit: id.g | 0 /* 1: the moderators turned them into Gigamonk, 2: Thragg */, ward: !!id.i /* invincible */, op: !!id.o /* has the OP menu */, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
         c.send({ t: 'welcome', id: P.id, ...this.hooks.state() }); this.sendRoster(); this.hooks.joined?.(P.id, P.name); this.say(`${P.name} JOINED`); return;
       }
       if (!this.peers.has(P.id)) return; P.heard = now;
-      if (m.t === 'pose') { const p = readPose(m.d); if (p) { if (p.bar && !P.mod) { p.bar = false; m.d[22] &= ~BAR; } /* only moderators wear it */ if (!P.mod && (p.gunL || p.gunR)) { p.gunL = p.gunR = false; m.d[22] &= ~1536; } P.pose = m.d; this.hooks.pose?.(P.id, p); } }
+      if (m.t === 'pose') { const p = readPose(m.d); if (p) { if (p.bar && !P.mod) { p.bar = false; m.d[22] &= ~BAR; } /* only moderators wear it */ if (!P.mod && (p.gunL || p.gunR)) { p.gunL = p.gunR = false; m.d[22] &= ~1536; } if (!P.op) for (const i of [0, 1]) if ((p.held[i] & 15) === HAMMER) p.held[i] = m.d[26 + i] = 0; P.pose = m.d; this.hooks.pose?.(P.id, p); } }
       else if (m.t === 'spawn') { if (now - (P.spawned || 0) > 700) { P.spawned = now; this.hooks.spawn?.(P.id); } }
       else if (m.t === 'heal') { if (now - (P.healed || 0) > 400) { P.healed = now; this.hooks.heal?.(P.id); } }
       else if (m.t === 'wear') { if (now - (P.dressed || 0) > 250) { P.dressed = now; P.worn = m.w & WEAR; this.sendRoster(); } }
       else if (m.t === 'admin') { if (!P.mod) this.tell(P.id, { t: 'no' }); else if (now - (P.ruled || 0) > 150) { P.ruled = now; this.hooks.admin?.(P.id, m); } }
       else if (m.t === 'shoot') { const h = m.h ? 1 : 0, S = P.shots ||= [0, 0]; if (P.mod && now - S[h] > 110) { S[h] = now; this.hooks.shoot?.(P.id, m); } } // moderators have guns
+      else if (m.t === 'pull') { if (P.op) this.hooks.pull?.(P.id, m); } // from the OP menu, and letting go always counts
+      else if (m.t === 'hammer') { if (P.op && now - (P.hit || 0) > 250) { P.hit = now; this.hooks.hammer?.(P.id, m); } }
       else if (m.t === 'card') { // a newer card: the moderators decided something, or the old one ran out. One at a time, and always the last one
         if (!this.gate || typeof m.card !== 'string' || m.card.length > 700) return; P.fresh = m.card; if (P.reading) return; P.reading = true;
         while (P.fresh && this.peers.has(P.id)) {
           const card = P.fresh; P.fresh = ''; const o = await this.gate(card, ask); if (!this.peers.has(P.id)) return;
-          if (o && o.p === P.pid) { const { mod, giga, ward } = P; P.card = card; P.mod = !!o.m; P.giga = !!o.g; P.ward = !!o.i; this.sendRoster(); if (mod && !P.mod) this.hooks.demoted?.(P.id); if (giga !== P.giga) this.hooks.suited?.(P.id); if (P.ward && !ward) this.hooks.warded?.(P.id); }
+          if (o && o.p === P.pid) { const { mod, suit, ward, op } = P; P.card = card; P.mod = !!o.m; P.suit = o.g | 0; P.ward = !!o.i; P.op = !!o.o; this.sendRoster(); if (mod && !P.mod) this.hooks.demoted?.(P.id); if (suit !== P.suit) this.hooks.suited?.(P.id); if (P.ward && !ward) this.hooks.warded?.(P.id); if (op && !P.op) this.hooks.deopped?.(P.id); }
           await new Promise(r => setTimeout(r, 2000));
         } P.reading = false;
       }
@@ -112,6 +114,8 @@ export class Net {
   expel(pids) { for (const P of [...this.peers.values()]) if (P.pid && pids.includes(P.pid)) { try { P.c.send({ t: 'barred' }); } catch { /* gone */ } this.peers.delete(P.id); setTimeout(() => P.c.close(), 400); this.hooks.left?.(P.id); this.sendRoster(); } }
   /** Players who may not use the mod menu any more. */
   demote(pids) { for (const P of this.peers.values()) if (P.mod && pids.includes(P.pid)) { P.mod = false; this.sendRoster(); this.hooks.demoted?.(P.id); } }
+  /** Players who may not use the OP menu any more. */
+  deop(pids) { for (const P of this.peers.values()) if (P.op && pids.includes(P.pid)) { P.op = false; this.hooks.deopped?.(P.id); } }
   /** Host only: a message for one player. */
   tell(id, m) { try { this.peers.get(id)?.c.send(m); } catch { /* closing */ } }
   cast(m, lossy) { for (const P of this.peers.values()) { if (lossy && (P.c.dataChannel?.bufferedAmount || 0) > 60000) continue; try { P.c.send(m); } catch { /* closing */ } } }
