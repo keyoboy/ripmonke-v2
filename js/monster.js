@@ -2,6 +2,7 @@
 import * as T from '../vendor/three.module.js';
 import { PARTS } from './ape.js';
 import { Fingers, pieces, turnClaws } from './fingers.js';
+import { plain, SKIN } from './meanwhile.js';
 export async function loadMonster(base = 'assets/') {
   return parseMonster(...await Promise.all(['monster.json', 'monster.bin'].map(async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${base + f} did not load (error ${r.status})`); return f.endsWith('json') ? r.json() : r.arrayBuffer(); })));
 }
@@ -15,7 +16,7 @@ export function parseMonster(m, b) {
   return { hands, pos, nor, idx, col, kind, W, I, own: m.own };
 }
 function skin() {
-  const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x5a4040 });
+  const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x5a4040 }); m.meanwhile = plain(SKIN);
   m.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind; varying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind; vRest = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>

@@ -227,7 +227,7 @@ export class Ape {
     const size = L => { const q = solid(L); return Math.min(...q.hi.map((x, i) => x - q.lo[i])); };
     if (size(P) < .008 || size(N) < .008) return null;
     const m = n.map(x => -x), cap = (fill, segs, look) => { P.push(gore('cut', fill(segs, m, look), { cid: id })); N.push(gore('cut', fill(segs, n, look), { cid: id })); };
-    if (skin.length) cap(skinFace, skin, B.part === 'Body' ? { made: MADE.belly, wall: .034 } : { made: isHull(B) ? MADE.scrap : B.part === 'Head' ? MADE.head : MADE.limb, wall: .02 });
+    if (skin.length) cap(skinFace, skin, B.part === 'Body' ? { made: MADE.belly, wall: .034 } : { made: isHull(B) ? MADE.scrap : B.part === 'Head' ? MADE.head : MADE.limb, wall: .02, apart: /^Hand/.test(B.part) });
     for (const [q, o] of caps) { const look = cutLook(q.name); if (look) cap(cutFace, o.flat(), { ...look, lift: skin.length ? (look.made === MADE.marrow ? .0014 : .0022) : 0 }); }
     for (const L of [P, N]) for (let i = L.length; i--;) if (!L[i].geo) L.splice(i, 1);
     const mine = this.jointsOf(b), side = j => dot(n, j.anchor) > d;

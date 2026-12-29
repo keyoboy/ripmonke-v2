@@ -1,7 +1,7 @@
 // Fingers. A hand has a thumb and two fingers, each made of loose pieces in the model, so bending them is
 // turning those pieces around their knuckles. Works on rest-space points, for the hands of every body in ape.js.
 import { Vector3 as V3, Matrix4 } from '../vendor/three.module.js';
-import { S } from './ape.js';
+import { S, ROBOT, GIGA } from './ape.js';
 
 const WX = .5 * S, WY = -.37 * S, WZ = .25 * S, FY = -.76 / Math.hypot(.76, .65), FZ = .65 / Math.hypot(.76, .65), BY = FZ, BZ = -FY;
 // A hand's own directions: f towards the fingertips, x away from the body (the thumb is at negative x), b out of the back of the hand.
@@ -24,6 +24,43 @@ export function pieces(pos, idx, side, { list = null, whole = false, size = 1 } 
   for (let t = 0; t < idx.length; t += 3) if (mine[idx[t]] && mine[idx[t + 1]] && mine[idx[t + 2]]) { const a = root(idx[t]); up[root(idx[t + 1])] = a; up[root(idx[t + 2])] = a; }
   const box = new Map(); for (let i = 0; i < n; i++) if (mine[i]) { const r = root(i), [f, x] = local(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], side), b = box.get(r) || box.set(r, [9, -9, 9, -9]).get(r); b[0] = Math.min(b[0], f); b[1] = Math.max(b[1], f); b[2] = Math.min(b[2], x); b[3] = Math.max(b[3], x); }
   for (let i = 0; i < n; i++) if (mine[i]) { const b = box.get(root(i)); out[i] = piece((b[0] + b[1]) / 2, (b[2] + b[3]) / 2); } return out;
+}
+
+const spot = (p, i) => `${Math.round(p[i * 3] * 2e4)},${Math.round(p[i * 3 + 1] * 2e4)},${Math.round(p[i * 3 + 2] * 2e4)}`;
+/** The edges around the holes of a mesh, as [ax, ay, az, bx, by, bz], and which finger they belong to. */
+function rims(g, part, L) {
+  const id = new Map(), at = i => { const k = spot(g.pos, i); if (!id.has(k)) id.set(k, i); return id.get(k); }, seen = new Map(); for (let t = 0; t < g.idx.length; t += 3) for (let e = 0; e < 3; e++) { const a = at(g.idx[t + e]), b = at(g.idx[t + (e + 1) % 3]); if (a === b) continue; const k = a < b ? a * 65536 + b : b * 65536 + a; seen.set(k, seen.has(k) ? null : [a, b]); }
+  for (const e of seen.values()) if (e) L.push({ a: e[0] * 3, b: e[1] * 3, p: g.pos, k: part[e[0]] }); return L;
+}
+const off = (x, y, z, { a, b, p }) => { const X = p[b] - p[a], Y = p[b + 1] - p[a + 1], Z = p[b + 2] - p[a + 2], t = Math.max(0, Math.min(1, ((x - p[a]) * X + (y - p[a + 1]) * Y + (z - p[a + 2]) * Z) / (X * X + Y * Y + Z * Z || 1))); return Math.hypot(x - p[a] - X * t, y - p[a + 1] - Y * t, z - p[a + 2] - Z * t); };
+/** Remembers which finger every point of an unhurt hand belongs to. A cut makes new points and leaves less of a finger, and from what is left alone nobody could tell. */
+export class Whole {
+  /** meshes: everything the hand is made of. shape: see SHAPES in ape.js; the last two come with the numbers of their fingers. */
+  constructor(meshes, side, shape = 0) {
+    this.side = side; this.size = shape === GIGA ? GIGA_HAND.size : 1; this.at = new Map(); this.known = new Map(); const skin = meshes.filter(m => m.fur);
+    for (const { geo: g } of skin) { const n = g.pos.length / 3, k = shape === ROBOT ? Uint8Array.from({ length: n }, (_, i) => g.uv[i * 2 + 1]) : shape === GIGA ? Uint8Array.from({ length: n }, (_, i) => g.col[i * 4]) : pieces(g.pos, g.idx, side); this.known.set(g, k); for (let i = 0; i < n; i++) this.at.set(spot(g.pos, i), k[i]); }
+  }
+  /** Skin: a point that was always there is known. A new one goes with the points it hangs on to. */
+  skin(g) {
+    const was = this.known.get(g); if (was) return was; const n = g.pos.length / 3, out = new Uint8Array(n).fill(255), key = Array.from({ length: n }, (_, i) => spot(g.pos, i)), cut = new Map(); let left = 0; for (let i = 0; i < n; i++) { const k = this.at.get(key[i]); if (k === undefined) left++; else out[i] = k; }
+    for (let more = left > 0; more;) { more = false; for (let t = 0; t < g.idx.length; t += 3) { const [a, b, c] = [g.idx[t], g.idx[t + 1], g.idx[t + 2]], k = out[a] < 255 ? out[a] : out[b] < 255 ? out[b] : out[c]; if (k === 255) continue; for (const i of [a, b, c]) if (out[i] === 255) { out[i] = k; cut.set(key[i], k); more = true; } } if (more) for (let i = 0; i < n; i++) if (out[i] === 255 && cut.has(key[i])) out[i] = cut.get(key[i]); }
+    for (let i = 0; i < n; i++) if (out[i] === 255) { let far = 9; for (const h of this.known.keys()) for (let j = 0, p = h.pos; j < p.length; j += 3) { const d = Math.hypot(p[j] - g.pos[i * 3], p[j + 1] - g.pos[i * 3 + 1], p[j + 2] - g.pos[i * 3 + 2]); if (d < far) { far = d; out[i] = this.known.get(h)[j / 3]; } } } return out;
+  }
+  /** The finger of every point of what is left of this hand: a Map from each mesh to its numbers. */
+  numbers(meshes) {
+    const out = new Map(), edge = [], near = []; for (const m of meshes) if (m.fur) { out.set(m, this.skin(m.geo)); near.push(m); }
+    for (const m of meshes) if (!m.fur && m.kind !== 'gore') { out.set(m, pieces(m.geo.pos, m.geo.idx, this.side, { whole: true, size: this.size })); near.push(m); }
+    for (const m of meshes) if (!out.has(m)) { if (!edge.length) for (const o of near) rims(o.geo, out.get(o), edge); out.set(m, this.closes(m.geo, edge, near, out)); } return out;
+  }
+  /** What closes a cut, or holds it together, goes with whatever it closes. */
+  closes({ pos: p, uv, idx }, edge, near, known) {
+    const n = p.length / 3, out = new Uint8Array(n), same = new Map(), up = new Int32Array(n), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, L = new Map(); for (let i = 0; i < n; i++) { const k = spot(p, i); up[i] = i; if (same.has(k)) up[i] = root(same.get(k)); else same.set(k, i); }
+    for (let t = 0; t < idx.length; t += 3) { const a = root(idx[t]); up[root(idx[t + 1])] = a; up[root(idx[t + 2])] = a; } for (let i = 0; i < n; i++) { const r = root(i); (L.get(r) || L.set(r, []).get(r)).push(i); }
+    for (const all of L.values()) {
+      const rim = all.filter(i => uv[i * 2] < 1e-5), from = rim.length ? rim : all, step = Math.max(1, Math.floor(from.length / 14)), sum = new Map(); let tries = 0; for (let j = 0; j < from.length; j += step, tries++) { const i = from[j] * 3, best = new Map(); for (const e of edge) { const d = off(p[i], p[i + 1], p[i + 2], e); if (d < (best.get(e.k) ?? .02)) best.set(e.k, d); } for (const e of new Set(edge.map(e => e.k))) sum.set(e, (sum.get(e) || 0) + (best.get(e) ?? .02)); }
+      let [k, far] = [...sum].reduce((a, b) => (b[1] < a[1] ? b : a), [0, 9]); if (far / tries > .006) { far = 9; const c = [0, 1, 2].map(j => all.reduce((s, i) => s + p[i * 3 + j], 0) / all.length); for (const m of near) for (let i = 0, q = m.geo.pos; i < q.length; i += 3) { const d = Math.hypot(q[i] - c[0], q[i + 1] - c[1], q[i + 2] - c[2]); if (d < far) { far = d; k = known.get(m)[i / 3]; } } } for (const i of all) out[i] = k;
+    } return out;
+  }
 }
 
 /** Where every finger bends, as [f, x, b]: thumb, index and outer finger, from the palm out. */

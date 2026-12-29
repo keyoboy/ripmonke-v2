@@ -26,3 +26,8 @@ test('when the graphics restart it starts again', async () => {
 });
 test('settle says how far it is, and gives up in the end', async () => { const { P, draw } = world(), L = mats(2), said = []; draw(L); assert.equal(await P.settle(150, (n, of) => said.push([n, of])), false); assert.deepEqual(said, [[0, 2]]); });
 test('a browser that cannot tell is asked like before', () => { const { w, P, draw } = world(false), L = mats(5); assert.equal(draw(L), 'a,b,c,d,e'); assert.equal(P.calm, true); assert.ok(w.waited > 0); });
+test('what has a stand-in is never missing', () => {
+  const { w, r, P, draw } = world(), body = { name: 'body', meanwhile: { name: 'plain' } }, tree = { name: 'tree' }, d = r.renderBufferDirect; draw([body.meanwhile]); w.ready.add(body.meanwhile.program); draw([body.meanwhile]);
+  assert.equal(draw([body, tree]), 'plain'); assert.equal(P.late, 2); r.render = ((f, L) => () => f(L))(r.render, [body]); assert.equal(P.missing.size, 1); w.ready.add(body.program).add(tree.program); assert.equal(typeof d, 'function');
+});
+test('and says what is missing', () => { const { w, r, P } = world(), a = { name: 'a', meanwhile: { name: 'plain' } }, thing = {}; P.begin(); r.renderBufferDirect({}, {}, null, a, thing); assert.ok(P.missing.has(thing)); P.end(); w.ready.add(a.meanwhile.program); P.begin(); r.renderBufferDirect({}, {}, null, a, thing); assert.equal(P.missing.size, 0); assert.equal(w.drawn.join(), 'plain'); assert.equal(P.late, 1); P.end(); assert.equal(P.calm, false); });

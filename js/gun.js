@@ -4,8 +4,8 @@ import { GROUP, groups, RAPIER } from './physics.js';
 import { v, arr } from './apesim.js';
 import { isHull } from './ape.js';
 
-/** range: metres. every: seconds between two shots of one hand. hole: how wide the way in is, the way out is wider. most: so many body parts one bullet goes through. off: so many holes take a limb off, or burst a head. */
-export const GUN = { range: 90, every: .2, hole: .014, most: 4, off: 3, ears: 11 };
+/** range: metres. every: seconds between two shots of one hand. hole: how wide the way in is, the way out is wider. small: in a hand, where a finger has to stay on. most: so many body parts one bullet goes through. off: so many holes take a limb off, or burst a head. */
+export const GUN = { range: 90, every: .2, hole: .014, small: .006, most: 4, off: 3, ears: 11 };
 /** Where the barrel ends, seen from the hand. */
 export const MUZZLE = new V3(0, .112, -.246);
 const TOUCH = groups(7, GROUP.APE | GROUP.GIB | GROUP.SELF), HURT = { 0: 45, 1: 999 };
@@ -27,7 +27,7 @@ export function bullet(H, { p, d, player, i, hurt = false }) {
     if (t < .001) { const x = back(at.clone().addScaledVector(d, -1.2), d, 1.2); if (x !== null) at.addScaledVector(d, x - 1.2); } // the barrel is inside of it
     const inn = sim.toRest(a, id, at), way = sim.toRest(a, id, B1).sub(inn); if (way.length() < .01) way.setLength(.01);
     const linked = a.model.connected(0).has(id), alive = a.model.alive, tin = isHull(B), rest = arr(inn), exit = arr(inn.clone().add(way));
-    if (!B.item) sim.op(a, { t: 'wound', b: id, p: rest, r: GUN.hole, k: 2, n: arr(way) });
+    if (!B.item) sim.op(a, { t: 'wound', b: id, p: rest, r: B.part[0] === 'H' && id > 1 ? GUN.small : GUN.hole, k: 2, n: arr(way) });
     if (rb.isDynamic()) { rb.applyImpulseAtPoint(d.clone().multiplyScalar(B.gib ? B.mass * 5 : Math.min(26, B.mass * 7)), at, true); const T = a.rb.get(0); if (T && id !== 0 && linked && T.isDynamic()) T.applyImpulse(d.clone().multiplyScalar(18), true); }
     sim.onfx({ k: 'punch', p: arr(at), d: arr(d.clone().negate()), s: 4, bloody: true, ...who, ...(tin && { tin: 1 }) }); sim.onfx({ k: 'squelch', p: arr(B1), d: arr(d.clone().multiplyScalar(3)), ...who, a: a.model.id, b: [id], r: exit });
     if (a.owner === undefined && linked) { a.bleed += 10; sim.hurt(a, HURT[id] || 20, id > 1 ? .7 : 1.6); if (alive && a.model.alive) sim.ouch(a, 'scream', 20); }

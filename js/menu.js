@@ -16,25 +16,42 @@ const OTHER = [['plat', 'PLATFORMS', 'platforms', 'SQUEEZE GRIP IN MID-AIR'], ['
 const faces = typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: 'assets/models.webp' }); // the three bodies side by side, 220 x 200 each
 const PLACES = ['forest', 'hub', 'acid', 'blackout', 'hex', 'monster', 'parkour', 'caves', 'lab', 'abyss', 'saucer', 'lounge', 'school'].map(k => [k, NAMES[k]]);
 
-/** admin: { area(), touring(), visit(place), send(player id or -1 for everybody, place) -> what happened, shape() and become(shape): see SHAPES in ape.js, spawn(colour or -1), clear(), still(), setStill(on), purse(), coins(player id, {n} or {inf}) -> what happened, play(which sound, or -1 for silence), playing() -> { i: which one, k: how far, 0 to 1 } or null, arm(hand): gives that hand a gun or takes it away } */
+/** admin: { area(), touring(), where(player id) -> which place that player is in, visit(place), send(player id or -1 for everybody, place) -> what happened, shape() and become(shape): see SHAPES in ape.js, spawn(colour or -1), clear(), still(), setStill(on), purse(), coins(player id, {n} or {inf}) -> what happened, play(which sound, or -1 for silence), playing() -> { i: which one, k: how far, 0 to 1 } or null, arm(hand): gives that hand a gun or takes it away } */
 export function coolskiMenu(state, net, round, admin) {
-  const p = new Panel(760, 980, .40); let page = 'home', target = null, whom = null, reason = '', days = 1, pick = false, typing = false, note = '', amount = '';
-  const go = q => () => { page = q; typing = pick = false; note = ''; };
+  const p = new Panel(760, 980, .40); let page = 'home', target = null /* whom to kick */, whom = null /* whom to move or give coins to: null is always you, -1 everybody */, room = '', called = '', reason = '', days = 1, pick = false, listing = false, typing = false, note = '', amount = '';
+  const go = q => () => { page = q; called = ''; typing = pick = listing = false; note = ''; };
   const back = () => p.button('back', '‹ BACK', 50, 868, 240, 74, go('home'), { size: 32, col: C.blood });
+  const place = o => (o.id === -1 ? '' : NAMES[admin.where(o.id ?? net.me)] || '');
+  /** A way to choose a player, for every page that needs one: arrows for the next one, and the name opens a list of all. now: who it is, an id of L. */
+  const chooser = (y, L, now, set) => {
+    const n = L.findIndex(o => o.id === now), who = L[n], few = L.length < 2, c = p.x, step = d => () => { set(L[(n + d + L.length) % L.length].id); note = ''; };
+    [['prev', 50, -1], ['next', 620, 1]].forEach(([id, x, d]) => { p.button(id, '', x, y, 90, 88, step(d), { disabled: few }); c.fillStyle = few ? '#75594c' : p.hot === id ? '#fff' : C.text; c.beginPath(); c.moveTo(x + 45 + d * 17, y + 44); c.lineTo(x + 45 - d * 13, y + 22); c.lineTo(x + 45 - d * 13, y + 66); c.fill(); });
+    p.button('who', '', 152, y, 456, 88, () => { listing = true; }, { disabled: !L.length || few && now === null }); p.text(who ? who.name : 'NOBODY HERE YET', 380, y + (who ? 33 : 44), 33, who ? C.text : '#75594c', 'center', 420); if (who) p.text(few && now === null ? 'NOBODY ELSE IS HERE' : [place(who), 'TAP FOR THE LIST'].filter(Boolean).join('  •  '), 380, y + 68, 19, C.dim, 'center', 420);
+  };
+  /** Everybody there is, one button each. */
+  const lineup = (L, now, set) => {
+    p.text('TAP A PLAYER', 380, 150, 28, C.dim, 'center', 660); const two = L.length > 8, rows = two ? Math.ceil(L.length / 2) : L.length, h = Math.min(80, Math.floor(676 / rows) - 8), w = two ? 324 : 660;
+    L.forEach((o, i) => { const x = 50 + (two && i >= rows ? 336 : 0), y = 178 + i % rows * (h + 8), at = place(o), on = o.id === now; p.button('pl' + (o.id ?? 'me'), '', x, y, w, h, () => { set(o.id); listing = false; note = ''; }, { stroke: on ? C.good : undefined }); p.text(o.name + (on ? ' ✓' : ''), x + 22, y + h * (at ? .36 : .5), Math.min(33, h * .46), on ? C.good : C.text, 'left', w - 44); if (at) p.text(at, x + 22, y + h * .77, Math.min(20, h * .32), C.dim, 'left', w - 44); });
+    p.button('back', '‹ BACK', 50, 868, 240, 74, () => { listing = false; }, { size: 32, col: C.blood });
+  };
+  /** You and the others. The choice falls back to you when that player is gone, and says so. */
+  const people = all => {
+    const o = net.others(), L = [{ id: null, name: `${net.name} (YOU)` }, ...o, ...(all && o.length ? [{ id: -1, name: 'EVERYBODY' }] : [])]; if (room !== net.code) { room = net.code; whom = null; } if (whom === -1 && !all) whom = null;
+    const who = L.find(x => x.id === whom); if (who) called = who.name; else { whom = null; note = `${called} IS GONE. IT IS YOU AGAIN`; p.wait = .8; } return L;
+  };
   const act = kind => {
-    const list = net.others(); if (!list.some(o => o.id === target)) target = list[0]?.id ?? null; const who = list.find(o => o.id === target);
+    const list = net.others(); if (!list.some(o => o.id === target)) { if (target !== null && called) { note = `${called} IS GONE. CHECK WHO IT IS NOW`; p.wait = .8; } target = list[0]?.id ?? null; } const who = list.find(o => o.id === target); called = who?.name || ''; if (listing && who) return lineup(list, target, id => { target = id; });
     if (typing) { p.text('REASON', 50, 158, 28, C.dim); p.field(50, 186, 660, 84, C.blood); p.text((reason || '') + '|', 74, 230, 32, C.text, 'left', 610); keys(p, 330, k => { if (k === '\n') typing = false; else if (k === '<') reason = reason.slice(0, -1); else if (reason.length < 40) reason += k; }); return; }
-    p.text('TARGET PLAYER', 50, 156, 28, C.dim); const n = list.findIndex(o => o.id === target);
-    p.button('prev', '‹', 50, 182, 90, 88, () => { if (list.length) target = list[(n - 1 + list.length) % list.length].id; }, { size: 50 }); p.button('who', who ? who.name : 'NOBODY HERE YET', 152, 182, 456, 88, () => {}, { size: 34, disabled: !who }); p.button('next', '›', 620, 182, 90, 88, () => { if (list.length) target = list[(n + 1) % list.length].id; }, { size: 50 });
+    p.text('TARGET PLAYER', 50, 156, 28, C.dim); chooser(182, list, target, id => { target = id; });
     p.text('REASON', 50, 316, 28, C.dim); p.button('reason', reason || 'TAP TO TYPE', 50, 342, 660, 88, () => { typing = true; }, { align: 'left', size: 32, col: reason ? C.text : C.dim });
     let y = 478; if (kind === 'ban') { p.text('BAN LENGTH', 50, y, 28, C.dim); p.button('days', `${days} DAY${days > 1 ? 'S' : ''}  ${pick ? '▴' : '▾'}`, 50, y + 26, 660, 80, () => { pick = !pick; }, { size: 34 }); y += 126; if (pick) for (let d = 1; d <= 5; d++) p.button('d' + d, String(d), 50 + (d - 1) * 134, y, 124, 80, () => { days = d; pick = false; }, { fill: d === days ? C.pick : undefined }); }
-    if (!pick) { const can = net.role === 'host' && who; p.button('go', kind === 'ban' ? 'CONFIRM BAN' : 'CONFIRM KICK', 50, 716, 660, 104, () => { const name = who.name; if (net.kick(who.id, reason.trim(), kind === 'ban' ? days : 0)) { note = `${name} ${kind === 'ban' ? `BANNED FOR ${days}D` : 'KICKED'}`; reason = ''; target = null; } }, { size: 42, fill: C.kill, disabled: !can }); p.text(note || (net.role === 'client' ? 'ONLY THE HOST CAN DO THIS' : net.role === 'solo' ? 'HOST A ROOM FIRST' : ''), 380, 676, 26, note ? C.good : C.dim, 'center', 660); }
+    if (!pick) { const can = net.role === 'host' && who; p.button('go', kind === 'ban' ? 'CONFIRM BAN' : 'CONFIRM KICK', 50, 716, 660, 104, () => { const name = who.name; if (net.kick(who.id, reason.trim(), kind === 'ban' ? days : 0)) { note = `${name} ${kind === 'ban' ? `BANNED FOR ${days}D` : 'KICKED'}`; reason = ''; target = null; called = ''; } }, { size: 42, fill: C.kill, disabled: !can }); p.text(note || (net.role === 'client' ? 'ONLY THE HOST CAN DO THIS' : net.role === 'solo' ? 'HOST A ROOM FIRST' : ''), 380, 676, 26, note ? C.good : C.dim, 'center', 660); }
   };
   const coins = () => {
-    const list = [{ id: net.me, name: `${net.name} (YOU)` }, ...net.others()]; if (!list.some(o => o.id === target)) target = net.me; const n = list.findIndex(o => o.id === target), who = list[n], step = d => () => { target = list[(n + d + list.length) % list.length].id; note = ''; }, give = g => () => { note = admin.coins(who.id, g); };
-    if (typing) { p.text(`HOW MANY COINS? UP TO ${GIFT.toLocaleString('en-US')}`, 50, 158, 28, C.dim, 'left', 660); p.field(50, 186, 660, 100, C.blood); p.text((amount || '') + '|', 380, 238, 54, C.text, 'center', 610); keys(p, 330, k => { if (k === '\n') { typing = false; if (goodGift(+amount)) note = admin.coins(who.id, { n: +amount }); amount = ''; } else if (k === '<') amount = amount.slice(0, -1); else amount = String(Math.min(GIFT, +(amount + k))); }, { rows: ['12345', '67890'], h: 110, noSpace: true, done: 'GIVE' }); return; }
-    p.text('PLAYER', 50, 150, 28, C.dim); p.button('prev', '‹', 50, 174, 90, 88, step(-1), { size: 50 }); p.button('who', who.name, 152, 174, 456, 88, () => {}, { size: 32 }); p.button('next', '›', 620, 174, 90, 88, step(1), { size: 50 });
-    p.text(who.id === net.me ? `YOU HAVE ${admin.purse()} COINS` : 'GIVE COINS', 50, 306, 28, C.dim); [100, 1000, 10000].forEach((c, i) => p.button('n' + c, '+' + c.toLocaleString('en-US'), 50 + i * 224, 336, 212, 96, give({ n: c }), { size: 34, col: C.gold })); p.button('type', 'TYPE AN AMOUNT', 50, 448, 660, 88, () => { typing = true; amount = ''; }, { size: 34 });
+    const list = people(false), id = whom ?? net.me, give = g => () => { note = admin.coins(id, g); }; if (listing) return lineup(list, whom, x => { whom = x; });
+    if (typing) { p.text(`HOW MANY COINS? UP TO ${GIFT.toLocaleString('en-US')}`, 50, 158, 28, C.dim, 'left', 660); p.field(50, 186, 660, 100, C.blood); p.text((amount || '') + '|', 380, 238, 54, C.text, 'center', 610); keys(p, 330, k => { if (k === '\n') { typing = false; if (goodGift(+amount)) note = admin.coins(id, { n: +amount }); amount = ''; } else if (k === '<') amount = amount.slice(0, -1); else amount = String(Math.min(GIFT, +(amount + k))); }, { rows: ['12345', '67890'], h: 110, noSpace: true, done: 'GIVE' }); return; }
+    p.text('PLAYER', 50, 150, 28, C.dim); chooser(174, list, whom, x => { whom = x; });
+    p.text(whom === null ? `YOU HAVE ${admin.purse()} COINS` : 'GIVE COINS', 50, 306, 28, C.dim); [100, 1000, 10000].forEach((c, i) => p.button('n' + c, '+' + c.toLocaleString('en-US'), 50 + i * 224, 336, 212, 96, give({ n: c }), { size: 34, col: C.gold })); p.button('type', 'TYPE AN AMOUNT', 50, 448, 660, 88, () => { typing = true; amount = ''; }, { size: 34 });
     p.text('INFINITE COINS', 50, 582, 28, C.dim); p.button('inf', 'GIVE', 50, 610, 324, 96, give({ inf: true }), { size: 38, col: C.gold }); p.button('noinf', 'TAKE AWAY', 386, 610, 324, 96, give({ inf: false }), { size: 38 }); p.text(note, 380, 770, 28, C.good, 'center', 660);
   };
   const apes = () => {
@@ -69,26 +86,29 @@ export function coolskiMenu(state, net, round, admin) {
   const flip = k => () => { state[k] = !state[k]; };
   const swap = (k, o) => () => { state[k] = !state[k]; if (state[k]) state[o] = false; };
   const teleport = () => {
-    const list = [{ id: net.me, name: `${net.name} (YOU)` }, ...net.others()]; if (list.length > 1) list.push({ id: -1, name: 'EVERYBODY' }); if (!list.some(o => o.id === whom)) whom = net.me; const n = list.findIndex(o => o.id === whom), who = list[n], mine = whom === net.me, step = d => () => { whom = list[(n + d + list.length) % list.length].id; note = ''; };
-    p.text('WHO', 50, 148, 28, C.dim); p.button('prev', '‹', 50, 170, 90, 88, step(-1), { size: 50 }); p.button('who', who.name, 152, 170, 456, 88, () => {}, { size: 32 }); p.button('next', '›', 620, 170, 90, 88, step(1), { size: 50 });
+    const list = people(true), mine = whom === null; if (listing) return lineup(list, whom, x => { whom = x; });
+    p.text('WHO', 50, 148, 28, C.dim); chooser(170, list, whom, x => { whom = x; });
     p.text('WHERE', 50, 286, 28, C.dim); PLACES.forEach(([k, l], i) => { const here = mine && admin.area() === k && !SPOTS[k], last = i === PLACES.length - 1; p.button('to' + k, here ? l + ' ✓' : l, 50 + (i % 2) * 336, 306 + (i >> 1) * 75, last ? 660 : 324, 66, () => { if (mine) admin.visit(k); else note = admin.send(whom, k); }, { size: 27, col: here ? C.good : k === 'lounge' || k === 'school' ? C.gold : C.text }); });
     p.text(note || 'JUST THE MAP: NO ROUND STARTS', 380, 845, 25, note ? C.good : C.dim, 'center', 660);
   };
   p.draw = () => {
     if (page === 'home') { p.title('COOLSKI MENU'); [['kick', 'KICK'], ['ban', 'BAN'], ['teleport', 'TELEPORT'], ['apes', 'APES'], ['coins', 'COINS'], ['other', 'OTHER'], ['monster', 'BECOME MONSTER'], ['models', 'PLAYER MODELS'], ['sounds', 'SOUNDBOARD'], ['spawns', 'SPAWNS']].forEach(([k, l], i) => p.button(k, l, 50 + (i % 2) * 336, 148 + (i >> 1) * 126, 324, 112, go(k), { size: 38 })); p.text(net.role === 'host' ? `HOST  •  CODE ${net.code}` : net.role === 'client' ? `IN ROOM ${net.code}` : 'PLAYING SOLO', 380, 806, 30, C.dim, 'center'); const on = round.playing(); if (on) p.button('leave', admin.touring() ? 'LEAVE MAP' : 'LEAVE ROUND', 50, 850, 270, 80, round.leave, { size: 34, fill: C.kill }); p.button('rank', 'BADGE', on ? 332 : 50, 850, on ? 180 : 324, 80, go('rank'), { size: 34 }); p.button('close', 'CLOSE', on ? 524 : 386, 850, on ? 186 : 324, 80, () => { p.mesh.visible = false; }, { size: 34, col: C.blood }); }
     if (page === 'rank') { p.title(admin.rank() ? 'YOUR BADGE' : 'WHO ARE YOU?'); ranks(); if (admin.rank()) back(); }
-    if (page === 'kick') { p.title('KICK'); act('kick'); back(); }
-    if (page === 'ban') { p.title('BAN'); act('ban'); back(); }
-    if (page === 'teleport') { p.title('TELEPORT'); teleport(); back(); }
+    if (page === 'kick') { p.title('KICK'); act('kick'); }
+    if (page === 'ban') { p.title('BAN'); act('ban'); }
+    if (page === 'teleport') { p.title('TELEPORT'); teleport(); }
     if (page === 'apes') { p.title('APES'); apes(); back(); }
-    if (page === 'coins') { p.title('COINS'); coins(); back(); }
+    if (page === 'coins') { p.title('COINS'); coins(); }
+    if (!listing && ['kick', 'ban', 'teleport', 'coins'].includes(page)) back();
     if (page === 'models') { p.title('PLAYER MODELS'); models(); back(); }
     if (page === 'sounds') { p.title('SOUNDBOARD'); sounds(); back(); }
     if (page === 'spawns') { p.title('SPAWNS'); spawns(); back(); }
     if (page === 'other') { p.title('OTHER'); OTHER.forEach(([id, l, k, note], i) => p.toggle(id, l, 132 + i * 80, state[k], flip(k), { h: 74, size: 31, note: note.replace('LEFT STICK', pads.name('left').slice(4)) })); back(); }
     if (page === 'monster') { lurker(p.x, 540, 850, 62); p.title('BECOME MONSTER'); [['blades', 'BECOME BLADES', 'SWING TO SLICE. HOLD TRIGGER TO CUT YOURSELF', swap('blades', 'spear')], ['spear', 'SPEAR', 'STAB TO SKEWER. PULL BACK FAST TO DROP', swap('spear', 'blades')], ['hurt', 'HURT PLAYERS', 'WHAT WORKS ON APES WORKS ON PLAYERS TOO', flip('hurt')], ['slam', 'SLAM', 'GRAB AN APE OR PLAYER. WALLS AND FLOORS KILL THEM', flip('slam')]].forEach(([k, l, note, f], i) => p.toggle(k, l, 142 + i * 164, state[k], f, { h: 146, size: 46, note })); back(); }
   };
-  if (faces) faces.onload = () => p.refresh(); p.home = () => go(admin.rank() ? 'home' : 'rank')(); return p;
+  /** Where everybody is changes while you look at it. */
+  p.stale = () => { if (!['kick', 'ban', 'teleport', 'coins'].includes(page)) return false; const now = [null, ...net.others().map(o => o.id)].map(id => place({ id })).join(), was = p.seen; p.seen = now; return was !== undefined && was !== now; };
+  if (faces) faces.onload = () => p.refresh(); p.home = () => { whom = target = null; go(admin.rank() ? 'home' : 'rank')(); }; return p;
 }
 
 export function lobbyBoard(net, prefs) {

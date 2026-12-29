@@ -139,14 +139,16 @@ const area = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[
 const inside = (q, p) => { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > q[1]) !== (p[j][1] > q[1]) && q[0] < (p[j][0] - p[i][0]) * (q[1] - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) r = !r; return r; };
 
 /** The cut through a whole body part: everything inside the outermost skin, with the true distance to
- *  that skin. Skin comes in overlapping pieces, and may have an opening in it. */
-export function skinFace(segs, n, { wall = .02, made = MADE.limb } = {}) {
+ *  that skin. Skin comes in overlapping pieces, and may have an opening in it. apart: every piece
+ *  gets a face of its own, because they move: fingers. */
+export function skinFace(segs, n, { wall = .02, made = MADE.limb, apart = false } = {}) {
   if (!segs.length) return null;
   const [u, v] = plane(n), s = soup(), flat = p => [dot(p, u), dot(p, v)], groups = [];
   for (const g of loops(segs)) { const p = g.map(([a, b]) => [flat(a), flat(b)]), box = [1e9, 1e9, -1e9, -1e9]; for (const e of p) for (const q of e) { box[0] = Math.min(box[0], q[0]); box[1] = Math.min(box[1], q[1]); box[2] = Math.max(box[2], q[0]); box[3] = Math.max(box[3], q[1]); } groups.push({ p, box }); }
-  for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) { const a = groups[i].box, b = groups[j].box; if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) { groups[i] = { p: [...groups[i].p, ...groups[j].p], box: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] }; groups.splice(j, 1); j = i; } }
-  const h = dot(n, segs[0][0]), to3 = q => add(add(add([0, 0, 0], u, q[0]), v, q[1]), n, h), DEEP = [0, .0010, .0030, .0080, .0135, .024];
+  if (!apart) for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) { const a = groups[i].box, b = groups[j].box; if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) { groups[i] = { p: [...groups[i].p, ...groups[j].p], box: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] }; groups.splice(j, 1); j = i; } }
+  const size = g => (g.box[2] - g.box[0]) * (g.box[3] - g.box[1]); if (apart) groups.sort((a, b) => size(b) - size(a)); const h0 = dot(n, segs[0][0]); let h = h0, nth = 0; const to3 = q => add(add(add([0, 0, 0], u, q[0]), v, q[1]), n, h), DEEP = [0, .0010, .0030, .0080, .0135, .024];
   for (const { p } of groups) {
+    if (apart) h = h0 + .0012 * nth / (nth++ + 4); // where two of them overlap, the smaller one is on top
     let l = 0; const c = [0, 0]; for (const [a, b] of p) { const w = Math.hypot(a[0] - b[0], a[1] - b[1]); l += w; c[0] += (a[0] + b[0]) / 2 * w; c[1] += (a[1] + b[1]) / 2 * w; } if (l < .004) continue; c[0] /= l; c[1] /= l;
     const angles = [...p.flatMap(e => e.map(q => Math.atan2(q[1] - c[1], q[0] - c[0]))), ...Array.from({ length: 24 }, (_, i) => -Math.PI + (i + .5) / 24 * 2 * Math.PI)].sort((a, b) => a - b).filter((a, i, A) => !i || a - A[i - 1] > .02);
     const far = angles.map(t => { const x = Math.cos(t), y = Math.sin(t); let f = 0; for (const [a, b] of p) { const ax = a[0] - c[0], ay = a[1] - c[1], dx = b[0] - a[0], dy = b[1] - a[1], q = x * dy - y * dx; if (Math.abs(q) < 1e-9) continue; const r = (ax * dy - ay * dx) / q, k = (ax * y - ay * x) / q; if (r > 0 && k >= -1e-3 && k <= 1.001) f = Math.max(f, r); } return f; });

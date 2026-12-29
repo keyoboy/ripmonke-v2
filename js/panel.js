@@ -31,10 +31,10 @@ export class Panel {
   }
   at(lx, ly) { const px = (lx / this.sx + .5) * this.w, py = (.5 - ly / this.sy) * this.h; return this.items.find(i => px >= i.x && px <= i.x + i.w && py >= i.y && py <= i.y + i.h) || null; }
   press(it) { if (!it || this.wait > 0) return false; this.wait = .16; it.fn(); this.refresh(); return true; }
-  /** Finger tips in world space. Fires once when a tip goes through the front of the panel. */
+  /** Finger tips in world space. Fires once when a tip goes through the front of the panel. Nobody's hand is perfectly still, so it has to come back a little further than it went before it can press again. */
   poke(tips, dt) {
     this.wait = Math.max(0, this.wait - dt); if (!this.shown()) return -1; let hot = null, fired = -1; this.mesh.updateWorldMatrix(true, false); const inv = this.mesh.matrixWorld.clone().invert();
-    tips.forEach((t, i) => { if (!t) { this.armed[i] = true; return; } const p = t.clone().applyMatrix4(inv); if (Math.abs(p.x) > this.sx / 2 + .03 || Math.abs(p.y) > this.sy / 2 + .03 || Math.abs(p.z) > .12) { this.armed[i] = p.z > 0; return; } const it = this.at(p.x, p.y); if (it) hot = it.id; if (p.z > .016) this.armed[i] = true; else if (this.armed[i] && p.z > -.09) { this.armed[i] = false; if (this.press(it)) fired = i; } });
+    tips.forEach((t, i) => { if (!t) { this.armed[i] = true; return; } const p = t.clone().applyMatrix4(inv); if (Math.abs(p.x) > this.sx / 2 + .03 || Math.abs(p.y) > this.sy / 2 + .03 || Math.abs(p.z) > .12) { this.armed[i] = p.z > 0; return; } const it = this.at(p.x, p.y); if (it) hot = it.id; if (p.z > .027) this.armed[i] = true; else if (p.z < .016 && this.armed[i] && p.z > -.09) { this.armed[i] = false; if (this.press(it)) fired = i; } });
     if (hot !== this.hot) { this.hot = hot; this.refresh(); } return fired;
   }
   shown() { let o = this.mesh; while (o) { if (!o.visible) return false; if (!o.parent) return o.isScene === true; o = o.parent; } return false; }

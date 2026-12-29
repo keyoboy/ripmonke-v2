@@ -4,6 +4,7 @@
 import * as T from '../vendor/three.module.js';
 import { COLORS } from './ape.js';
 import { MADE } from './meat.js';
+import { plain, plainFur, RAW } from './meanwhile.js';
 
 export const MAXW = 17;
 const uT = { value: 0 }, uN = { value: null }, NAMES = Object.entries(MADE).map(([k, v]) => `#define M_${k.toUpperCase()} ${v}`).join('\n');
@@ -95,13 +96,15 @@ const INSIDE = `
  { float b = smoothstep(.56,.80,blot)*film; c = mix(c, vec3(.17,.001,.004), min(b*.66, .9)); wet = (wet + b*.7)*shade; }
  high *= .5; diffuseColor.rgb = c*shade*(shade*.5 + .5);`;
 
+/** Where a point is on a straight hand: `rest` has it for the hands of players, whose fingers bend. Everything else goes without, and then a graphics card reads zeros, or what somebody left there. */
+const UNBENT = '(dot(rest, rest) > .001 && dot(rest, rest) < 1.5 ? rest : position)';
 /** For everything under the skin. rest: the mesh moves its points itself and says in `rest` where they belong. */
 export function goreMaterial({ rest = false, crowd = false, seeds = false } = {}) {
-  const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 58, specular: 0x5c4440, side: T.DoubleSide }); noise(); // seeds: skin that tears open where `hole` says so
+  const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 58, specular: 0x5c4440, side: T.DoubleSide }), bent = !rest && !crowd; noise(); if (!crowd) m.meanwhile = plain(RAW); // seeds: skin that tears open where `hole` says so
   m.onBeforeCompile = s => {
     s.uniforms.uN = uN; s.uniforms.uT = uT;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform float uT; ${rest ? 'attribute vec3 rest;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n vG = ${rest ? 'rest' : crowd ? 'position + float(gl_InstanceID)*vec3(.371,.173,.733)' : 'position'}; vS = uv;`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform float uT; ${rest || bent ? 'attribute vec3 rest;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n vG = ${rest ? 'rest' : crowd ? 'position + float(gl_InstanceID)*vec3(.371,.173,.733)' : UNBENT}; vS = uv;`)
       // loose strips hang down in the world however the piece is turned, and sway a little
       .replace('#include <project_vertex>', `#include <project_vertex>${rest || crowd ? '' : `\n if (int(uv.y + .5) == M_STRAND || int(uv.y + .5) == M_WIRE) { mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.7 + position.x*90.)*uv.x*.16, -uv.x, cos(uT*2.3 + position.z*90.)*uv.x*.16, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }`}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform sampler3D uN;`)
@@ -149,13 +152,13 @@ const METAL = `
 
 /** Fur that shows bruises, blood and split skin around wound points, and raw flesh when seen from inside. shape: see SHAPES in ape.js. */
 export function furMaterial(map, wounds, color = 0, shape = 0) {
-  const m = new T.MeshLambertMaterial({ map: shape === 1 ? null : map, side: T.DoubleSide }); noise(); const coat = COAT[shape];
+  const m = new T.MeshLambertMaterial({ map: shape === 1 ? null : map, side: T.DoubleSide }); noise(); const coat = COAT[shape]; m.meanwhile = plainFur(map, color, shape);
   const w = Array.from({ length: MAXW }, () => new T.Vector4(0, -99, 0, 0)), ways = Array.from({ length: MAXW }, () => new T.Vector4(0, 1, 0, 0)), n = { value: 0 }, soak = { value: new T.Vector4(0, -99, 0, 0) }, raw = { value: new T.Vector4(0, 0, 0, 0) };
   const dye = new T.Vector4(0, 0, 0, 0); if (COLORS[color]) { const c = new T.Color(COLORS[color]); dye.set(c.r, c.g, c.b, 1); }
   Object.assign(m.userData, { w, ways, n, soak, raw }); // ways: which way the skin splits, and when it happened setWounds(m, wounds);
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { wounds: { value: w }, ways: { value: ways }, many: n, soak, raw, dye: { value: dye }, uN, uT });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uT; attribute vec4 color;' + (coat && 'varying vec4 vMade;')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;' + (coat && 'vMade = vec4(uv.y, color.rgb);')) // rags of skin hang down, see meat.js
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uT; attribute vec4 color; attribute vec3 rest;' + (coat && 'varying vec4 vMade;')).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = ${UNBENT};` + (coat && 'vMade = vec4(uv.y, color.rgb);')) // rags of skin hang down, see meat.js
       .replace('#include <project_vertex>', '#include <project_vertex>\n if (color.a < .999) { float sag = (1. - color.a)*.06375; mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.1 + position.x*50.)*sag*.14, -sag, cos(uT*1.8 + position.z*50.)*sag*.14, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int many; uniform vec4 soak, raw, dye; uniform float uT; uniform sampler3D uN;${coat && ' varying vec4 vMade;'}
@@ -201,7 +204,7 @@ vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; b
  }
  wet = max(wet, slick);`).replace('#include <normal_fragment_maps>', BUMP.replace('{', 'if (hurt) {')).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n if (wet > 0.) {${SHINE(true, 'totalEmissiveRadiance')}\n }${shape === 2 ? METAL : ''}${coat && '\n totalEmissiveRadiance += glow*(1. - min(1., max(0., wet - slick)));'}`);
   };
-  m.customProgramCacheKey = () => 'fur7' + (coat && shape); return m;
+  m.customProgramCacheKey = () => 'fur8' + (coat && shape); return m;
 }
 /** list: [x, y, z, radius], newest last. A radius below 0 is a bruise. */
 export function setWounds(m, list) {
