@@ -41,7 +41,7 @@ export class Gate {
 
 export class Mines extends Level {
   /** C: the caves they belong to. */
-  constructor(C) { super(C, LOWER, 'assets/abyss.bin', 6.43e6); this.idle = 0; this.pull = [null, null]; this.grip = [true, true]; this.calm = 0; this.open = false; this.t = 99; this.pick = new Pick(this); this.boulder = new Boulder(this); }
+  constructor(C) { super(C, LOWER, 'assets/abyss.bin', 6.41e6); this.idle = 0; this.pull = [null, null]; this.grip = [true, true]; this.calm = 0; this.open = false; this.t = 99; this.pick = new Pick(this); this.boulder = new Boulder(this); }
   /** A new room, or alone again. */
   reset() {
     const { net, me, players } = this.G; this.open = false; this.t = 99; this.boulder.reset(); this.C.ores.reset(); this.rules = net.role === 'client' ? null : new MineRules({ emit: m => { net.cast(m); this.hear(m); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), here: () => this.C.crowd() }); if (this.rules) this.C.ores.plant(this.rules.seed);

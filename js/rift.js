@@ -22,7 +22,7 @@ const LOST = 1.3, SIGHT = 78;
 export const buoy = d => 1.015 + .185 * Math.max(0, Math.min(1, (4 - d) / 2.5));
 
 export class Rift extends Level {
-  constructor(C) { super(C, RIFT, 'assets/rift.bin', 1.104e7); this.lost = 0; this.airs = new Map(); this.dusts = new Map(); this.seen = new Set(); this.next = 0; this.loud = FALLS.map(f => { const [x, z] = lands(f); return { p: V(x, STILL + BASE + .5, z) }; }); }
+  constructor(C) { super(C, RIFT, 'assets/rift.bin', 1.098e7); this.lost = 0; this.airs = new Map(); this.dusts = new Map(); this.seen = new Set(); this.next = 0; this.loud = FALLS.map(f => { const [x, z] = lands(f); return { p: V(x, STILL + BASE + .5, z) }; }); }
   /** Until it is there, the tunnel ends in the bend. */
   bar() { if (this.whole || this.shut) return; const { phys } = this.G, a = Math.atan2(SEAM.to[0], SEAM.to[1]); this.shut = phys.addBox(BEND, [2.7, 2.4, .12], new T.Quaternion().setFromAxisAngle(UP, a)); const b = this.board = sign('THE RIFT', '', '#4fd8ff', 1.5); b.position.copy(BEND).add(V(-SEAM.to[0] * .2, .25, -SEAM.to[1] * .2)); b.rotation.y = a + Math.PI; b.material.color.setScalar(.8); this.C.g.add(b); }
   ready() { if (this.shut) { this.G.phys.remove(this.shut); this.board.removeFromParent(); this.shut = null; } this.C.A.footing('caves', BASE + STILL, at(SMOKE[0].at)); }
