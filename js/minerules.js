@@ -3,6 +3,7 @@
 import { Vector3, Quaternion, Euler } from '../vendor/three.module.js';
 import { BASE } from './caveplan.js';
 import { SAUCER, HATCH, LEVERS, PIT, BOULDER, PRINTS } from './abyssplan.js';
+import { inWay } from './riftplan.js';
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
 /** Hits until a vein breaks, seconds between two hits, seconds until it has grown back (the last of them you see it grow), and how far from it your head may be. */
@@ -26,8 +27,8 @@ export const SHOVE = { hold: 1.4, near: .20, stay: .32 };
 export const prints = PRINTS.map(L => L.map(o => V(PIT.x + o.p[0], PIT.y + BOULDER.up + o.p[1] + BASE, PIT.z + o.p[2])));
 /** Do these two hands lie on pair k? Either way round. */
 export const presses = (hands, k, r = SHOVE.near) => { const [a, b] = prints[k], [p, q] = hands.map(h => h.p); return (p.distanceTo(a) < r && q.distanceTo(b) < r) || (p.distanceTo(b) < r && q.distanceTo(a) < r); };
-/** Is somebody whose head is at p down in the pit? */
-export const inPit = p => Math.hypot(p.x - PIT.x, p.z - PIT.z) < PIT.wide + .4 && p.y < PIT.y + BASE - .9 && p.y > PIT.low + BASE - 2;
+/** Is somebody whose head is at p down in the pit, or on the way up to it from the Rift? */
+export const inPit = p => (Math.hypot(p.x - PIT.x, p.z - PIT.z) < PIT.wide + .4 && p.y < PIT.y + BASE - .9 && p.y > PIT.low + BASE - 2) || (p.z > -91 && inWay(p.x, p.y - BASE, p.z, .6));
 /** How long it rocks in its hollow until it lies still. */
 export const ROCK = 2.4;
 /** t seconds after it was pushed: how far it has rolled (metres), where its middle is, and how far it has turned (radians). */

@@ -1,13 +1,15 @@
 // The caves under the giant tree while somebody is in them: loading them, the air and the light, water and lava, the mine train, the
 // two keycards and the blast door, and the key to the third level. What the caves look like is in caveview.js, what is allowed in
-// caverules.js, and what there is in the third level in mines.js.
+// caverules.js, what there is in the third level in mines.js, and what in the Nerite Rift under that in rift.js.
 import * as T from '../vendor/three.module.js';
 import { BASE, DROP, TREE, LAVA, HOLE, OPEN, FALLS, DOOR, GATE, CARDS, lands } from './caveplan.js';
 import { SEA, STREAMS, deepIn, partOf } from './abyssplan.js';
+import { SEAM, surface, melt as glow, riftIn } from './riftplan.js';
 import { CaveView, UPPER, LAKES, HOT as FIRE } from './caveview.js';
 import { look } from './cavelook.js';
 import { bring } from './cavefile.js';
 import { Mines, Gate } from './mines.js';
+import { Rift } from './rift.js';
 import { SHIP } from './minerules.js';
 import { CaveRules, HOME, SLOT, NECK, HISS, SLIDE, ajar, lies, hatAt, reader, bell } from './caverules.js';
 import { Train, plates, whereabouts, stand, LINK } from './train.js';
@@ -34,15 +36,15 @@ export function filmic([r, g, b], out = new T.Color()) {
 }
 /** How high the water stands around a point in the world, or null where there is none. */
 const ROW = 1.3; // metres a second: from there on a hand in the water is a stroke you hear and feel
-export function seaAt(p) { const y = p.y - BASE; for (const [h, a, b, c, d] of LAKES) if (p.x > a && p.x < b && p.z > c && p.z < d && y < h + 2 && y > h - 14) return h + BASE; return null; }
+export function seaAt(p) { const y = p.y - BASE; if (riftIn(p.x, y, p.z)) { const h = surface(p.x, y, p.z); return y < h + 2 ? h + BASE : null; } for (const [h, a, b, c, d] of LAKES) if (p.x > a && p.x < b && p.z > c && p.z < d && y < h + 2 && y > h - 14) return h + BASE; return null; }
 /** The same for lava. */
-export function lavaAt(p) { const y = p.y - BASE; for (const [h, a, b, c, d] of FIRE) if (p.x > a - 1 && p.x < b + 1 && p.z > c - 1 && p.z < d + 1 && y > h - 8 && y < h + 22) return h + BASE; return null; }
+export function lavaAt(p) { const y = p.y - BASE; if (riftIn(p.x, y, p.z)) { const h = glow(p.x, y, p.z); return h === null ? null : h + BASE; } for (const [h, a, b, c, d] of FIRE) if (p.x > a - 1 && p.x < b + 1 && p.z > c - 1 && p.z < d + 1 && y > h - 8 && y < h + 22) return h + BASE; return null; }
 
 export class Caves {
   /** A: the arena they belong to. */
   constructor(A) {
-    const G = this.G = A.g; this.A = A; this.g = new T.Group(); this.g.visible = false; G.scene.add(this.g); this.view = new CaveView(this.g, UPPER); this.train = new Train(); this.gate = false; this.gt = 99; this.gateway = new Gate(this); this.mines = new Mines(this); this.phase = 'none'; this.got = 0; this.whole = false;
-    this.floor = BASE + SEA - 12; this.rough = true; this.changed = 0; this.bg = 0; this.fog = .012; this.seat = -1; this.wet = 0; this.vy = 0; this.trail = []; this.minded = 0; this.grip = [false, false]; this.calm = {}; this.told = new Set(); this.heads = new Map(); this.air = new T.Vector4(...AIR.deep); this.stood = null; this.alarm = 0;
+    const G = this.G = A.g; this.A = A; this.g = new T.Group(); this.g.visible = false; G.scene.add(this.g); this.view = new CaveView(this.g, UPPER); this.train = new Train(); this.gate = false; this.gt = 99; this.gateway = new Gate(this); this.mines = new Mines(this); this.rift = new Rift(this); this.phase = 'none'; this.got = 0; this.whole = false;
+    this.floor = BASE - 300; this.rough = true; this.changed = 0; this.bg = 0; this.fog = .012; this.seat = -1; this.wet = 0; this.vy = 0; this.trail = []; this.minded = 0; this.grip = [false, false]; this.calm = {}; this.told = new Set(); this.heads = new Map(); this.air = new T.Vector4(...AIR.deep); this.stood = null; this.alarm = 0;
     this.hemi = new T.HemisphereLight(0xffffff, 0x888888, Math.PI * 1.3); this.lamp = new T.DirectionalLight(0xffe2b8, .45); this.g.add(this.hemi, this.lamp, this.lamp.target); this.tub = (a, b, r) => this.inside(a, b, r); this.reset();
   }
   /** A new room, or alone again. Only whoever runs it has the rules. */
@@ -64,8 +66,8 @@ export class Caves {
     const { phys } = this.G, v = this.view; for (const _ of v.raise(bytes, image, fur)) { this.got = .6 + .3 * v.chunks.length / (v.head?.chunks.length || 1); yield; }
     image.close?.(); fur.close?.(); const n = v.hits.length; for (let i = 0; i < n; i++) { this.keep(...v.hits[i]); phys.addMesh(...v.hits[i]); v.hits[i] = null; this.got = .9 + .1 * i / n; yield; } v.hits = []; this.furnish(); yield; this.whole = true; this.changed++;
   }
-  /** ms: how long it may go on with that now. Says true once everything is there. The third level comes after it. */
-  build(ms = 4) { if (this.whole) this.mines.build(this.A.wish ? 12 : this.gate ? 6 : 3); else if (this.work) { const end = performance.now() + ms; do { if (this.work.next().done) { this.work = null; this.phase = 'whole'; } } while (this.work && performance.now() < end); } return this.whole; }
+  /** ms: how long it may go on with that now. Says true once everything is there. The third level comes after it, and the Rift after that. */
+  build(ms = 4) { if (this.whole) (this.mines.whole ? this.rift : this.mines).build(this.A.wish ? 12 : this.gate && !this.mines.whole ? 6 : 3); else if (this.work) { const end = performance.now() + ms; do { if (this.work.next().done) { this.work = null; this.phase = 'whole'; } } while (this.work && performance.now() < end); } return this.whole; }
   /** Everything that moves. */
   furnish() {
     const { phys } = this.G, v = this.view, S = v.head.spots, at = ([x, y, z], up = 0) => V(x, y + BASE + up, z), hulls = plates(), door = ([x, y, z, a]) => portal(v.g, 'back', V(x, y + BASE, z), V(x + Math.sin(a), 0, z + Math.cos(a)), 0x4a4e58), mats = [];
@@ -76,10 +78,14 @@ export class Caves {
     this.steam = [-1, 1].map(s => add({ at: [DOOR.x + .5, DOOR.y + BASE + .3, DOOR.z + s * 1.5], box: [.1, .3, .2], n: 40, life: 2.4, size: [.10, .85], v: [1.5, .45, -s * .3], spread: .5, color: [.30, .33, .35], a: .42, once: true }));
     this.spray = add({ at: [0, 0, 0], box: [.18, .05, .18], n: 54, life: 1.1, size: [.10, .55], v: [0, 1.9, 0], spread: .9, g: 3.5, color: [.32, .50, .55], a: .5, once: true }, this.g); v.g.add(this.cap = this.top()); this.puff = add({ at: [0, 0, 0], box: [.1, .1, .1], n: 24, life: 1.6, size: [.08, .5], v: [0, 1.0, 0], spread: .3, color: [.12, .07, .05], a: .6, once: true }, this.g); this.chains = new Chains(); this.chains.hang(v.g, (v.head.ropes || []).map(([x, a, z, b]) => [x, a + BASE, z, b + BASE]), HALLS, (p, out) => v.light(p, out)); this.show();
   }
-  /** Is this point in the third level? */
-  deep(p) { return deepIn(p.x, p.y - BASE, p.z); }
+  /** Is this point in the Nerite Rift? */
+  rifted(p) { return riftIn(p.x, p.y - BASE, p.z); }
+  /** Is it in the third level? */
+  deep(p) { return deepIn(p.x, p.y - BASE, p.z) && !this.rifted(p); }
+  /** Is it so far down that nothing is there any more? */
+  fallen(p) { return p.y - BASE < (this.rift.whole && this.rifted(p) ? -285 : SEA - 8); }
   /** The level a point is in, for its light. */
-  around(p) { const M = this.mines.view; return M.whole && this.deep(p) ? M : this.view; }
+  around(p) { const M = this.mines.view, N = this.rift.view, low = this.rifted(p); return low && N.whole ? N : M.whole && (low || this.deep(p)) ? M : this.view; }
   lit(o, p = o.position, extra = 0) { this.around(p).lit(o, p, extra); }
   /** Where everything that moves is right now. */
   show() {
@@ -153,7 +159,7 @@ export class Caves {
   get rolling() { const p = this.train.at.ph; return p === 'down' || p === 'up'; }
   /** Once a frame, before anybody moves: the train goes on, and whoever sits in it goes along. */
   roll(dt) {
-    const { loco, input, players, limp } = this.G, X = this.train; look.uT.value += dt; this.time += dt; this.t += dt; this.gt += dt; this.mines.clock(dt); if (this.rules) this.time += (this.rules.time - this.time) * .1; X.tick(dt); for (const P of players.values()) if (P.ready && P.flags.cart >= 0) P.cur.along(X.carts[P.flags.cart]); if (!this.whole || this.A.area !== 'caves') return;
+    const { loco, input, players, limp } = this.G, X = this.train; look.uT.value += dt; this.time += dt; this.t += dt; this.gt += dt; this.mines.clock(dt); this.rift.clock(dt); if (this.rules) this.time += (this.rules.time - this.time) * .1; X.tick(dt); for (const P of players.values()) if (P.ready && P.flags.cart >= 0) P.cur.along(X.carts[P.flags.cart]); if (!this.whole || this.A.area !== 'caves') return;
     const c = this.seat >= 0 && !limp() && !loco.held ? X.carts[this.seat] : null; loco.cast = c && this.rolling ? this.tub : this.G.phys.cast; if (!c || !loco.lastHead || V().setFromMatrixPosition(c.step).distanceTo(V(0, 0, 0)) < 1e-7 && Math.abs(c.turn) < 1e-7) return;
     const head = loco.lastHead, to = head.clone().applyMatrix4(c.step), q = turn(c.turn); if (to.distanceTo(head) > 3) { this.seat = -1; loco.cast = this.G.phys.cast; return; } const rest = head.clone().sub(loco.offset); // from your feet to your head
     if (input.vr) { input.turn += c.turn; loco.tilt.premultiply(q).multiply(q.clone().invert()); rest.applyQuaternion(q); } else input.yaw += c.turn; loco.offset.copy(to).sub(rest); for (const h of loco.hands) for (const p of [h.last, h.pos]) if (p) { if (h.touching) p.applyMatrix4(c.step); else p.sub(head).applyQuaternion(q).add(to); } loco.lastHead = to; loco.vel.applyQuaternion(q);
@@ -177,9 +183,9 @@ export class Caves {
   /** How high it stands where you are: water, or lava for whom it does not hurt. */
   sea(p) { const s = this.whole && this.A.area === 'caves' ? seaAt(p) : null; if (s !== null || this.A.area !== 'caves' || !this.G.ward(this.G.net.me)) return s; const l = lavaAt(p); return l !== null && p.y < l + 2 ? l : null; }
   /** Good ground you stood on a moment ago. */
-  mind(dt, p) { if ((this.minded -= dt) > 0) return; this.minded = .5; const { loco, phys } = this.G; if (!(loco.grounded || loco.hands.some(h => h.touching)) || loco.wet || this.seat >= 0) return; const l = lavaAt(p); if (l !== null && p.y < l + .85) return; const d = phys.ground(p, 1.3); if (d === null) return; this.trail.push(p.clone()); if (this.trail.length > 4) this.trail.shift(); }
+  mind(dt, p) { if ((this.minded -= dt) > 0) return; this.minded = .5; const { loco, phys } = this.G; if (this.rift.whole && this.rifted(p)) { if (this.rift.safe(p)) { this.trail.push(p.clone()); if (this.trail.length > 4) this.trail.shift(); } return; } if (!(loco.grounded || loco.hands.some(h => h.touching)) || loco.wet || this.seat >= 0) return; const l = lavaAt(p); if (l !== null && p.y < l + .85) return; const d = phys.ground(p, 1.3); if (d === null) return; this.trail.push(p.clone()); if (this.trail.length > 4) this.trail.shift(); }
   melt() {
-    const { say, sound, buzz, turnTo, yaw, me } = this.G, S = this.view.head.spots.station2[0], to = this.trail[0] || (this.deep(me.head.p) && this.mines.whole ? this.mines.spawn().p : V(S[0], S[1] + BASE + .6, S[2])); this.puff.go(this.G.me.head.p, 2); this.A.flash(0xff2a00, 1); sound.play('sizzle'); sound.play('melt'); say('THE LAVA MELTED YOU!', 3); for (const i of [0, 1]) buzz(i, 1, 400); this.trail.length = 0; turnTo(yaw(), to); this.G.moved();
+    const { say, sound, buzz, turnTo, yaw, me } = this.G, S = this.view.head.spots.station2[0], to = this.trail[0] || (this.rift.whole && this.rifted(me.head.p) ? this.rift.spawn().p : this.deep(me.head.p) && this.mines.whole ? this.mines.spawn().p : V(S[0], S[1] + BASE + .6, S[2])); this.puff.go(this.G.me.head.p, 2); this.A.flash(0xff2a00, 1); sound.play('sizzle'); sound.play('melt'); say('THE LAVA MELTED YOU!', 3); for (const i of [0, 1]) buzz(i, 1, 400); this.trail.length = 0; turnTo(yaw(), to); this.G.moved();
   }
   /** Something falls into the water at p with this speed. */
   splash(p, v, own) { const { sound, fx, buzz } = this.G; if (v < 1.2) return; const y = seaAt(p); if (y === null) return; const at = V(p.x, y + .02, p.z); sound.play('splash', at, clamp(.25 + v / 13, .3, 1.7)); fx.splash(at, Math.min(80, Math.round(6 + v * 4)), clamp(1.2 + v * .2, 1.4, 6.5), y); if (v > 3) this.spray.go(at, clamp(v / 9, .5, 2.6)); if (own) for (const i of [0, 1]) buzz(i, clamp(v / 18, .2, 1), 120 + v * 12); }
@@ -223,37 +229,39 @@ export class Caves {
 
   // ---------------------------------------------------------------- every frame while you are here
   /** You came in or went out. */
-  here(on) { const { loco, sound, phys } = this.G; if (on) this.real(true); this.seat = -1; this.wet = 0; this.vy = 0; this.trail.length = 0; this.stood = null; this.told.clear(); loco.cast = phys.cast; loco.fall = on ? 30 : Infinity; this.mines.idle = 0; if (!on) { this.mines.pick.lose(); loco.water = null; loco.wet = 0; loco.under = false; sound.muffle(false); for (const n of ['wind', 'train', 'falls', 'lava', 'hum']) sound.drone(n, 'lowpass', 1, 0, 200); } }
-  zone(p) { const x = p.x, y = p.y - BASE, z = p.z; return deepIn(x, y, z) ? partOf(x, y, z) : y < -32 && x < 3.3 && z < -30 ? 'lab' : (x > 11 && z < -26 && y < -22) || (x > 12 && x < 37 && z > 10 && z < 80 && y < -12) ? 'lava' : x > 34 && z > -14 && y < -12 ? 'flood' : x < -34 && z < 14 ? 'geode' : 'deep'; }
+  here(on) { const { loco, sound, phys } = this.G; if (on) this.real(true); this.seat = -1; this.wet = 0; this.vy = 0; this.trail.length = 0; this.stood = null; this.told.clear(); loco.cast = phys.cast; loco.fall = on ? 30 : Infinity; loco.calm = false; this.mines.idle = 0; if (!on) { this.mines.pick.lose(); loco.water = null; loco.wet = 0; loco.under = false; sound.muffle(false); for (const n of ['wind', 'train', 'falls', 'lava', 'hum']) sound.drone(n, 'lowpass', 1, 0, 200); } }
+  zone(p) { const x = p.x, y = p.y - BASE, z = p.z; return this.rift.whole && riftIn(x, y, z) ? 'rift' : deepIn(x, y, z) ? partOf(x, y, z) : y < -32 && x < 3.3 && z < -30 ? 'lab' : (x > 11 && z < -26 && y < -22) || (x > 12 && x < 37 && z > 10 && z < 80 && y < -12) ? 'lava' : x > 34 && z > -14 && y < -12 ? 'flood' : x < -34 && z < 14 ? 'geode' : 'deep'; }
   breathe(dt, p) {
-    const { scene, me } = this.G, sea = seaAt(p), under = sea !== null && p.y < sea, z = this.zone(p), k = under ? 'sea' + LAKES.findIndex(l => l[0] + BASE === sea) : z, A = AIR[k], f = under !== this.was || !this.stood ? 1 : 1 - Math.exp(-dt * 1.4), a = this.air; this.was = under; this.stood = z; a.set(a.x + (A[0] - a.x) * f, a.y + (A[1] - a.y) * f, a.z + (A[2] - a.z) * f, a.w + (A[3] - a.w) * f); look.uFog.value.copy(a);
-    const c = filmic([a.x, a.y, a.z], this.haze ||= new T.Color()); if (scene.background?.isColor) scene.background.copy(c); if (scene.fog) { scene.fog.color.copy(c); scene.fog.density = a.w; } this.motes.be(under ? DUST.sea : DUST[z], dt);
+    const { scene, me } = this.G, sea = seaAt(p), under = sea !== null && p.y < sea, z = this.zone(p), N = z === 'rift' ? this.rift : null, A = N ? N.air(p, under) : AIR[under ? 'sea' + LAKES.findIndex(l => l[0] + BASE === sea) : z], f = under !== this.was || !this.stood ? 1 : 1 - Math.exp(-dt * 1.4), a = this.air; this.was = under; this.stood = z; a.set(a.x + (A[0] - a.x) * f, a.y + (A[1] - a.y) * f, a.z + (A[2] - a.z) * f, a.w + (A[3] - a.w) * f); look.uFog.value.copy(a);
+    const c = filmic([a.x, a.y, a.z], this.haze ||= new T.Color()); if (scene.background?.isColor) scene.background.copy(c); if (scene.fog) { scene.fog.color.copy(c); scene.fog.density = a.w; } this.motes.be(N ? N.dust(p, under) : under ? DUST.sea : DUST[z], dt);
     const l = this.around(p).light(p, this.six ||= []); if (l) { const g = 1 - Math.exp(-dt * 5), H = this.hemi; for (const [col, o] of [[H.color, 0], [H.groundColor, 3]]) col.setRGB(col.r + (l[o] + .012 - col.r) * g, col.g + (l[o + 1] + .012 - col.g) * g, col.b + (l[o + 2] + .012 - col.b) * g); } this.lamp.position.copy(p); this.lamp.target.position.copy(p).add(V(0, -.15, -1).applyQuaternion(me.head.q)); this.lamp.target.updateMatrixWorld(); this.alarm = clamp(this.alarm + (this.open && this.t < HISS + SLIDE + 1 ? dt * 3 : -dt * .8), 0, 1); look.uAlarm.value = this.alarm;
   }
   noises(dt, p) {
     const { sound, loco } = this.G, z = this.zone(p), X = this.train, v = this.seat >= 0 ? Math.abs(X.v) : loco.wet > .2 ? 0 : loco.vel.length(), w = clamp((v - 4) / 24, 0, 1), every = (k, a, b, f) => { this.calm[k] ??= this.time + R(a, b) * .5; if (this.time > this.calm[k]) { this.calm[k] = this.time + R(a, b); f(); } }, near = (r, y = 0) => { const a = R(0, 6.28); return p.clone().add(V(Math.cos(a) * r, y, Math.sin(a) * r)); };
     sound.drone('wind', 'bandpass', .6, w * w * .8 + w * .12, 260 + v * 42); const c = X.carts.reduce((a, b) => (a.p.distanceTo(p) < b.p.distanceTo(p) ? a : b)); sound.drone('train', 'bandpass', 1.1, this.rolling && c.p.distanceTo(p) < 40 ? .9 * clamp(Math.abs(X.v) / 9, .1, 1) : 0, 150 + Math.abs(X.v) * 20, c.p); if (this.rolling && c.p.distanceTo(p) < 25) { this.click = (this.click || 0) - Math.abs(X.v) * dt; if (this.click < 0) { this.click = 2.3; sound.play('wheels', c.p.clone(), .5); } if (Math.abs(c.turn) > dt * .5) every('squeal', .9, 2.2, () => sound.play('shriek', c.p.clone(), .35)); }
-    this.loud ||= [FALLS[0], ...STREAMS].map(f => { const [x, z] = lands(f); return { p: V(x, BASE + f.y + .5, z), hot: f.hot }; }); const F = this.loud.reduce((a, b) => (a.p.distanceToSquared(p) < b.p.distanceToSquared(p) ? a : b)), top = lavaAt(p), hot = z === 'lava' || (z === 'hall' && top !== null); sound.drone('falls', 'lowpass', .4, F.p.distanceTo(p) < 45 ? 1.3 : 0, F.hot ? 420 : 1500, F.p); sound.drone('lava', 'lowpass', .8, hot ? .5 : 0, 120); sound.drone('hum', 'lowpass', 3, z === 'lab' ? .30 : z === 'ship' ? .34 : 0, z === 'ship' ? 74 : 105);
+    this.loud ||= [FALLS[0], ...STREAMS].map(f => { const [x, z] = lands(f); return { p: V(x, BASE + f.y + .5, z), hot: f.hot }; }); const F = (z === 'rift' ? this.rift.loud : this.loud).reduce((a, b) => (a.p.distanceToSquared(p) < b.p.distanceToSquared(p) ? a : b)), top = lavaAt(p), hot = z === 'lava' || (z === 'hall' && top !== null) || (z === 'rift' && this.rift.warm(p)); sound.drone('falls', 'lowpass', .4, F.p.distanceTo(p) < 45 ? 1.3 : 0, F.hot ? 420 : 1500, F.p); sound.drone('lava', 'lowpass', .8, hot ? .5 : 0, 120); sound.drone('hum', 'lowpass', 3, z === 'lab' ? .30 : z === 'ship' ? .34 : z === 'rift' && loco.under ? .42 : 0, z === 'ship' ? 74 : z === 'rift' ? 58 : 105); if (z === 'rift') this.rift.noises(p, every, near);
     if (z === 'ship') { every('scan', 1.4, 4.5, () => sound.play('scan', near(R(2, 6), R(-.5, 1)), .7)); every('throb', 2.1, 2.3, () => sound.play('charge', WET, .22)); } if (hot && top !== null) every('pop', .4, 1.6, () => sound.play('bubble', near(R(2, 7)).setY(top), .9)); else if (z !== 'lab' && z !== 'ship' && z !== 'lava' && !loco.under) every('drip', 1.2, 5, () => sound.play('drip', near(R(1, 7), .5), .5)); if (z === 'lab') { const M = V(-44.6, BASE - 37, -46.5), d = M.distanceTo(p); if (d < 13) every('beat', 1.05, 1.15, () => sound.play('heart', M, 1.4)); if (d < 11) every('snarl', 7, 13, () => sound.play('growl', M, .8)); }
     if (this.alarm > .1 && p.distanceTo(reader(0)) < 45) { if ((this.siren = (this.siren || 0) - dt) < 0) { this.siren = 1.55; sound.play('alarm', V(DOOR.x + .5, DOOR.y + BASE + 3.4, DOOR.z), 1.2); if (this.t > HISS - .3) sound.play('gate', V(DOOR.x, DOOR.y + BASE + 1, DOOR.z), 1.5); } }
   }
   /** Once a frame while you are here. Says what the top of the screen shows. */
   run(dt) {
-    const G = this.G, { me, input } = G, p = me.head.p; if (!this.whole) return ''; if (input.playing) { this.board(p); this.touch(); } this.gateway.tick(dt); this.mines.tick(dt); this.show(); this.breathe(dt, p); this.bathe(dt, p); this.mind(dt, p); this.noises(dt, p); for (const o of [...this.steam, this.spray, this.puff]) o.rest();
+    const G = this.G, { me, input } = G, p = me.head.p; if (!this.whole) return ''; if (input.playing) { this.board(p); this.touch(); } this.gateway.tick(dt); this.mines.tick(dt); this.rift.tick(dt); G.loco.calm = this.rift.whole && this.rifted(p); this.show(); this.breathe(dt, p); this.bathe(dt, p); this.mind(dt, p); this.noises(dt, p); for (const o of [...this.steam, this.spray, this.puff]) o.rest();
     for (const s of this.sparks) { s.o.rest(); if ((s.wait -= dt) < 0) { s.wait = R(.5, 5); if (s.p.distanceTo(p) < 28) { s.o.go(null, R(.7, 1.2)); G.sound.play('zap', s.p, .6); } } }
     for (const P of G.players.values()) { if (!P.ready) continue; const q = P.cur.head.p, y = seaAt(q), was = this.heads.get(P.id); this.heads.set(P.id, [q.y, y]); if (y !== null && was && was[0] >= y && q.y < y) this.splash(q, (was[0] - q.y) / dt); }
     return this.text(p);
   }
   text(p) {
-    const A = this.train.at, me = this.G.net.me, close = (o, y) => p.distanceTo(V(o.x, o.y + BASE + y, o.z)) < 9, inDoor = close(DOOR, 1), key = this.cards[2][0], two = this.cards.slice(0, 2); if (this.seat >= 0 && A.go !== null && !this.rolling) return `THE TRAIN LEAVES IN ${Math.max(1, Math.ceil(A.go))}`; if (this.deep(p)) return this.mines.whole ? this.mines.text() : '';
+    const A = this.train.at, me = this.G.net.me, close = (o, y) => p.distanceTo(V(o.x, o.y + BASE + y, o.z)) < 9, inDoor = close(DOOR, 1), key = this.cards[2][0], two = this.cards.slice(0, 2); if (this.seat >= 0 && A.go !== null && !this.rolling) return `THE TRAIN LEAVES IN ${Math.max(1, Math.ceil(A.go))}`; if (this.rift.whole && this.rifted(p)) return this.rift.text(); if (this.deep(p)) return this.mines.whole ? this.mines.text() : '';
     if (!this.gate && (key === me || close(GATE, 1))) return key === me ? (close(GATE, 1) ? 'PUT THE KEY IN THE LOCK' : 'YOU HAVE THE KEY TO LEVEL 3   ·   ITS GATE IS WHERE THE RAILS END') : `LEVEL 3   ·   ${key === HOME ? 'THE KEY IS IN THE LAB' : this.A.name(key) + ' HAS THE KEY'}`; if (this.open || (!inDoor && two.every(c => c[0] === HOME))) return '';
     return two.map(([w], n) => `${CARD[n]} CARD: ${w === SLOT ? 'IN THE DOOR' : w === HOME ? 'NOT FOUND' : w === me ? 'YOU HAVE IT' : this.A.name(w)}`).join('   ·   ');
   }
   /** What a camera sees of all this. */
   look(camera) {
-    const v = this.view, M = this.mines.view, e = camera.matrixWorld.elements, x = e[12], y = e[13] - v.lift - BASE, z = e[14], both = M.whole && !v.lift, deep = both && deepIn(x, y, z), far = Math.hypot(x - GATE.x, y - GATE.y, z - GATE.z); v.g.visible = !deep || far < 30; M.g.visible = both && (deep || far < 45); // through the gate you see into the other level
-    if (deep) { M.look(camera); if (v.g.visible) v.look(camera, null, [GATE.x, GATE.y + 1.2, GATE.z + 1.9]); } else { v.look(camera, v.lift ? HOLE : null); if (M.g.visible) M.look(camera, null, [GATE.x, GATE.y + 1.2, GATE.z - 1.6]); }
+    const v = this.view, M = this.mines.view, N = this.rift.view, e = camera.matrixWorld.elements, x = e[12], y = e[13] - v.lift - BASE, z = e[14], both = M.whole && !v.lift, sunk = both && N.whole && riftIn(x, y, z), deep = both && !sunk && deepIn(x, y, z), far = Math.hypot(x - GATE.x, y - GATE.y, z - GATE.z), bend = Math.hypot(x - SEAM.x, y - SEAM.y, z - SEAM.z) < 16, [a, b] = SEAM.to;
+    v.g.visible = !sunk && (!deep || far < 30); M.g.visible = both && (sunk ? bend : deep || far < 45); N.g.visible = both && N.whole && (sunk || (deep && bend)); // through the gate you see into the other level, and around the bend from the third one into the Rift
+    if (sunk) { N.look(camera); if (bend) M.look(camera, null, [SEAM.x - a * 1.2, SEAM.y + 1.5, SEAM.z - b * 1.2]); }
+    else if (deep) { M.look(camera); if (N.g.visible) N.look(camera, null, [SEAM.x + a * 1.2, SEAM.y + 1.4, SEAM.z + b * 1.2]); if (v.g.visible) v.look(camera, null, [GATE.x, GATE.y + 1.2, GATE.z + 1.9]); } else { v.look(camera, v.lift ? HOLE : null); if (M.g.visible) M.look(camera, null, [GATE.x, GATE.y + 1.2, GATE.z - 1.6]); }
   }
-  /** 0: the top of the drop. 1: behind the blast door. 2: the camp in the third level. 3: in front of the flying saucer. */
-  spawn(slot) { return slot > 1 && this.mines.whole ? this.mines.spawn(slot === 3) : slot === 1 ? { p: V(.6, BASE - 39 + .55, -58), yaw: Math.PI / 2 } : { p: V(HOLE.x, TREE - 14.4, HOLE.z) /* any higher and it counts as the hole in the tree: cross() */, yaw: -2.14 }; }
+  /** 0: the top of the drop. 1: behind the blast door. 2: the camp in the third level. 3: in front of the flying saucer. 4: on the shore in the Rift. */
+  spawn(slot) { return slot > 3 && this.rift.whole ? this.rift.spawn() : slot > 1 && this.mines.whole ? this.mines.spawn(slot === 3) : slot === 1 ? { p: V(.6, BASE - 39 + .55, -58), yaw: Math.PI / 2 } : { p: V(HOLE.x, TREE - 14.4, HOLE.z) /* any higher and it counts as the hole in the tree: cross() */, yaw: -2.14 }; }
 }

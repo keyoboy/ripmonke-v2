@@ -23,17 +23,18 @@ export const HATCH = { z: 18.06, w: 2.3, h: 2.2, open: 1.84 };
 /** The levers that open it, one outside next to the door and one inside: [x, y, z, which way they look]. */
 export const LEVERS = [[1.41, .08, 18.02, 0], [1.13, .74, 16.5, -1.5708]];
 /**
- * The big pit next to the saucer. For now it is only a hole, later another level goes in there. x, z: its middle, y: its rim, r: how wide its mouth is (half), wide: and further down,
- * low: its bottom. path: the ledge that winds up its wall, so that nobody has to stay down there: from: at which angle it starts, turns: how often it goes around, up: how far under the rim it ends.
+ * The big pit next to the saucer, the way down to the Nerite Rift: at its bottom the tunnel starts that riftplan.js knows. x, z: its middle, y: its rim, r: how wide its mouth is (half),
+ * wide: and further down, low: its bottom. path: the ledge in its wall that leads up again: from: at which angle it starts (right next to the tunnel), turns: how far around it goes, up: how far
+ * under the rim it ends.
  */
-export const PIT = { x: -10.7, z: -61, y: -90.25, r: 1.95, wide: 3.1, low: -102.8, path: { from: .75 - 1.85 * Math.PI * 2, turns: 1.85, up: .7 } };
+export const PIT = { x: -10.7, z: -61, y: -90.25, r: 1.95, wide: 3.1, low: -95.7, path: { from: .75 - .53 * Math.PI * 2, turns: .53, up: .7 } };
 /** Where that path is, k from 0 at the bottom to 1 under the rim, r metres from the middle of the pit. */
 export const winding = (k, r = 2.5) => { const { from, turns, up } = PIT.path, a = from + k * turns * Math.PI * 2; return [PIT.x + Math.cos(a) * r, PIT.low + (PIT.y - up - PIT.low) * k, PIT.z + Math.sin(a) * r]; };
 /**
  * The boulder on top of it: how big it is (half), which way it rolls when it is pushed (x, z), how far, until it drops into a hollow at the foot of the wall, how high its middle lies over
  * the rim as long as it sits in the mouth of the pit, how many seconds it rolls, and how high its middle is over the rim on the way, every 20 cm (measured on the finished rock).
  */
-export const BOULDER = { r: 2.3, to: [-.985, .174], far: 4.2, up: 1.185, secs: 4.6, way: [1.185, 1.459, 1.667, 1.831, 1.962, 2.066, 2.146, 2.206, 2.268, 2.329, 2.409, 2.492, 2.539, 2.569, 2.573, 2.566, 2.543, 2.507, 2.455, 2.373, 2.326, 2.372, 2.535] };
+export const BOULDER = { r: 2.3, to: [-.985, .174], far: 4.2, up: 1.168, secs: 4.6, way: [1.168, 1.332, 1.565, 1.736, 1.874, 2.014, 2.112, 2.195, 2.258, 2.319, 2.401, 2.474, 2.521, 2.551, 2.553, 2.55, 2.531, 2.495, 2.443, 2.373, 2.325, 2.335, 2.505] };
 /** What keeps everybody out of the pit as long as the boulder lies on it: a disc nobody sees, right under the rim. */
 export const LID = { y: PIT.y - .32, r: PIT.r + .3 };
 /** The hand prints on it, seen from its middle: two pairs for two players, side by side, left hand first. n: which way a print looks. */

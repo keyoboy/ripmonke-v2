@@ -1,5 +1,5 @@
 // The boulder on the big pit while somebody plays: the hand prints that light up, how it trembles, rolls away and lies there, and what happens to
-// whoever is in its way. Where everything is is in abyssplan.js, and who may move it in minerules.js. For now there is only a hole under it.
+// whoever is in its way. Where everything is is in abyssplan.js, and who may move it in minerules.js. Under it the tunnel to the Rift begins.
 import * as T from '../vendor/three.module.js';
 import { BASE } from './caveplan.js';
 import { PIT, LID, BOULDER, PRINTS } from './abyssplan.js';

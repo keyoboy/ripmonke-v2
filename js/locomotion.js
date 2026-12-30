@@ -5,13 +5,13 @@ import { Vector3, Quaternion } from '../vendor/three.module.js';
 const HAND_R = .045, HEAD_R = .13, BODY_R = .13, G = 9.8;
 const LEAN = .3, EYE = .22, TALL = .48; // limp or carried: how far your real head moves the view, and how high that stays above the floor. TALL: from the floor to your head when you stand
 const TORN = 5; // metres: whoever is suddenly that far from the hand that carries them was put somewhere else
-export const SOAR = { speed: 6, fast: 11, grip: 7, hit: 1.6, wide: 240 }; // flying: metres a second, the same with a boost, how quickly you get there or stop, how quickly after a blow, and how far out you can go
+export const SOAR = { speed: 6, fast: 11, grip: 7, hit: 1.6, wide: 400 }; // flying: metres a second, the same with a boost, how quickly you get there or stop, how quickly after a blow, and how far out you can go
 /**
- * Water. line: how high your head floats above it, deep: from there down your whole body is wet, up: how fast it lifts you (metres a second, every second) near the surface, far below it, and far below it when you just let yourself drift, hop: out of it onto the edge,
+ * Water. line: how high your head floats above it, deep: from there down your whole body is wet, up: how fast it lifts you (metres a second, every second) near the surface, far below it, and far below it when you just let yourself drift, calm: instead of the last two in the Rift, where you stay as deep as you are, hop: out of it onto the edge,
  * drag: [slow, fast] for whoever fell in or only drifts, glide: the same while you swim with your hands, stroke: how hard a hand pushes, side: how much of that is left when it cuts through with its edge, back: and when it goes forward again,
  * max: as fast as strokes get you, speed and fast: with the stick or the keys, grip: how quickly you get to that speed, rise: no faster than this up through the surface, slide: with your head deeper than this your hands may slide along the rock, see slides(), shove: a hand as quick as this pushes you off it.
  */
-export const SWIM = { line: .07, deep: .37, up: [1.7, .2, 1.25], hop: 4.1, drag: [.9, .66], glide: [.5, .16], stroke: .8, side: .6, back: .2, max: 7, speed: 4, fast: 6.5, grip: 3.2, rise: 1.4, slide: .35, shove: 2.4 };
+export const SWIM = { line: .07, deep: .37, up: [1.7, .2, 1.25], calm: .03, hop: 4.1, drag: [.9, .66], glide: [.5, .16], stroke: .8, side: .6, back: .2, max: 7, speed: 4, fast: 6.5, grip: 3.2, rise: 1.4, slide: .35, shove: 2.4 };
 /** Hanging on a chain. g: how hard it pulls you down there, heavy: how much the chain weighs against you (so much of what your hand does moves you instead of the chain), push: how hard you can swing yourself on, fast: no further than this speed that way, max: nor any faster at all, drag: what you lose on your own, throw: how you fly off. */
 export const SWING = { g: 14, heavy: .55, push: 3.2, fast: 8.5, max: 12.5, drag: .05, throw: 1.06 };
 export const SPIN = 5.6, FLY = .2; // how fast you roll in the air (radians a second), and how long you must be off the ground first
@@ -28,7 +28,7 @@ export class Locomotion {
     this.lastHead = null; this.history = []; this.jumps = 0;
     this.maxJump = 6.5; this.jumpMul = 1.12; this.armLength = 1.15;
     this.tilt = new Quaternion(); this.spin = [0, 0]; this.air = 0; this.levelling = false; // rolling over in the air
-    this.events = []; this.water = null; /* the water you are in: swim() */ this.wet = 0; /* how much of you is in it (0 to 1) */ this.under = false; /* your head too */ this.fall = Infinity; /* no faster than this downwards */ this.fly = null; /* flying: how fast you want to go, and nothing pulls you down */ this.handsSolid = true; // off for mouse and keyboard
+    this.events = []; this.water = null; /* the water you are in: swim() */ this.wet = 0; /* how much of you is in it (0 to 1) */ this.under = false; /* your head too */ this.calm = false; /* the water holds you where you are */ this.fall = Infinity; /* no faster than this downwards */ this.fly = null; /* flying: how fast you want to go, and nothing pulls you down */ this.handsSolid = true; // off for mouse and keyboard
     this.hang = [null, null]; // the chains you hold: grasp()
   }
   /**
@@ -116,7 +116,7 @@ export class Locomotion {
     const W = this.water, h = head.y - W.y, s = this.wet, v = this.vel, clamp = t => Math.max(0, Math.min(1, t)), want = W.want.clone(), n = want.length();
     if (v.length() > SWIM.max + 1) this.dive = true; else if (v.length() < 3) this.dive = false; // you fell in, and the water stops you first
     this.rowed = u && u.some(m => m.length() > .8) ? 0 : (this.rowed ?? 9) + dt; // since the last stroke
-    this.idle = n > .1 || (u && u.some(m => m.length() > 1.1)) ? 0 : (this.idle || 0) + dt; const low = SWIM.up[1] + (SWIM.up[2] - SWIM.up[1]) * clamp(this.idle - .8);
+    this.idle = n > .1 || (u && u.some(m => m.length() > 1.1)) ? 0 : (this.idle || 0) + dt; const low = this.calm ? SWIM.calm : SWIM.up[1] + (SWIM.up[2] - SWIM.up[1]) * clamp(this.idle - .8);
     v.y -= G * (1 - s) * dt; if (h < SWIM.line) v.y += clamp((SWIM.line - h) / .25) * (SWIM.up[0] + (low - SWIM.up[0]) * clamp((-h - .9) / 1.6)) * dt;
     if (u) u.forEach((m, i) => {
       const p = hands[i], l = m.length(), f = Math.min(l, 4); if (this.off[i] || this.hands[i].touching || p.y > W.y || l < .3) return; const d = m.clone().divideScalar(-l), flat = W.palms ? SWIM.side + (1 - SWIM.side) * Math.abs(W.palms[i].dot(d)) : .8, back = d.dot(W.ahead || d) < 0 ? SWIM.back : 1; // bringing your hand forward again costs less than the stroke gave you

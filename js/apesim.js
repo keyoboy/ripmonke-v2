@@ -239,13 +239,13 @@ export class ApeSim {
   pass(x, z, dy) {
     for (const a of this.all()) { const c = a.rb.get(0), p = c?.translation(); if (a.area !== 'forest' || !p || p.y > -14 || p.y < -20 || Math.hypot(p.x - x, p.z - z) > 5) continue; a.area = 'caves'; a.home.y += dy; for (const rb of a.rb.values()) { const t = rb.translation(); if (t.y < 0 && !rb.isKinematic()) rb.setTranslation({ x: t.x, y: t.y + dy, z: t.z }, true); } }
   }
-  /** Water in the caves: whatever is loose floats in it, and apes can't swim. sea(p): how high it stands around p, or null. */
-  bathe(dt, sea) {
+  /** Water in the caves: whatever is loose floats in it, and apes can't swim. sea(p): how high it stands around p, or null. lift(p): how much it carries there, 1 is as much as they weigh. */
+  bathe(dt, sea, lift = () => 1.2) {
     for (const a of this.all()) {
       if (a.area !== 'caves') continue; const mid = a.rb.get(0), at = mid?.translation(), top = at ? sea(at) : null, in_ = top !== null && at.y < top + .05; if (in_ && a.owner === undefined) { a.stun = Math.max(a.stun, .3); if (a.model.alive) a.fear = Math.max(a.fear, 2); }
       for (const rb of a.rb.values()) {
         if (rb.isKinematic() || rb.isSleeping()) continue; const p = rb.translation(), y = sea(p); if (y === null || p.y - .07 > y) continue; const k = Math.min(1, (y - p.y + .07) / .14), u = rb.linvel(), w = rb.angvel(), s = Math.exp(-2.4 * k * dt), r = Math.exp(-3 * k * dt), kick = in_ && a.owner === undefined && a.model.alive && rb !== mid ? 9 * dt : 0;
-        rb.setLinvel({ x: u.x * s, y: u.y * s + 9.8 * 1.2 * k * dt, z: u.z * s }, true); rb.setAngvel({ x: w.x * r + (Math.random() - .5) * kick * 6, y: w.y * r, z: w.z * r + (Math.random() - .5) * kick * 6 }, true); // it thrashes about
+        rb.setLinvel({ x: u.x * s, y: u.y * s + 9.8 * lift(p) * k * dt, z: u.z * s }, true); rb.setAngvel({ x: w.x * r + (Math.random() - .5) * kick * 6, y: w.y * r, z: w.z * r + (Math.random() - .5) * kick * 6 }, true); // it thrashes about
       }
     }
   }

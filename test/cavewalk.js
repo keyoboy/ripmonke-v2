@@ -3,20 +3,20 @@ import assert from 'node:assert'; import { gunzipSync } from 'node:zlib'; import
 import { Vector3 } from '../vendor/three.module.js'; import { makeWorld } from '../js/physics.js'; import { Locomotion } from '../js/locomotion.js'; import { BASE } from '../js/caveplan.js'; import { unpack, LAYOUT } from '../js/cavefile.js'; import { seaAt } from '../js/caves.js'; import { Rope } from '../js/chains.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, H = V(0, 1.5, 0), REST = [V(-.2, 1.2, -.2), V(.2, 1.2, -.2)], near = n => [n.x, n.y - BASE, n.z].map(v => v.toFixed(1));
 
-/** names: files in assets/. Gives { ph: a world with all of their rock, files: [{ head, lists, all: triangles in every piece }] }. */
+/** names: files in assets/. Gives { ph: a world with all of their rock, files: [{ head, lists, all: triangles in every piece, where: which place each cell is, 0: rock }] }. */
 export async function rock(...names) {
   const ph = await makeWorld(), files = names.map(name => {
     let F; for (const r of unpack(new Uint8Array(gunzipSync(readFileSync(new URL('../assets/' + name, import.meta.url)))))) F = r; const { head, lists } = F, all = []; let i = 0;
-    for (const c of head.chunks) { for (const k of ['rock', 'prop', 'pane']) if (c[k]) i += LAYOUT.length + (k === 'rock' ? 0 : 1) + 1; if (c.hit) { const q = lists[i++], I = lists[i++], p = new Float32Array(q.length); for (let k = 0; k < q.length; k++) p[k] = q[k] / 512 + c.hit[k % 3] + (k % 3 === 1 ? BASE : 0); ph.addMesh(p, Uint32Array.from(I)); all.push(I.length / 3); } } return { head, lists, all };
+    for (const c of head.chunks) { for (const k of ['rock', 'prop', 'pane']) if (c[k]) i += LAYOUT.length + (k === 'rock' ? 0 : 1) + 1; if (c.hit) { const q = lists[i++], I = lists[i++], p = new Float32Array(q.length); for (let k = 0; k < q.length; k++) p[k] = q[k] / 512 + c.hit[k % 3] + (k % 3 === 1 ? BASE : 0); ph.addMesh(p, Uint32Array.from(I)); all.push(I.length / 3); } } return { head, lists, all, where: lists[i] };
   }); ph.step(dt); return { ph, files };
 }
 /** All points are [x, y, z] in plan heights. low: nobody ever gets this deep. fire: how high the lava stands. */
 export function walker(ph, { low, fire }) {
   const ground = (x, y, z, d = 4) => { const h = ph.look(V(x, y + BASE, z), V(0, -1, 0), d); return h && y - h.d; };
-  /** Walks like somebody with a keyboard, who jumps when they get stuck. Says how often they had to. */
-  function walk(P) {
+  /** Walks like somebody with a keyboard, who jumps when they get stuck. Says how often they had to. off: they may never be further than this above or below the next point, or they have fallen off. */
+  function walk(P, off = 1e9) {
     const l = new Locomotion(ph.cast, () => -1e9); l.handsSolid = false; l.maxJump = 6.5; l.teleport(V(P[0][0], P[0][1] + BASE, P[0][2]), H); let still = 0, jumps = 0, was = null, n;
-    for (let i = 1, t = 0; i < P.length; i++) for (;;) { n = H.clone().add(l.offset); const d = V(P[i][0] - n.x, 0, P[i][2] - n.z); if (d.length() < .35) break; assert.ok(t < 150 && jumps < 14 && n.y > BASE + low, `stuck at ${near(n)} on the way to ${P[i]}`); d.setLength(2.6); l.vel.x = d.x; l.vel.z = d.z; if (still > .35 && l.grounded) { l.vel.y = 4.6; jumps++; still = 0; } l.swim(seaAt(n)); l.update(dt, H, REST); t += dt; const m = H.clone().add(l.offset); still = was && Math.hypot(m.x - n.x, m.z - n.z) < .5 * dt ? still + dt : Math.max(0, still - 2 * dt); was = m; }
+    for (let i = 1, t = 0; i < P.length; i++) for (;;) { n = H.clone().add(l.offset); const d = V(P[i][0] - n.x, 0, P[i][2] - n.z); if (d.length() < .35) break; assert.ok(i < 2 || Math.abs(n.y - BASE - P[i][1]) < off, `fell off at ${near(n)} on the way to ${P[i]}`); assert.ok(t < 150 && jumps < 14 && n.y > BASE + low, `stuck at ${near(n)} on the way to ${P[i]}`); d.setLength(2.6); l.vel.x = d.x; l.vel.z = d.z; if (still > .35 && l.grounded) { l.vel.y = 4.6; jumps++; still = 0; } l.swim(seaAt(n)); l.update(dt, H, REST); t += dt; const m = H.clone().add(l.offset); still = was && Math.hypot(m.x - n.x, m.z - n.z) < .5 * dt ? still + dt : Math.max(0, still - 2 * dt); was = m; }
     return jumps;
   }
   /** Like walk(), but for the stones in the lava: jumps where the ground ends. */

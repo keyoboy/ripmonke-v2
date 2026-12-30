@@ -1,7 +1,7 @@
 // The shape of the third level: the way down from the gate, the big hall with the lava sea, the canyon, the crystal garden and the
 // place where something crashed. What halls and islands are is in shapes.mjs.
 import { RAIL, GATE } from '../../js/caveplan.js'; import { SEA, SPILL, LAKE, LAVAS, STREAMS, SAUCER, PIT } from '../../js/abyssplan.js';
-import { perlin, clamp, mix, smooth } from './noise.mjs'; import { hall, tunnel, shaft, cleft, col, tower, mesa, span, far, boulders, free, world } from './shapes.mjs';
+import { perlin, clamp, mix, smooth } from './noise.mjs'; import { hall, tunnel, shaft, cleft, col, tower, mesa, span, far, boulders, free, world } from './shapes.mjs'; import { tube, beyond } from './tube.mjs';
 
 /** The big hall: lava nearly everywhere, and here and there a strip of shore along the walls. */
 const deep = (x, z) => { const a = (x + 8) / 60, b = (z - 22) / 42, e = Math.hypot(a, b), s = .93 + .20 * perlin(a * 1.7 + 6, b * 1.7, 20); return mix(SEA - 6, SEA + 2.4, smooth(s - .06, s + .07, e)); };
@@ -68,5 +68,5 @@ export const cracks = (x, y, z, blot) => { const top = LAVAS.reduce((m, [h, a, b
 /** Sheets of lava, for the light: [height, x from, x to, z from, z to, how fine, is it there at x, z?]. */
 export const SEAS = LAVAS.map(([y, a, b, c, d]) => [y, a, b, c, d, y === SEA ? 2 : 1, () => true]);
 /** Hollow places that VOIDS does not know, because they are cut into the finished rock (pit.mjs): one can look around from in there too. */
-export const ROOMS = [[PIT.x - 1.4, PIT.low + .3, PIT.z - 1.4, PIT.x + 1.4, PIT.y + .4, PIT.z + 1.4]];
+export const ROOMS = [[PIT.x - 1.4, PIT.low + .3, PIT.z - 1.4, PIT.x + 1.4, PIT.y + .4, PIT.z + 1.4]], HOLLOW = (x, y, z) => y < -92 && y > -106 && z < -56 && z > -82 && x < -6 && x > -26 && (z > -72 || beyond(x, z) < .6) && tube(x, y, z) < -.4;
 export const TRIS = 230000, SIDE = 24;

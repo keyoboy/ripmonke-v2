@@ -37,7 +37,10 @@ test('it rolls out of the pit into its hollow, over the rock and not through it'
   assert.ok(low < .12, 'it does not hover: ' + low.toFixed(2)); assert.ok(Math.abs(was.s - BOULDER.far) < .005); assert.ok(BOULDER.far - BOULDER.r > 1.85, 'and the hole is free');
 });
 test('the pit is deep, one falls to the bottom of it from everywhere, and it belongs to level three', () => { for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, p = fall([PIT.x + Math.cos(a) * .9, PIT.y + 1, PIT.z + Math.sin(a) * .9], 5); assert.ok(p[1] < PIT.low + 1.2, `${i}: ${p}`); assert.ok(deepIn(...p)); } });
-test('one can walk up its wall and out again', () => { const P = [...Array(24).keys()].map(i => { const [x, y, z] = winding(i / 23, i > 21 ? 1.8 : 2.55); return [x, y + .6, z]; }), a = PIT.path.from + .2; assert.ok(walk([[PIT.x, PIT.low + 1, PIT.z], ...P, [PIT.x + Math.cos(a) * 3, PIT.y + .8, PIT.z + Math.sin(a) * 3]]) < 5); });
+test('one can walk up its wall and out again: without a jump to the top, and over the rim with one', () => {
+  const up = (k, r) => { const [x, y, z] = winding(k, r); return [x, y + .4, z]; }, P = [...Array(24).keys()].map(i => up(i / 23, i > 17 ? 1.65 : 2.25)), [x, y, z] = up(1, 3.3); assert.equal(walk([[PIT.x, PIT.low + 1, PIT.z], ...P], 1), 0); assert.ok(walk([...P.slice(-4), [x, PIT.y + .5, z]], 1.3) <= 2); assert.ok(ground(x, PIT.y + 1.5, z) > PIT.y - .3);
+  assert.throws(() => walk([[PIT.x, PIT.low + 1, PIT.z], ...P.map(([x, y, z]) => [PIT.x + (x - PIT.x) * .5, y, PIT.z + (z - PIT.z) * .5])], 1), /fell off/, 'and this would notice if one fell off');
+});
 test('nobody gets past it while it is shut, and one can walk round it', () => {
   const hull = []; for (let i = 0; i < 1400; i++) { const u = 1 - (i + .5) / 700, r = Math.sqrt(1 - u * u), t = i * 2.39996323, n = [Math.cos(t) * r, u, Math.sin(t) * r], g = girth(...n); hull.push(...n.map(v => v * g)); } ph.addMover(rolled(0).p, new Quaternion(), [new Float32Array(hull)]); ph.addCylinder(V(PIT.x, LID.y + BASE, PIT.z), .1, LID.r); ph.step(1 / 72); const H = V(0, 1.5, 0), REST = [V(-.2, 1.2, -.2), V(.2, 1.2, -.2)];
   walk([...Array(13).keys()].map(i => { const a = i / 12 * Math.PI * 2, x = PIT.x + Math.cos(a) * 3.05, z = PIT.z + Math.sin(a) * 3.05; return [x, ground(x, PIT.y + 2.2, z, 5) + .6, z]; }));

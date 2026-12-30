@@ -14,7 +14,7 @@ const LOOKS = ['THE NORMAL YOU', 'THE MONSTER FROM BE THE MONSTER', 'METAL ARM A
 const OTHER = [['plat', 'PLATFORMS', 'platforms', 'SQUEEZE GRIP IN MID-AIR'], ['fly', 'FLY', 'fly', 'HOVER IN THE AIR. LEFT STICK FLIES, TRIGGER UP, GRIP DOWN'], ['speed', 'SPEED BOOST', 'speed', 'RUN, JUMP AND FLY FASTER'], ['arms', 'LONG ARMS', 'longArms', 'REACH TWICE AS FAR'], ['punch', 'SUPER PUNCH', 'superPunch', 'SEND EVERYTHING FLYING'], ['smash', 'HEAD SMASH FIST', 'headSmash', 'BURSTS APES. PLAYERS TOO IN ACID AND HEXAGONS'], ['bar', 'MOD CENSOR BAR', 'bar', 'OTHERS AND YOUR CAMERA SEE IT OVER YOUR EYES'],
   ['light', 'EFFORTLESS PICK UP', 'effortless', 'NOTHING WEIGHS ANYTHING IN YOUR HANDS'], ['take', 'PICK UP PLAYERS', 'takePlayers', 'SQUEEZE GRIP ON A PLAYER. LET GO TO THROW THEM']]; // id, label, what it switches in the state, what it does
 const faces = typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: 'assets/models.webp' }); // the three bodies side by side, 220 x 200 each
-const PLACES = ['forest', 'hub', 'acid', 'blackout', 'hex', 'monster', 'parkour', 'caves', 'lab', 'abyss', 'saucer', 'lounge', 'school'].map(k => [k, NAMES[k]]);
+const PLACES = ['forest', 'hub', 'acid', 'blackout', 'hex', 'monster', 'parkour', 'caves', 'lab', 'abyss', 'saucer', 'rift', 'lounge', 'school'].map(k => [k, NAMES[k]]);
 
 /** admin: { area(), touring(), where(player id) -> which place that player is in, visit(place), send(player id or -1 for everybody, place) -> what happened, shape() and become(shape): see SHAPES in ape.js, spawn(colour or -1), clear(), still(), setStill(on), purse(), coins(player id, {n} or {inf}) -> what happened, play(which sound, or -1 for silence), playing() -> { i: which one, k: how far, 0 to 1 } or null, arm(hand): gives that hand a gun or takes it away } */
 export function coolskiMenu(state, net, round, admin) {
@@ -88,7 +88,7 @@ export function coolskiMenu(state, net, round, admin) {
   const teleport = () => {
     const list = people(true), mine = whom === null; if (listing) return lineup(list, whom, x => { whom = x; });
     p.text('WHO', 50, 148, 28, C.dim); chooser(170, list, whom, x => { whom = x; });
-    p.text('WHERE', 50, 286, 28, C.dim); PLACES.forEach(([k, l], i) => { const here = mine && admin.area() === k && !SPOTS[k], last = i === PLACES.length - 1; p.button('to' + k, here ? l + ' ✓' : l, 50 + (i % 2) * 336, 306 + (i >> 1) * 75, last ? 660 : 324, 66, () => { if (mine) admin.visit(k); else note = admin.send(whom, k); }, { size: 27, col: here ? C.good : k === 'lounge' || k === 'school' ? C.gold : C.text }); });
+    p.text('WHERE', 50, 286, 28, C.dim); PLACES.forEach(([k, l], i) => { const here = mine && admin.area() === k && !SPOTS[k], last = i === PLACES.length - 1 && PLACES.length % 2; p.button('to' + k, here ? l + ' ✓' : l, 50 + (i % 2) * 336, 306 + (i >> 1) * 75, last ? 660 : 324, 66, () => { if (mine) admin.visit(k); else note = admin.send(whom, k); }, { size: 27, col: here ? C.good : k === 'lounge' || k === 'school' ? C.gold : C.text }); });
     p.text(note || 'JUST THE MAP: NO ROUND STARTS', 380, 845, 25, note ? C.good : C.dim, 'center', 660);
   };
   p.draw = () => {

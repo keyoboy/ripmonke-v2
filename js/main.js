@@ -126,7 +126,7 @@ function spawnFor(head, color, any) {
   forest.place(p, head.p).y += .55; sim.spawn(p, Math.atan2(head.p.x - p.x, head.p.z - p.z), undefined, color); sim.onfx({ k: 'spawn', p: p.toArray() });
 }
 const asked = []; // apes for moderators in a map that is still being built here
-function bringApes() { while (asked.length) { const [id, c] = asked[0], P = id === net.me ? me : players.get(id)?.ready && players.get(id).cur; if (P && !arena.ready(areaAt(P.head.p.y), P.head.p.y)) return; asked.shift(); if (P) spawnFor(P.head, c, true); } }
+function bringApes() { while (asked.length) { const [id, c] = asked[0], P = id === net.me ? me : players.get(id)?.ready && players.get(id).cur; if (P && !arena.ready(areaAt(P.head.p.y), P.head.p.y, P.head.p)) return; asked.shift(); if (P) spawnFor(P.head, c, true); } }
 const setStill = on => { sim.still = on; net.cast({ t: 'ai', still: on }); };
 /** A moderator moves this player somewhere. */
 function warp(place, mine) { if (!known(place)) return; menu.mesh.visible = false; arena.visit(place); if (!mine) say(`A MODERATOR TOOK YOU TO: ${NAMES[place]}`, 4); }
@@ -584,7 +584,7 @@ function frame(now, xr, spare) {
   if (loco.jumps !== jumps) { jumps = loco.jumps; jumpSent = false; mySmooth.goal = null; hands.jumped(myHands); smack.was = null; /* turning around in one go does not swing the hammer through anybody */ }
   mySmooth.aim({ head: { p: me.head.p.clone(), q: me.head.q.clone() }, hands: me.hands.map(h => ({ p: h.p.clone(), q: h.q.clone() })) }, dt);
   acc = Math.min(acc + dt, STEP * 5); const hosting = net.role !== 'client';
-  if (hosting) for (const a of sim.selves.values()) { const v = avatarOf(a.owner); if (!v || v.yaw === null) continue; if (a.model.ops.length) { const y = a.rb.get(0).translation().y; arena.footing(areaAt(y), y); } if (a.limp) tend(a, v, dt); else { (a.owner === net.me ? own : players.get(a.owner)).moved = false; sim.drive(a, B => v.place(B.part, B.center)); } }
+  if (hosting) for (const a of sim.selves.values()) { const v = avatarOf(a.owner); if (!v || v.yaw === null) continue; if (a.model.ops.length) { const q = a.rb.get(0).translation(); arena.footing(areaAt(q.y), q.y, q); } if (a.limp) tend(a, v, dt); else { (a.owner === net.me ? own : players.get(a.owner)).moved = false; sim.drive(a, B => v.place(B.part, B.center)); } }
   while (acc >= STEP) {
     acc -= STEP; for (const p of players.values()) p.cur.step(STEP); inHand(STEP);
     arena.caves.push(acc, STEP); if (hosting) { mySmooth.step(STEP); const beast = monsterNow(), inp = (id, s, f, mod) => ({ take: id === beast ? CARRY.claw : mod && (f.take || f.slam) ? CARRY.reach : 0, light: id === beast || (!!mod && (!!f.light || !!f.slam)), slam: !!mod && !!f.slam, mod: !!mod, hurt: f.hurt, power: f.power, smash: f.smash, head: s.head.p, hands: s.hands.map((h, i) => ({ p: h.p, q: h.q, grip: i ? f.gripR : f.gripL, blade: f.blades && !f[i ? 'gunR' : 'gunL'] && !tool(f, i), spear: f.spear && !f[i ? 'gunR' : 'gunL'] && !tool(f, i), tool: tool(f, i), trig: i ? f.trigR : f.trigL })) }); if (input.playing) hands.update(myHands, inp(net.me, mySmooth, (f => ({ ...f, gripL: f.gripL && door.held !== 0, gripR: f.gripR && door.held !== 1 }))(flags()), state.unlocked), STEP); for (const p of players.values()) if (p.ready) hands.update(p.hs, inp(p.id, p.cur, p.flags, net.peers.get(p.id)?.mod), STEP); sim.step(STEP); hands.slam.step(STEP); arena.simulate(STEP); } else phys.step(STEP);

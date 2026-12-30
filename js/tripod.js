@@ -8,7 +8,7 @@ const V = a => new T.Vector3(...a), Q = a => new T.Quaternion(...a), r = x => Ma
 export const packStand = (o, flip, rec) => ({ t: 'cam', d: [o.hand, o.head].flatMap(x => [...x.p.toArray(), ...x.q.toArray()]).concat(o.up.toArray()).map(r), s: o.side, f: +!!flip, r: +!!rec });
 /** Null unless it makes sense. */
 export function readStand(m) {
-  const d = m?.d; if (!Array.isArray(d) || d.length !== 17 || !d.every(x => typeof x === 'number' && Math.abs(x) < 300)) return null; const at = i => ({ p: V(d.slice(i, i + 3)), q: Q(d.slice(i + 3, i + 7)) }), hand = at(0), head = at(7), up = V(d.slice(14));
+  const d = m?.d; if (!Array.isArray(d) || d.length !== 17 || !d.every(x => typeof x === 'number' && Math.abs(x) < 620)) return null; const at = i => ({ p: V(d.slice(i, i + 3)), q: Q(d.slice(i + 3, i + 7)) }), hand = at(0), head = at(7), up = V(d.slice(14));
   for (const x of [hand.q, head.q, up]) { const l = x.length(); if (l < .5 || l > 1.5) return null; x.normalize(); } return hand.p.distanceTo(head.p) > 5 ? null : { hand, head, up, side: m.s === 1 ? 1 : -1, flip: !!m.f, rec: !!m.r };
 }
 export class Tripods {

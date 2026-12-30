@@ -2,10 +2,11 @@
 // the machine that buys them. Where things are is in abyssplan.js, and what is allowed in minerules.js. The air, the cards and the key are in caves.js.
 import * as T from '../vendor/three.module.js';
 import { BASE, GATE, WING } from './caveplan.js';
-import { STREAMS, SAUCER, HATCH, LEVERS, GEMS, deepIn } from './abyssplan.js';
-import { CaveView, LOWER } from './caveview.js';
+import { STREAMS, SAUCER, HATCH, LEVERS, GEMS } from './abyssplan.js';
+import { LOWER } from './caveview.js';
+import { Level } from './level.js';
 import { lands } from './caveplan.js';
-import { bring, GRID } from './cavefile.js';
+import { GRID } from './cavefile.js';
 import { many } from './cavelook.js';
 import { curtain, plume, landing, bonfire } from './cavefx.js';
 import { reader, swung, TURN, FALL, CREAK, SWING } from './caverules.js';
@@ -41,25 +42,17 @@ export class Gate {
   hold(o) { if (o.parent !== this.lock) this.lock.add(o); o.position.set(0, -.045, .09); o.quaternion.copy(Q(V(0, 0, 1), -clamp(this.C.gt / TURN, 0, 1) * Math.PI / 2)).multiply(Q(X, Math.PI / 2)); o.scale.setScalar(1); }
 }
 
-export class Mines {
+export class Mines extends Level {
   /** C: the caves they belong to. */
-  constructor(C) { this.C = C; this.G = C.G; this.view = new CaveView(C.g, LOWER); this.view.g.visible = false; this.phase = 'none'; this.got = 0; this.whole = false; this.idle = 0; this.fly = []; this.veins = []; this.pull = [null, null]; this.grip = [true, true]; this.calm = 0; this.worn = new Map(); this.open = false; this.t = 99; this.pick = new Pick(this); this.boulder = new Boulder(this); }
+  constructor(C) { super(C, LOWER, 'assets/abyss.bin', 7.35e6); this.idle = 0; this.fly = []; this.veins = []; this.pull = [null, null]; this.grip = [true, true]; this.calm = 0; this.worn = new Map(); this.open = false; this.t = 99; this.pick = new Pick(this); this.boulder = new Boulder(this); }
   /** A new room, or alone again. */
   reset() {
     const { net, me, players } = this.G; this.open = false; this.t = 99; this.worn.clear(); this.boulder.reset(); this.stale = true; this.rules = net.role === 'client' ? null : new MineRules({ emit: m => { net.cast(m); this.hear(m); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), here: () => this.C.crowd(), veins: () => this.view.head?.veins });
   }
 
   // ---------------------------------------------------------------- loading
-  load() {
-    if (this.phase === 'fetch' || this.phase === 'build' || this.phase === 'whole' || (this.phase === 'failed' && performance.now() < this.again)) return; this.phase = 'fetch'; this.got = 0;
-    bring('assets/abyss.bin', 7.35e6, k => { this.got = k * .6; }).then(b => { this.phase = 'build'; this.work = this.raise(b); }).catch(e => { console.warn(e); this.phase = 'failed'; this.again = performance.now() + 2e4; });
-  }
-  *raise(bytes) {
-    const { phys, warm } = this.G, v = this.view; for (const _ of v.raise(bytes)) { this.got = .6 + .22 * v.chunks.length / (v.head?.chunks.length || 1); yield; } const n = v.hits.length; for (let i = 0; i < n; i++) { phys.addMesh(...v.hits[i]); v.hits[i] = null; this.got = .82 + .12 * i / n; yield; } v.hits = [];
-    yield* this.furnish(); const seen = new Set(), heat = { list: [] }; this.view.g.traverse(m => { if (m.material && !seen.has(m.material)) { seen.add(m.material); heat.list.push(m); } }); if (this.C.A.area === 'caves') for (let t = performance.now(); !warm(heat, new Set()) && performance.now() - t < 2e4;) yield 'wait'; this.got = 1; this.whole = true; this.C.changed++; this.stale = true; this.C.A.footing('caves', BASE - 90);
-  }
-  /** ms: how long it may go on with that now. */
-  build(ms) { if (!this.work) return; const end = performance.now() + ms; do { const r = this.work.next(); if (r.done) { this.work = null; this.phase = 'whole'; } else if (r.value === 'wait') return; } while (this.work && performance.now() < end); }
+  /** All of it is there now. */
+  ready() { this.stale = true; this.C.A.footing('caves', BASE - 90); this.C.rift.bar(); }
   *furnish() {
     const C = this.C, v = this.view, S = v.head.spots, { phys } = this.G, at = ([x, y, z], up = 0) => V(x, y + BASE + up, z), mats = [], add = L => { for (const o of L) v.g.add(o); };
     for (const F of STREAMS) { v.g.add(curtain(F, mats)); const [x, z] = lands(F); add(landing(F.hot, [x, F.y + BASE, z])); } add(bonfire(at(S.fire[0]))); yield; for (const b of S.blaze) add(bonfire(at(b), .46, 1.05)); yield;
@@ -115,7 +108,7 @@ export class Mines {
 
   // ---------------------------------------------------------------- every frame
   /** Is this player down here? */
-  deep(p) { return deepIn(p.x, p.y - BASE, p.z); }
+  deep(p) { return this.C.deep(p); }
   /** What goes on by itself, wherever you are. */
   clock(dt) {
     if (this.rules && !this.whole && this.C.whole && (this.look = (this.look || 0) - dt) < 0) { this.look = 1; if (this.C.crowd().some(id => id !== this.G.net.me)) this.load(); } // friends are down there: their gems and what falls off them need it here as well
