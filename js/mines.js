@@ -13,6 +13,7 @@ import { MineRules, VEIN, FOLD, folded, sizeOf, SHIP, aboard, ashore } from './m
 import { portal, sign } from './areas.js';
 import { Panel, C as INK } from './panel.js';
 import { Pick } from './pick.js';
+import { Boulder } from './boulder.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = (x, a) => new T.Quaternion().setFromAxisAngle(x, a), X = V(1, 0, 0), UP = V(0, 1, 0), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), R = (a, b) => a + Math.random() * (b - a), tag = c => '#' + c.toString(16).padStart(6, '0');
 /** Its chains: how many of them hang together, and from where you see those [x from, x to, z from, z to, y from, y to]. The order is that of tools/caves/abyssropes.mjs. */
@@ -42,16 +43,16 @@ export class Gate {
 
 export class Mines {
   /** C: the caves they belong to. */
-  constructor(C) { this.C = C; this.G = C.G; this.view = new CaveView(C.g, LOWER); this.view.g.visible = false; this.phase = 'none'; this.got = 0; this.whole = false; this.idle = 0; this.fly = []; this.veins = []; this.pull = [null, null]; this.grip = [true, true]; this.calm = 0; this.worn = new Map(); this.open = false; this.t = 99; this.pick = new Pick(this); }
+  constructor(C) { this.C = C; this.G = C.G; this.view = new CaveView(C.g, LOWER); this.view.g.visible = false; this.phase = 'none'; this.got = 0; this.whole = false; this.idle = 0; this.fly = []; this.veins = []; this.pull = [null, null]; this.grip = [true, true]; this.calm = 0; this.worn = new Map(); this.open = false; this.t = 99; this.pick = new Pick(this); this.boulder = new Boulder(this); }
   /** A new room, or alone again. */
   reset() {
-    const { net, me, players } = this.G; this.open = false; this.t = 99; this.worn.clear(); this.stale = true; this.rules = net.role === 'client' ? null : new MineRules({ emit: m => { net.cast(m); this.hear(m); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), here: () => this.C.crowd(), veins: () => this.view.head?.veins });
+    const { net, me, players } = this.G; this.open = false; this.t = 99; this.worn.clear(); this.boulder.reset(); this.stale = true; this.rules = net.role === 'client' ? null : new MineRules({ emit: m => { net.cast(m); this.hear(m); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), here: () => this.C.crowd(), veins: () => this.view.head?.veins });
   }
 
   // ---------------------------------------------------------------- loading
   load() {
     if (this.phase === 'fetch' || this.phase === 'build' || this.phase === 'whole' || (this.phase === 'failed' && performance.now() < this.again)) return; this.phase = 'fetch'; this.got = 0;
-    bring('assets/abyss.bin', 7.2e6, k => { this.got = k * .6; }).then(b => { this.phase = 'build'; this.work = this.raise(b); }).catch(e => { console.warn(e); this.phase = 'failed'; this.again = performance.now() + 2e4; });
+    bring('assets/abyss.bin', 7.35e6, k => { this.got = k * .6; }).then(b => { this.phase = 'build'; this.work = this.raise(b); }).catch(e => { console.warn(e); this.phase = 'failed'; this.again = performance.now() + 2e4; });
   }
   *raise(bytes) {
     const { phys, warm } = this.G, v = this.view; for (const _ of v.raise(bytes)) { this.got = .6 + .22 * v.chunks.length / (v.head?.chunks.length || 1); yield; } const n = v.hits.length; for (let i = 0; i < n; i++) { phys.addMesh(...v.hits[i]); v.hits[i] = null; this.got = .82 + .12 * i / n; yield; } v.hits = [];
@@ -66,7 +67,7 @@ export class Mines {
     const [bx, by, bz, ba] = S.back[0]; C.outs.push(portal(v.g, 'back', V(bx, by + BASE, bz), V(bx + Math.sin(ba), 0, bz + Math.cos(ba)), 0x4a4e58)); let n = 0; for (const [k, box] of CHAINS) { C.chains.hang(v.g, v.head.ropes.slice(n, n + k).map(([x, a, z, b]) => [x, a + BASE, z, b + BASE]), [[...box.slice(0, 4), box[4] + BASE, box[5] + BASE]], (p, out) => v.light(p, out), 100 + n); n += k; yield; }
     // the flying saucer
     const ship = this.ship = new T.Group(); ship.position.copy(SHIP.p); ship.quaternion.copy(SHIP.q); v.g.add(ship); this.hatch = v.thing('hatch', ship); this.hatch.position.set(0, 0, HATCH.z); const box = []; for (const x of [-1.13, 1.13]) for (const y of [0, 2.18]) for (const z of [-.07, .07]) box.push(x, y, z); this.hatch.body = phys.addMover(ashore(0, 0, HATCH.z), SHIP.q, [new Float32Array(box)]);
-    this.levers = LEVERS.map(([x, y, z, a]) => { const o = v.thing('lever', ship); o.position.set(x, y, z); o.rotation.order = 'YXZ'; o.rotation.y = a; o.tip = -PULL; return o; }); this.core = v.thing('galaxy'); this.core.position.copy(at(S.galaxy[0])); ship.updateMatrixWorld(true); yield;
+    this.levers = LEVERS.map(([x, y, z, a]) => { const o = v.thing('lever', ship); o.position.set(x, y, z); o.rotation.order = 'YXZ'; o.rotation.y = a; o.tip = -PULL; return o; }); this.core = v.thing('galaxy'); this.core.position.copy(at(S.galaxy[0])); ship.updateMatrixWorld(true); yield; this.boulder.furnish(v); yield;
     // the gems in the rock: one mesh for each kind
     this.veins = v.head.veins.map(([x, y, z, a, b, c, kind, s]) => { const n = V(a, b, c).normalize(); return { p: V(x, y + BASE, z), n, q: new T.Quaternion().setFromUnitVectors(UP, n).multiply(Q(UP, x * 7 + z * 3)), kind, s, size: 1, jolt: 0 }; }); const mat = many(), six = [];
     this.rocks = GEMS.map((_, k) => { const L = this.veins.filter(o => o.kind === k), G = v.movers['vein' + k], m = new T.InstancedMesh(G.geo, mat, L.length), col = new Float32Array(L.length * 3); m.inner = new T.Matrix4().compose(G.at, new T.Quaternion(), V(1, 1, 1).divideScalar(GRID)); L.forEach((o, i) => { o.mesh = m; o.i = i; const l = v.light(o.p.clone().addScaledVector(o.n, .7), six) || [.1, .1, .1, .1, .1, .1]; for (let c = 0; c < 3; c++) col[i * 3 + c] = (l[c] + l[c + 3]) * .85 + .05; }); m.instanceColor = new T.InstancedBufferAttribute(col, 3); m.frustumCulled = false; v.g.add(m); return m; }); for (const o of this.veins) this.set(o); yield;
@@ -95,7 +96,7 @@ export class Mines {
   hear(m) {
     const { net, sound, say } = this.G, here = this.whole && this.C.A.area === 'caves', num = x => (Number.isFinite(+x) ? +x : 0);
     if (Array.isArray(m.hit)) { const [id, i, n] = m.hit, o = this.veins[i]; if (!Number.isInteger(i) || !Number.isInteger(n)) return; this.worn.set(i, { n, t: 0 }); if (!o) return; if (n >= VEIN.hits) { if (here) this.burst(o, id); else if (id === net.me) this.mine(o.kind); } else { o.jolt = 1; if (here && id !== net.me) { const p = o.p.clone().addScaledVector(o.n, .25); sound.play('pick', p); this.spark(p, o.n, 10); } } return; }
-    if (Array.isArray(m.h)) { const open = !!m.h[0], t = num(m.h[1]); if (open !== this.open || Math.abs(t - this.t) > .4) this.t = t; if (open !== this.open && here && t < 1) sound.play('hatch', ashore(0, 1, HATCH.z), 1.3); this.open = open; } if (Array.isArray(m.v)) { this.worn = new Map(m.v.filter(Array.isArray).map(([i, n, t]) => [i | 0, { n: num(n), t: num(t) }])); this.stale = true; }
+    if (Array.isArray(m.h)) { const open = !!m.h[0], t = num(m.h[1]); if (open !== this.open || Math.abs(t - this.t) > .4) this.t = t; if (open !== this.open && here && t < 1) sound.play('hatch', ashore(0, 1, HATCH.z), 1.3); this.open = open; } if (Array.isArray(m.v)) { this.worn = new Map(m.v.filter(Array.isArray).map(([i, n, t]) => [i | 0, { n: num(n), t: num(t) }])); this.stale = true; } if (Array.isArray(m.b)) this.boulder.hear(m.b, Array.isArray(m.heave) && m.heave.includes(net.me));
     if (here && Array.isArray(m.pull)) sound.play('clang', this.ball(m.pull[1] === 1 ? 1 : 0), .5); if (m.no?.[0] === net.me) { sound.play('deny', this.ball(m.no[1] === 1 ? 1 : 0)); say('SOMEBODY IS STANDING ON THE RAMP', 3); }
   }
 
@@ -110,7 +111,7 @@ export class Mines {
     });
   }
   /** Mouse and keyboard: what you click on, or null. */
-  aimed(seen) { if (!this.whole) return null; for (const i of [0, 1]) if (seen(this.ball(i), .16)) return () => this.ask({ do: 'lever', i }); if (!this.pick.held[1] && seen(this.cart, .42)) return () => { this.pick.take(); this.G.pockets().take(1, 3); }; return null; }
+  aimed(seen) { if (!this.whole) return null; for (const i of [0, 1]) if (seen(this.ball(i), .16)) return () => this.ask({ do: 'lever', i }); if (!this.pick.held[1] && seen(this.cart, .42)) return () => { this.pick.take(); this.G.pockets().take(1, 3); }; return this.boulder.aimed(seen); }
 
   // ---------------------------------------------------------------- every frame
   /** Is this player down here? */
@@ -118,10 +119,10 @@ export class Mines {
   /** What goes on by itself, wherever you are. */
   clock(dt) {
     if (this.rules && !this.whole && this.C.whole && (this.look = (this.look || 0) - dt) < 0) { this.look = 1; if (this.C.crowd().some(id => id !== this.G.net.me)) this.load(); } // friends are down there: their gems and what falls off them need it here as well
-    this.t += dt; for (const [i, w] of this.worn) if ((w.t += dt) > (w.n < VEIN.hits ? 30 : VEIN.back)) { this.worn.delete(i); if (this.veins[i]) { this.veins[i].size = 1; this.set(this.veins[i]); } } if (this.stale && this.whole) { this.stale = false; this.veins.forEach((o, i) => { const w = this.worn.get(i); o.size = w ? sizeOf(w.n, w.t) : 1; this.set(o); }); } }
+    this.t += dt; this.boulder.clock(dt); for (const [i, w] of this.worn) if ((w.t += dt) > (w.n < VEIN.hits ? 30 : VEIN.back)) { this.worn.delete(i); if (this.veins[i]) { this.veins[i].size = 1; this.set(this.veins[i]); } } if (this.stale && this.whole) { this.stale = false; this.veins.forEach((o, i) => { const w = this.worn.get(i); o.size = w ? sizeOf(w.n, w.t) : 1; this.set(o); }); } }
   tick(dt) {
     const { me, loco, players, net, say } = this.G, v = this.view, p = me.head.p; if (!this.whole) { if ((this.idle = loco.vel.y > -7 ? this.idle + dt : 0) > 3 || this.C.gate) this.load(); return; }
-    this.touch(); this.pick.tick(dt); this.shop.mesh.visible = p.distanceTo(this.shop.mesh.position) < 24; const near = p.distanceTo(SHIP.p) < 60, k = folded(this.open, this.t), H = this.hatch; if (k !== this.k) { const was = this.k; this.k = k; H.quaternion.copy(Q(X, k * HATCH.open)); H.body.setRotation(SHIP.q.clone().multiply(H.quaternion), true); H.body.collider(0).setEnabled(k === 0 || k === 1); if (k === 1 && was > .5) this.lift(p); }
+    this.touch(); this.pick.tick(dt); this.boulder.tick(dt); this.shop.mesh.visible = p.distanceTo(this.shop.mesh.position) < 24; const near = p.distanceTo(SHIP.p) < 60, k = folded(this.open, this.t), H = this.hatch; if (k !== this.k) { const was = this.k; this.k = k; H.quaternion.copy(Q(X, k * HATCH.open)); H.body.setRotation(SHIP.q.clone().multiply(H.quaternion), true); H.body.collider(0).setEnabled(k === 0 || k === 1); if (k === 1 && was > .5) this.lift(p); }
     if (near) { v.lit(H, ashore(0, 1.1, HATCH.z + (k < .5 ? 1.2 : 1.6)), .015); this.core.quaternion.copy(SHIP.q).multiply(Q(UP, this.C.time * .22)); v.lit(this.core, this.core.position, .25); this.levers.forEach((o, i) => { if ((o.by = (o.by || 0) - 1) < 0) o.tip += ((this.open ? PULL : -PULL) - o.tip) * (1 - Math.exp(-dt * 9)); o.rotation.x = o.tip; v.lit(o, this.ball(i), .05); }); }
     this.veins.forEach((o, i) => { const w = this.worn.get(i), s = w ? sizeOf(w.n, w.t) : 1; if (o.jolt > 0) { o.jolt = Math.max(0, o.jolt - dt * 4); o.size = s; this.set(o); } else if (Math.abs(s - o.size) > .004) { o.size = s; this.set(o); } });
     for (const f of this.fly) { f.t += dt / .85; const to = (f.id === net.me ? p : players.get(f.id)?.cur?.head.p || f.from).clone().add(V(0, -.28, 0)), u = clamp(f.t, 0, 1), a = f.from.clone().lerp(f.up, Math.min(1, u * 1.6)); f.m.position.copy(a).lerp(to, u * u * u); f.m.rotation.set(u * 5, u * 9, 0); f.m.scale.setScalar(1.25 * (1 - .7 * u ** 6)); this.C.lit(f.m, f.m.position, .3); if (u >= 1) { f.m.removeFromParent(); f.m.children[0].material.dispose(); if (f.id === net.me) this.mine(f.kind); } } this.fly = this.fly.filter(f => f.t < 1); this.dust.rest();
@@ -131,7 +132,7 @@ export class Mines {
   lift(p) { const l = aboard(p).sub(V(0, 0, HATCH.z)).applyQuaternion(Q(X, -HATCH.open)); /* on the ramp y runs along it, and up is -z */ const up = -l.z; if (Math.abs(l.x) < 1.35 && l.y > -.15 && l.y < 2.4 && up > -1 && up < .62) this.G.loco.shift(V(0, .64 - up, 0)); }
   text() {
     const { wallet, me } = this.G, p = me.head.p, [n, c] = wallet.bag; if (!this.pick.have && p.distanceTo(this.cart) < 6) return 'TAKE A PICKAXE OUT OF THE OLD CART'; if (!this.open && this.t > FOLD && (p.distanceTo(this.ball(0)) < 5 || p.distanceTo(this.ball(1)) < 3)) return 'PULL THE LEVER WITH THE RED BALL';
-    return n && p.distanceTo(this.shop.mesh.position) > 3.2 ? `BAG: ${n} GEM${n > 1 ? 'S' : ''}   ·   WORTH ${c} COINS` : '';
+    return this.boulder.text() || (n && p.distanceTo(this.shop.mesh.position) > 3.2 ? `BAG: ${n} GEM${n > 1 ? 'S' : ''}   ·   WORTH ${c} COINS` : '');
   }
   /** Where a visitor lands: at the camp, or in front of the saucer. */
   spawn(ship) { const p = ship ? V(SAUCER.x, BASE - 86, -33.2) : V(-6.2, BASE - 72.6, -11.6), g = this.G.phys.ground(p, 12); if (g !== null) p.y += .62 - g; return { p, yaw: ship ? 0 : Math.PI }; }

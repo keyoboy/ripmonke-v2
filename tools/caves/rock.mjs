@@ -4,7 +4,7 @@ import { skin, whole, normals, tidy } from './mesh.mjs'; import { near, onFloor,
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Colour and kind of the stone at every point: tint (rgb, basalt) and aux (gravel, glowing cracks) from 0 to 1, wet. */
-function paint(pos, nor) {
+export function paint(pos, nor) {
   const n = pos.length / 3, tint = new Float32Array(n * 4), aux = new Float32Array(n * 2), wet = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], up = nor[i * 3 + 1]; let r = 0, g = 0, b = 0, s = 0, W = 0; for (const [a, c, e, R, C, S] of LAND) { const d = ((x - a) ** 2 + (y - c) ** 2 + (z - e) ** 2) / (R * R) + .03, w = 1 / (d * d * d); r += C[0] * w; g += C[1] * w; b += C[2] * w; s += S * w; W += w; }
