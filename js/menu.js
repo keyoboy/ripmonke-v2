@@ -66,12 +66,12 @@ export function coolskiMenu(state, net, round, admin) {
     p.text('EVERYBODY SEES IT. IT STAYS WHEN YOU HEAL.', 320, 906, 23, C.dim, 'left', 390);
   };
   const sounds = () => {
-    p.text('EVERYBODY ON THIS MAP HEARS IT, COMING FROM YOU', 380, 152, 26, C.dim, 'center', 660); const on = admin.playing(), n = CLIPS.length, rows = Math.ceil(n / 2), h = Math.min(152, Math.floor(528 / rows) - 12);
+    p.text('EVERYBODY ON THIS MAP HEARS IT, COMING FROM YOU', 380, 152, 26, C.dim, 'center', 660); const on = admin.playing(), n = CLIPS.length, rows = Math.ceil(n / 2), h = Math.min(152, Math.floor(652 / rows) - 12);
     CLIPS.forEach((s, i) => {
-      const x = 50 + i % 2 * 336, W = i === n - 1 && n % 2 ? 660 : 324, y = 186 + (i >> 1) * (h + 12), now = on?.i === i, c = p.x, w = W - 116, m = y + h * .74; p.button('clip' + i, '', x, y, W, h, () => admin.play(i), { stroke: now ? C.good : undefined }); p.text(s.name, x + 24, y + h * .36, 32, now ? C.good : C.text, 'left', W - 48);
+      const x = 50 + i % 2 * 336, W = i === n - 1 && n % 2 ? 660 : 324, y = 186 + (i >> 1) * (h + 12), now = on?.i === i, c = p.x, w = W - 116, m = y + h * .76; p.button('clip' + i, '', x, y, W, h, () => admin.play(i), { stroke: now ? C.good : undefined }); p.text(s.name, x + 24, y + h * .35, 32, now ? C.good : C.text, 'left', W - 48);
       hole(c, x + 24, m - h * .08, w, h * .16, now ? C.good : C.line); if (now) { c.fillStyle = C.good; c.fillRect(x + 28, m - h * .08 + 4, Math.max(2, (w - 8) * on.k), h * .16 - 8); } p.text(`${Math.round(s.secs)} S`, x + W - 22, m, 25, C.dim, 'right');
     });
-    p.button('hush', 'STOP', 50, 724, 660, 92, () => admin.play(-1), { size: 40, fill: C.kill, disabled: !on });
+    p.button('hush', 'STOP', 316, 868, 394, 74, () => admin.play(-1), { size: 40, fill: C.kill, disabled: !on });
   };
   const spawns = () => {
     p.text('DESERT EAGLE', 380, 158, 46, C.text, 'center', 660); hole(p.x, 50, 194, 660, 300, C.line); eaglePicture(p.x, 380, 344, 1.42);

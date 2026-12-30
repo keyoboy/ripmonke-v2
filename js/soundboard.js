@@ -8,6 +8,10 @@ export const CLIPS = [
   { name: 'LOUD DUNK', file: 'dunk', secs: 2.45, vol: .2 },
   { name: 'MLG AIRHORN', file: 'airhorn', secs: 3, vol: .66 },
   { name: 'I WANT A HAMBURGER', file: 'hamburger', secs: 8.9, vol: 1.15 },
+  { name: 'MONEY', file: 'money', secs: 3.05, vol: 1.5 },
+  { name: 'LEGO DIE', file: 'lego', secs: 1.15, vol: 1.6 },
+  { name: 'THE TING GOES BARK FART', file: 'ting', secs: 14.65, vol: .75 },
+  { name: 'LONG BRAIN FART', file: 'brain', secs: 11.75, vol: .24 },
 ];
 const LATE = 1.2; // seconds: whoever gets it later than this starts in the middle, where the others are by then
 
