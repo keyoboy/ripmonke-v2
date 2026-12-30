@@ -8,19 +8,23 @@ import { Mirror } from './mirror.js';
 import { Keep } from './keep.js';
 import { onPC } from './headset.js';
 import { Patience } from './patience.js';
+import { again, kindOf, nap, wait } from './refusal.js';
 
 export const launch = launchInfo();
 export const power = new Power((() => { try { return localStorage; } catch { return null; } })());
-/** The browser can refuse the graphics card: for a moment after it crashed, or only for the demanding settings. So ask again, for less each time. */
+/** The browser can refuse the graphics card: for a moment after it crashed, or only for the demanding settings. So ask again, for less each time. When nothing helps, the title page says what does, and the game goes on as soon as the browser lets it. */
 async function graphics() {
-  let why; for (const [wait, o] of [[0, { antialias: true, powerPreference: 'high-performance' }], [0, { antialias: true }], [400, { antialias: false }], [1500, { antialias: false, powerPreference: 'low-power' }]].slice(power.now.smooth ? 0 : 2)) {
-    if (wait) await new Promise(r => setTimeout(r, wait)); try { return new T.WebGLRenderer(o); } catch (e) { why = e; }
-  } throw why;
+  const note = document.getElementById('note'), load = document.getElementById('load'); for (;;) {
+    let said = '', why; for (const [ms, o] of [[0, { antialias: true, powerPreference: 'high-performance' }], [0, { antialias: true }], [400, { antialias: false }], [1500, { antialias: false, powerPreference: 'low-power' }], [2500, { antialias: false }]].slice(power.now.smooth ? 0 : 2)) {
+      if (ms) await nap(ms); const canvas = document.createElement('canvas'); canvas.style.display = 'block'; canvas.addEventListener('webglcontextcreationerror', e => { said = e.statusMessage || said; }); try { return new T.WebGLRenderer({ canvas, ...o }); } catch (e) { why = e; if (kindOf(said) === 'break') break; }
+    } load.hidden = true; await wait(note, said || why.message, power); load.hidden = false;
+  }
 }
 const pc = onPC(navigator.userAgent), soon = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
 /** Copies of everything painted, for when a computer restarts its graphics. */
 export const keep = pc ? new Keep().start() : null;
 export const scene = new T.Scene(), renderer = await graphics();
+power.apply = () => { if (pc && !again()) keep.back(); }; power.watch(renderer); renderer.domElement.addEventListener('webglcontextlost', () => keep?.gone()); // while the game loads it starts from the beginning, later main.js knows better
 /** Keeps the picture going while the browser gets shaders ready. */
 export const patience = new Patience(renderer, pc ? {} : { most: 15000, silent: 6000 }); renderer.debug.checkShaderErrors = /[?&]debug\b/.test(location.search); // every question has to wait for the graphics card
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); document.getElementById('view').append(renderer.domElement);
@@ -29,11 +33,10 @@ export const camera = new T.PerspectiveCamera(78, 1, .04, 200);
 export const watch = new Mirror(renderer, scene); renderer.xr.addEventListener('sessionend', () => watch.close());
 
 let ready = null;
-/** A laptop can have its headset on another graphics card than the browser uses. Moving there takes a moment and wipes the page, so do it before VR starts, at best before anything is drawn. */
+/** A laptop can have its headset on another graphics card than the browser uses. Moving there takes a moment and wipes the page, so do it before VR starts, but only for somebody who wants to go into VR: whoever plays with the mouse never needs it. */
 export const adapt = () => (!pc ? Promise.resolve() : ready ??= (async () => {
   try { if (!await soon(navigator.xr?.isSessionSupported('immersive-vr'), 2500)) { ready = null; return; } power.moving = true; await soon(renderer.getContext().makeXRCompatible(), 12000); } catch { ready = null; } finally { power.moving = false; }
 })());
-await adapt();
 
 /** Pitch black, the name in blood, and something that watches while the forest grows. */
 function loadingRoom() {

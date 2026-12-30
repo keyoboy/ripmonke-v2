@@ -10,6 +10,7 @@ import { scanner } from './scanner.js';
 import { reportBoard } from './report.js';
 import { Account } from './account.js';
 import { gesture, ease } from './fingers.js';
+import { again, byHand } from './refusal.js';
 import { launch, scene, renderer, camera, openVR, early, curtain, power, watch, adapt, keep, patience } from './stage.js';
 import { Pace } from './power.js';
 import { SERVER } from './config.js';
@@ -62,9 +63,9 @@ const lobby = new T.Group(); scene.add(lobby); // everything that belongs to the
 const forest = buildForest(scene, phys, lobby, asset); let arena = null; const floorAt = (x, z, y, exact) => arena ? arena.floor(x, z, y, exact) : height(x, z);
 const shadows = () => { const n = power.now.shadow; renderer.shadowMap.enabled = n > 0; scene.traverse(o => { if (o.isDirectionalLight && o.castShadow && n && o.shadow.mapSize.x > n) { o.shadow.mapSize.setScalar(n); o.shadow.map?.dispose(); o.shadow.map = null; } }); renderer.shadowMap.needsUpdate = true; };
 /** Everything painted comes back from its copies. When it went wrong so early that some have none, only starting again helps. */
-const repaint = () => keep?.back().then(n => { if (!n || net.role !== 'solo') return; const last = +sessionStorage.getItem('rm2-again') || 0; if (Date.now() - last > 60000) { sessionStorage.setItem('rm2-again', Date.now()); location.reload(); } }).catch(e => console.warn('painting again', e));
+const repaint = () => { const { moving } = power; return keep?.back().then(n => { if (n && !moving && net.role === 'solo') again(); }).catch(e => console.warn('painting again', e)); }; // moving: on the way into VR, no time to start again
 const rest = {}, NONE = new Set(), isPC = onPC(navigator.userAgent); // rest: the shaders of everything that is not in the first picture, see warm()
-renderer.shadowMap.autoUpdate = false; shadows(); power.watch(renderer, () => { lighten(); shadows(); repaint(); }); renderer.domElement.addEventListener('webglcontextlost', () => { keep?.gone(); Object.assign(rest, { done: false, list: null, wait: [] }); const s = renderer.xr.getSession(); if (s && watch.pc && !power.moving) { s.end().catch(() => {}); $('note').textContent = 'Your graphics card stopped for a moment. Click Enter VR to go back in.'; } }); // nothing can be shown in the headset any more
+renderer.shadowMap.autoUpdate = false; shadows(); power.apply = () => { lighten(); shadows(); repaint(); }; power.where = () => (document.body.dataset.ready ? (arena?.area || 'forest') + (input.vr ? ' in VR' : '') : 'loading'); renderer.domElement.addEventListener('webglcontextlost', () => { Object.assign(rest, { done: false, list: null, wait: [] }); const s = renderer.xr.getSession(); if (s && watch.pc && !power.moving) { s.end().catch(() => {}); $('note').textContent = 'Your graphics card stopped for a moment. Click Enter VR to go back in.'; } }); // nothing can be shown in the headset any more
 const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, height, asset, wallet, i => { attire(true); const { slot } = ITEMS[i] || {}; if ((slot === 'left' || slot === 'right') && wallet.on(i)) say(input.vr ? 'SQUEEZE IT WITH YOUR OTHER HAND TO HOLD IT' : 'PRESS G TO HOLD IT', 5); }, sound); phys.step(STEP);
 const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset); const message = t => { const o = nameTag(t, true); o.material.depthTest = false; o.material.fog = false; o.renderOrder = 51; /* above every veil */ o.scale.multiplyScalar(1.5); return o; }; scene.add(meanwhile([...looks(), [flesh.mat, false, 3], [grimace()]], [message(''), nameTag('')]));
 fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P = asset.meshes.face_skin.geo.pos; let z = -9; for (let i = 0; i < P.length; i += 3) if (Math.hypot(P[i] - x, P[i + 1] - y) < .05) z = Math.max(z, P[i + 2]); return [x, y - .012, (z > 0 ? z : asset.meshes[n].center[2] + .03) + .004]; }); // where tears start
@@ -628,7 +629,7 @@ function frame(now, xr, spare) {
   if (!spare) film.tick(dt, wait, yawOf(me.head.q));
   renderer.render(scene, camera); if (!spare) watch.tick(dt, me.head); if (!rest.done && patience.calm && (patience.on || !isPC)) rest.done = warm(rest, rest.skip || NONE); // what you have not looked at yet. Windows can need a second for each, so a PC only does this when it can on the side
 }
-renderer.setAnimationLoop((now, xr) => { frame(now, xr); curtain.draw?.(now); /* in the Store app, until everything is there */ drawn = performance.now(); });
+let shown = 0; renderer.setAnimationLoop((now, xr) => { if (power.now.half && !input.vr && now - shown < 28) return; shown = now; frame(now, xr); curtain.draw?.(now); /* in the Store app, until everything is there */ drawn = performance.now(); });
 // Browsers stop drawing a hidden tab or a headset that was taken off. Friends still need the apes to move,
 // so a small worker (its timer is not slowed down) keeps the game going meanwhile.
 let rested = 0;
@@ -646,8 +647,9 @@ document.addEventListener('visibilitychange', hush);
 const begin = () => { input.playing = true; curtain.draw = null; $('title').hidden = true; sound.start(); setTimeout(() => clips.fetch(), 5000); };
 $('desk').onclick = () => { begin(); lock(); }; $('paused').onclick = lock;
 if (power.level) { const b = $('full'); b.hidden = false; b.onclick = () => { power.keep(0); location.reload(); }; }
+$('slow').hidden = !(isPC && byHand(power.card));
 const vr = $('vr');
-const seekVR = async () => { const h = await findHeadset(navigator.xr); if (h.ok) { await adapt(); if (!patience.calm) { vr.textContent = 'Getting ready…'; await patience.settle(); } } vr.textContent = h.ok ? 'Enter VR' : 'Try VR again'; vr.disabled = false; $('note').textContent = h.ok ? '' : headsetHelp(navigator.userAgent, h.why); return h.ok; };
+const seekVR = async () => { const h = await findHeadset(navigator.xr); if (h.ok && !patience.calm) { vr.textContent = 'Getting ready…'; await patience.settle(); } vr.textContent = h.ok ? 'Enter VR' : 'Try VR again'; vr.disabled = false; $('note').textContent = h.ok ? '' : headsetHelp(navigator.userAgent, h.why); return h.ok; };
 // The page stays awake meanwhile. A headset gets everything ready now, so that nothing is left for the middle of a game. On a computer one shader can take a second, so what is not in the first picture comes while you play, on the side
 const many = () => (rest.done || isPC ? 0 : (rest.list?.length ?? 1) + (rest.wait?.length || 0)); await patience.settle(isPC ? 60000 : 25000, (n, of) => { $('load').textContent = `Getting the graphics ready… ${n} of ${of}. The first time takes longest.`; }, many);
 const can = await seekVR(); navigator.xr?.addEventListener?.('devicechange', seekVR); // Quest Link may start after this page did
@@ -655,8 +657,10 @@ $('desk').disabled = false; $('load').hidden = true;
 $('pcvr').hidden = !isPC;
 const enter = async (from = openVR) => { const was = vr.textContent, late = watch.pc && setTimeout(() => { $('note').textContent = 'Put your headset on and wait. The first start can take a minute.'; }, 5000); vr.disabled = true; vr.textContent = 'Starting VR…'; try { const s = await from(); if (!s) return false; begin(); hush(); $('note').textContent = ''; if (watch.pc) { $('watching').hidden = false; setTimeout(() => { $('watching').hidden = true; }, 9000); } if (arena.area === 'forest') loco.teleport(forest.spawnPoint, HEAD); s.addEventListener('end', () => { film.stop(); film.hide(); input.playing = false; menu.mesh.visible = talk.mesh.visible = false; $('title').hidden = false; $('paused').hidden = $('watching').hidden = true; size(); setTimeout(hush, 50); }); return true; } catch (e) { $('note').textContent = vrTrouble(e, navigator.userAgent); return false; } finally { clearTimeout(late); vr.disabled = false; vr.textContent = was; } };
 addEventListener('keydown', e => { if (e.code === 'Escape' && input.vr) renderer.xr.getSession()?.end().catch(() => {}); }); // from the keyboard of the computer
+/** Moves the picture to the graphics card of the headset, if that is another one, and gets everything ready there. The browser only allows VR for a few seconds after a click. Is it still in time? */
+const onto = async () => { vr.disabled = true; vr.textContent = 'Getting ready…'; $('note').textContent = ''; await adapt(); if (!patience.calm) await patience.settle(); vr.disabled = false; vr.textContent = 'Enter VR'; if (navigator.userActivation?.isActive !== false) return true; $('note').textContent = 'Everything is ready now. Click Enter VR once more.'; return false; };
 vr.onclick = async () => {
-  if (watch.pc && vr.textContent === 'Enter VR') { await enter(); return; } // at once: the browser only allows it for a few seconds after a click
+  if (watch.pc && vr.textContent === 'Enter VR') { if (await onto()) await enter(); return; }
   if (watch.pc) { vr.disabled = true; vr.textContent = 'Looking…'; await new Promise(r => setTimeout(r, 700)); } const ok = await seekVR(), help = $('note').textContent; if (ok && watch.pc && navigator.userActivation?.isActive === false) { $('note').textContent = 'There it is. Click Enter VR.'; return; }
   if (!ok && !(navigator.xr && onQuest(navigator.userAgent))) return; if (!await enter() && !ok) $('note').textContent += '. ' + help; // a Quest can do VR, so try even when its browser says no
 };

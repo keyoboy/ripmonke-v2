@@ -213,4 +213,12 @@ Names from Meta, the scanner, reports and bans need the server in `server/` (see
 
 ## When the graphics card gives up
 
-`js/power.js`: if the browser takes the graphics card away in the middle of the game, the picture comes back by itself, and on a computer the game stays lighter from then on (a button on the title page undoes that). Slow computers also get a coarser picture while playing. Checked by `test/e2e/graphics.cjs`.
+`js/power.js`: if the browser takes the graphics card away in the middle of the game, the picture comes back by itself, and on a computer the game stays lighter from then on (a button on the title page undoes that). The second time within ten minutes it goes straight to the lightest graphics there are, because browsers only allow this a few times. Slow computers also get a coarser picture while playing.
+
+`js/refusal.js` knows what Chrome and Edge do next, and the title page or the black page in the game says what helps:
+
+- Lost twice within two minutes: the whole website may not draw until they are over. The game counts down and goes on by itself. Only the reload button of the browser (F5) is quicker, a button in the page can't do it.
+- Lost three times: 3D is off everywhere until the browser itself starts again. Closing its windows often isn't enough, `edge://restart` or `chrome://restart` is.
+- **Copy details** has what the browser said, the graphics card and what the player was doing each time. It stays on that computer unless the player sends it.
+
+Checked by `test/e2e/graphics.cjs` with its parts `refused`, `lost`, `crash` and `off`. The last two really crash the graphics of the browser.
