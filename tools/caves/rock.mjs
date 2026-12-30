@@ -1,6 +1,6 @@
 // The rock: its surface, thinned out to what a headset can draw, and its colours.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'; import { createHash } from 'node:crypto'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
-import { skin, whole, normals, tidy } from './mesh.mjs'; import { near, onFloor, LAND, gone, ROOF, level, arid, cracks, FROM } from './world.mjs'; import { perlin, fbm, smooth, clamp, mix } from './noise.mjs';
+import { skin, whole, normals, tidy, unfold } from './mesh.mjs'; import { near, onFloor, LAND, gone, ROOF, level, arid, cracks, FROM } from './world.mjs'; import { perlin, fbm, smooth, clamp, mix } from './noise.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Colour and kind of the stone at every point: tint (rgb, basalt) and aux (gravel, glowing cracks) from 0 to 1, wet. */
@@ -23,7 +23,7 @@ export async function rock({ cell = .3, tris = 190000, cache, simplifier, lap = 
   const top = []; for (let t = 0; t < w.idx.length; t += 3) { const T = [w.idx[t], w.idx[t + 1], w.idx[t + 2]]; if (T.some(v => w.pos[v * 3 + 1] < ROOF) && !T.some(cut)) top.push(...T); } const o = tidy(w.pos, new Uint32Array(top)), nor = normals(o.pos, o.idx); for (let i = 1; i < o.pos.length; i += 3) if (o.pos[i] > ROOF - .12) o.pos[i] = ROOF - .12; // open at the top, just below the floor of the tree, and at the doors
   // people look at the ground from close by, so it may keep more; the high roofs less
   const n = o.pos.length / 3, attr = new Float32Array(n * 4); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) attr[i * 4 + k] = nor[i * 3 + k]; }
-  const [idx, e] = simplifier.simplifyWithAttributes(o.idx, o.pos, 3, attr, 4, [.35, .35, .35, 0], null, tris * 3, .02, ['Sparse'].slice(1)); const s = tidy(o.pos, idx), N = normals(s.pos, s.idx); lap(`thinned to ${s.idx.length / 3} triangles, error ${e.toFixed(5)}`);
+  const [idx, e] = simplifier.simplifyWithAttributes(o.idx, o.pos, 3, attr, 4, [.35, .35, .35, 0], null, tris * 3, .02, ['Sparse'].slice(1)); const flat = unfold(o.pos, idx), s = whole({ pos: o.pos, idx: flat.idx }, 300), N = normals(s.pos, s.idx); lap(`thinned to ${s.idx.length / 3} triangles, error ${e.toFixed(5)}, without ${flat.pairs} thin sheets, ${flat.turned} blades and crumbs like ${s.pieces.slice(1, 4)}`);
   const [hi, he] = simplifier.simplify(o.idx, o.pos, 3, Math.round(tris * 1.05), .02); const h = tidy(o.pos, hi); lap(`for the hands ${h.idx.length / 3} triangles, error ${he.toFixed(5)}`);
   const out = { pos: s.pos, nor: N, idx: s.idx, ...paint(s.pos, N), hpos: h.pos, hidx: h.idx }; lap('painted');
   if (name) { mkdirSync(cache, { recursive: true }); writeFileSync(name, Buffer.concat([new Uint32Array(KEYS.map(([k]) => out[k].length)), ...KEYS.map(([k]) => out[k])].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength)))); } return { ...out, hit: { pos: h.pos, idx: h.idx } };

@@ -48,6 +48,26 @@ export function whole({ pos, idx }, least = 4000) {
   const many = new Map(); for (let t = 0; t < idx.length; t += 3) { const r = root(idx[t]); many.set(r, (many.get(r) || 0) + 1); } const keep = []; for (let t = 0; t < idx.length; t += 3) if (many.get(root(idx[t])) >= least) keep.push(idx[t], idx[t + 1], idx[t + 2]);
   return { ...tidy(pos, new Uint32Array(keep)), pieces: [...many.values()].sort((a, b) => b - a).slice(0, 8) };
 }
+/**
+ * Takes out the thin sheets that are left where a simplifier has pressed something flat: two triangles back to back, or a blade that is sharper than about 25 degrees. A closed skin stays closed.
+ * Where two triangles meet in such a blade their common edge is turned the other way, which cuts it off, as long as everything around it becomes smoother by that.
+ */
+export function unfold(pos, idx, rounds = 24) {
+  let I = Array.from(idx); const N = (a, b, c) => { const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2], vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2]; return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; }, bend = (p, q) => { const l = Math.hypot(...p) * Math.hypot(...q); return l < 1e-9 ? 0 : (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) / l; }, M = pos.length / 3, key = (a, b) => a * M + b; let pairs = 0, turned = 0;
+  for (let n = 0; n < rounds; n++) {
+    // back to back: both go
+    const same = new Map(), gone = new Uint8Array(I.length / 3); let any = 0; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t], I[t + 1], I[t + 2]]; if (a === b || b === c || a === c) { gone[t / 3] = 1; any++; continue; } const lo = Math.min(a, b, c), hi = Math.max(a, b, c), mid = a + b + c - lo - hi, k = lo + ':' + mid + ':' + hi, way = (a < b) + (b < c) + (c < a) === 2 ? 1 : 0, o = same.get(k); if (o === undefined) same.set(k, [t / 3, way]); else if (o[1] !== way) { gone[o[0]] = gone[t / 3] = 1; same.delete(k); pairs++; any++; } } if (any) I = I.filter((_, i) => !gone[i / 3 | 0]);
+    // blades: from the sharpest on
+    const E = new Map(); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const q = key(I[t + k], I[t + (k + 1) % 3]); E.set(q, E.has(q) ? -1 : t + k); } const F = Array.from({ length: I.length / 3 }, (_, t) => N(I[t * 3], I[t * 3 + 1], I[t * 3 + 2])), L = []; for (const [q, i] of E) { if (i < 0) continue; const t = i / 3 | 0, a = I[i], b = I[t * 3 + (i + 1) % 3], j = E.get(key(b, a)); if (a > b || j === undefined || j < 0) continue; const c = bend(F[t], F[j / 3 | 0]); if (c < -.9) L.push([c, i, j]); } L.sort((x, y) => x[0] - y[0]); const used = new Uint8Array(I.length / 3); let now = 0;
+    for (const [old, i, j] of L) {
+      const s = i / 3 | 0, t = j / 3 | 0; if (used[s] || used[t]) continue; const a = I[i], b = I[j], c = I[s * 3 + (i + 2) % 3], d = I[t * 3 + (j + 2) % 3]; if (c === d) continue;
+      if (E.has(key(c, d)) || E.has(key(d, c))) { // three triangles that make a spike: one takes their place
+        for (const [x, y, u, v] of [[a, b, c, d], [b, a, d, c]]) { const o = E.get(key(x, u)), w = E.get(key(v, x)); if (o === undefined || o < 0 || w === undefined || w < 0 || (o / 3 | 0) !== (w / 3 | 0) || used[o / 3 | 0]) continue; const r = o / 3 | 0; used[s] = used[t] = used[r] = 1; I[s * 3] = y; I[s * 3 + 1] = u; I[s * 3 + 2] = v; for (const q of [t, r]) I[q * 3] = I[q * 3 + 1] = I[q * 3 + 2] = 0; now++; break; } continue; }
+      const p = N(a, d, c), q = N(d, b, c), out = [[b, c, F[s], q], [c, a, F[s], p], [a, d, F[t], p], [d, b, F[t], q]]; let was = old, is = bend(p, q), free = true; for (const [u, v, f, g] of out) { const o = E.get(key(v, u)); if (o === undefined || o < 0) { free = false; break; } const w = F[o / 3 | 0]; if (used[o / 3 | 0]) { free = false; break; } was += bend(w, f); is += bend(w, g); } if (!free || is < was + .05) continue;
+      used[s] = used[t] = 1; for (const [u, v] of out) used[E.get(key(v, u)) / 3 | 0] = 1; I[s * 3] = a; I[s * 3 + 1] = d; I[s * 3 + 2] = c; I[t * 3] = d; I[t * 3 + 1] = b; I[t * 3 + 2] = c; now++;
+    } turned += now; if (!any && !now) break;
+  } return { idx: Uint32Array.from(I), pairs, turned };
+}
 /** Drops points that no triangle uses. from: which old point each new one was. */
 export function tidy(pos, idx) { const map = new Int32Array(pos.length / 3).fill(-1), from = []; const out = idx.map(v => { if (map[v] < 0) { map[v] = from.length; from.push(v); } return map[v]; }); const p = new Float32Array(from.length * 3); from.forEach((v, i) => { for (let k = 0; k < 3; k++) p[i * 3 + k] = pos[v * 3 + k]; }); return { pos: p, idx: out, from: Uint32Array.from(from) }; }
 export function normals(pos, idx) {

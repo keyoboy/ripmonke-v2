@@ -34,7 +34,7 @@ export const winding = (k, r = 2.5) => { const { from, turns, up } = PIT.path, a
  * The boulder on top of it: how big it is (half), which way it rolls when it is pushed (x, z), how far, until it drops into a hollow at the foot of the wall, how high its middle lies over
  * the rim as long as it sits in the mouth of the pit, how many seconds it rolls, and how high its middle is over the rim on the way, every 20 cm (measured on the finished rock).
  */
-export const BOULDER = { r: 2.3, to: [-.985, .174], far: 4.2, up: 1.168, secs: 4.6, way: [1.168, 1.332, 1.565, 1.736, 1.874, 2.014, 2.112, 2.195, 2.258, 2.319, 2.401, 2.474, 2.521, 2.551, 2.553, 2.55, 2.531, 2.495, 2.443, 2.373, 2.325, 2.335, 2.505] };
+export const BOULDER = { r: 2.3, to: [-.985, .174], far: 4.2, up: 1.159, secs: 4.6, way: [1.159, 1.321, 1.551, 1.718, 1.861, 1.977, 2.076, 2.171, 2.241, 2.311, 2.399, 2.462, 2.509, 2.539, 2.567, 2.564, 2.545, 2.509, 2.457, 2.383, 2.333, 2.302, 2.47] };
 /** What keeps everybody out of the pit as long as the boulder lies on it: a disc nobody sees, right under the rim. */
 export const LID = { y: PIT.y - .32, r: PIT.r + .3 };
 /** The hand prints on it, seen from its middle: two pairs for two players, side by side, left hand first. n: which way a print looks. */

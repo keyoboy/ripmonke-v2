@@ -4,7 +4,7 @@ import { Matrix4, Vector3, Euler, Quaternion } from '../../vendor/three.module.j
 import { random, perlin } from './noise.mjs';
 
 /** Layers of the texture sheet. Everything from GEM on has no picture, the shader makes it up. */
-export const LAYER = { plank: 0, timber: 1, rust: 2, steel: 3, concrete: 4, panel: 5, tile: 6, cloth: 7, bone: 8, plain: 9, hazard: 10, grate: 11, rock: 12, gravel: 13, basalt: 14, sign: 15, sign2: 16, fur: 17, gem: 20, flesh: 21, glass: 22, blood: 23 };
+export const LAYER = { plank: 0, timber: 1, rust: 2, steel: 3, concrete: 4, panel: 5, tile: 6, cloth: 7, bone: 8, plain: 9, hazard: 10, grate: 11, rock: 12, gravel: 13, basalt: 14, sign: 15, sign2: 16, fur: 17, stardust: 18, opal: 19, gem: 20, flesh: 21, glass: 22, blood: 23 };
 /** A material: which layer, its colour, how many metres one picture covers, how it shines and glows. */
 export const mat = (layer, tint = [1, 1, 1], o = {}) => ({ layer: LAYER[layer], tint, size: 1, shine: .1, glow: 0, blood: 0, alive: false, ghost: false, ...o });
 export const hex = (h, k = 1) => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => Math.pow(v / 255, 2.2) * k);
@@ -75,7 +75,7 @@ export class Kit {
   gem(l, r, m, { soft = false, sides = l < .32 ? 4 : l < .75 ? 5 : 6, tip = .3 } = {}) {
     const R = this.R, rr = Array.from({ length: sides }, () => r * R(.78, 1.12)), t0 = R(0, 6.28), top = l * (1 - tip * R(.7, 1.2)), slant = [R(-.35, .35) * r, R(-.35, .35) * r], pos = [], nor = [], uv = [], idx = [], P = (i, y, k) => { const a = t0 + i % sides / sides * 6.283185; return [Math.cos(a) * rr[i % sides] * k, y + (k > .9 && y > 0 ? (Math.cos(a) * slant[0] + Math.sin(a) * slant[1]) * 1.4 : 0), Math.sin(a) * rr[i % sides] * k]; }, end = [slant[0] * .6, l, slant[1] * .6];
     const face = (U, ...T) => { const u = T[1].map((x, e) => x - T[0][e]), v = T[2].map((x, e) => x - T[0][e]), N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], q = Math.hypot(...N) || 1, o = pos.length / 3; T.forEach((t, i) => { pos.push(...t); nor.push(...N.map(x => x / q)); uv.push(t[1] / l * m.size, m.size * U[i]); }); for (let i = 2; i < T.length; i++) idx.push(o, o + i - 1, o + i); };
-    for (let i = 0; i < sides; i++) { face([0, 0, 1, 1], P(i, -r * .8, .86), P(i, top, 1), P(i + 1, top, 1), P(i + 1, -r * .8, .86)); face([0, .5, 1], P(i, top, 1), end, P(i + 1, top, 1)); } this.mesh(pos, nor, uv, idx, m); if (!soft) this.solid(r * 1.6, l * .88, r * 1.6, 0, l * .42, 0); return this;
+    for (let i = 0; i < sides; i++) { face([0, 0, 1, 1], P(i, -r * .8, .86), P(i, top, 1), P(i + 1, top, 1), P(i + 1, -r * .8, .86)); face([0, .5, 1], P(i, top, 1), end, P(i + 1, top, 1)); } if (!soft && l > .5) return this.hold(() => this.mesh(pos, nor, uv, idx, m)); /* a box around a big one would stick out at its tip */ this.mesh(pos, nor, uv, idx, m); if (!soft) this.solid(r * 1.6, l * .88, r * 1.6, 0, l * .42, 0); return this;
   }
   /** A bunch of crystals growing out of one spot, standing along `up`. */
   gems(n, l, r, m, o = {}) { const R = this.R, { spread = .75, soft } = o; for (let i = 0; i < n; i++) { const k = i ? R(.3, .8) : 1, a = R(0, 6.28), t = i ? R(.18, spread) : R(0, .12), e = i ? r * R(.5, 1.9) : 0; this.at([Math.cos(a) * e, -.04 * l * k, Math.sin(a) * e], new Quaternion().setFromAxisAngle(V(Math.sin(a), 0, -Math.cos(a)), t), q => q.gem(l * k, r * (i ? R(.4, .8) : 1), Array.isArray(m) ? R.pick(m) : m, { soft: soft ?? l * k < .35, tip: R(.18, .42) })); } return this; }

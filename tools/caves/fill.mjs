@@ -6,6 +6,7 @@ export const yaw = n => Math.atan2(n[0], n[2]);
 /** Ways to find a spot: on the ground, on a wall, under a roof. */
 export function helper(K, cast) {
   const R = K.R, H = {
+    cast,
     floor: (x, z, y) => cast([x, y, z], [0, -1, 0])?.p[1] ?? y,
     /** Stands something on the ground below (x, y, z). */
     stand(x, z, y, turn, s, fn) { if (typeof s === 'function') { fn = s; s = 1; } return K.at([x, H.floor(x, z, y), z], turn, s, fn); },

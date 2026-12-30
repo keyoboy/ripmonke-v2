@@ -1,6 +1,6 @@
 // Shows the caves. They come in some two hundred pieces; for every place it is known which of them can be seen from there.
 import * as T from '../vendor/three.module.js';
-import { unpack, LAYOUT, GRID } from './cavefile.js';
+import { unpack, walls, LAYOUT, GRID } from './cavefile.js';
 import { BASE, TREE, WATER, LAVA } from './caveplan.js'; import { LAVAS, WATERS, EDGE } from './abyssplan.js'; import { STILL, POCKETS, under } from './riftplan.js';
 import { look, rock, props, riftRock, riftProps, panes, mover, piece, layers, water, lava, falling } from './cavelook.js';
 
@@ -25,7 +25,7 @@ export class CaveView {
     if (!look.uTex.value) yield* layers(image, fur); let F = null; for (const r of unpack(bytes)) { F = r; yield; } const { head, lists } = F; let i = 0; this.head = head;
     const build = (at, kind, m) => { const L = lists.slice(i, i + LAYOUT.length); i += LAYOUT.length; let uv = null; if (kind !== 'rock') { const u = lists[i++]; uv = new Float32Array(u.length); for (let k = 0; k < u.length; k++) uv[k] = (u[k] - 32768) / 256; } return piece(at, L, uv, lists[i++], m); };
     for (const c of head.chunks) {
-      const out = { meshes: [], on: true }; for (const [kind, m] of [['rock', this.plan.rift ? riftRock : rock], ['prop', this.plan.rift ? riftProps : props], ['pane', panes]]) if (c[kind]) { const x = build(c[kind], kind, m); if (kind === 'pane') x.renderOrder = 4; this.g.add(x); out.meshes.push(x); }
+      const out = { meshes: [], on: true }; if (c.touch) { /* the rock is as solid as it looks */ for (const w of walls([c.rock[0], c.rock[1] + BASE, c.rock[2]], lists[i], lists[i + LAYOUT.length])) this.hits.push(w); yield; } for (const [kind, m] of [['rock', this.plan.rift ? riftRock : rock], ['prop', this.plan.rift ? riftProps : props], ['pane', panes]]) if (c[kind]) { const x = build(c[kind], kind, m); if (kind === 'pane') x.renderOrder = 4; this.g.add(x); out.meshes.push(x); }
       if (c.hit) { const q = lists[i++], I = lists[i++], p = new Float32Array(q.length); for (let k = 0; k < q.length; k++) p[k] = q[k] / 512 + c.hit[k % 3] + (k % 3 === 1 ? BASE : 0); this.hits.push([p, Uint32Array.from(I)]); } this.chunks.push(out); yield;
     }
     this.movers = {}; for (const [name, at] of Object.entries(head.movers || {})) { const x = build(at, 'prop', null); x.position.y -= BASE; this.movers[name] = { geo: x.geometry, at: x.position.clone() }; } let seen; [this.where, this.sets, this.air, seen] = lists.slice(i); const flat = (a, b, c, d, y, m) => { const x = new T.Mesh(new T.PlaneGeometry(b - a, d - c).rotateX(-Math.PI / 2), m); x.position.set((a + b) / 2, y + BASE, (c + d) / 2); this.g.add(x); return x; };

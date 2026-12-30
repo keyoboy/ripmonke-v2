@@ -192,7 +192,7 @@ Browsers record MP4 as a chain of one-second clips, and many galleries only play
 - `js/locomotion.js`: jump strength, arm length
 - `js/land.js`: the shape of the forest, where everything in it is, and the edge nobody gets past; `js/forest.js`: what grows there
 - `tools/build_school.cjs`: the pictures of the school's west wing. `tools/school_pictures.js` draws them; rebuilds `assets/school2.webp` and `js/schoolart2.js`
-- `tools/caves/build.mjs`: the caves and the lab. Needs `meshoptimizer` and a few minutes; rebuilds `assets/caves.bin`, or with `LEVEL=3` in front the third level, `assets/abyss.bin`, or with `LEVEL=4 RIFT=folder` the Nerite Rift, `assets/rift.bin` (the folder comes from `rift_export.py`)
+- `tools/caves/build.mjs`: the caves and the lab. Needs `meshoptimizer` and a few minutes; rebuilds `assets/caves.bin`, or with `LEVEL=3` in front the third level, `assets/abyss.bin`, or with `LEVEL=4 RIFT=folder` the Nerite Rift, `assets/rift.bin` (the folder comes from `rift_export.py`). In those two levels the rock is solid exactly the way it is drawn, and stones that would hang in the air are put back against the wall (`settle.mjs`). `test/terrain.test.js` checks the finished files: your hands stop where you see the rock, nothing invisible is solid, nothing floats, and there is no hole where you arrive
 - `js/abyssplan.js`: what the gems are worth, and where the lava, the lake and the saucer are; `js/minerules.js`: how many blows a crystal takes and how soon it grows back
 - `tools/build_assets.py`: the skeleton and organs. Needs `pip install bpy`; rebuilds `assets/` from `source/`
 

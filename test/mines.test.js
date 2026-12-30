@@ -22,7 +22,7 @@ test('from the end of the rails through the gate to the edge of the shaft, and b
 let foot; test('whoever falls down the shaft lands at the bottom, and from there it is a short walk to the camp', () => {
   foot = fall([-14.8, -41, -26]); assert.ok(foot[1] < -70 && foot[1] > -77, 'landed at ' + foot.map(v => v.toFixed(1))); assert.ok(walk([foot, [-12.6, -73, -21.6], [-9.6, -75, -17], [-6.2, -75, -12]]) < 3); walk([[-6.2, -75, -12], [-1.6, -75, -13.6]]); walk([[-6.2, -75, -12], [-13.4, -75, -13.6]]); walk([[-6.2, -75, -12], [.4, -74.5, -17.4]]);
 });
-const west = [[-6.2, -75, -12], [-16, -75.4, -12.4], [-22, -75.4, -12.6], [-32.6, -78.9, -11], [-43, -83.3, -6], [-51, -87.1, 2], [-56, -90, 10], [-56, -90, 13], [-61.4, -90.3, 3], [-63.4, -90.5, -7], [-59.4, -90.3, -16], [-55.4, -89.9, -23.4]], garden = [[-55.4, -89.9, -23.4], [-46, -89, -28], [-37, -89, -36], [-32, -89, -43.4], [-29.6, -89.4, -44], [-23, -89, -47.6], [-14.6, -89.6, -49], [-7, -89.6, -46], [4, -89.6, -37.4], [12, -89.6, -35], [15, -89.6, -34.6]];
+const west = [[-6.2, -75, -12], [-16, -75.4, -12.4], [-22, -75.4, -12.6], [-32.6, -78.9, -11], [-43, -83.3, -6], [-51, -87.1, 2], [-56, -90, 10], [-56, -90, 13], [-61.4, -90.3, 3], [-63.4, -90.5, -7], [-59.4, -90.3, -16], [-55.4, -89.9, -23.4]], garden = [[-55.4, -89.9, -23.4], [-46, -89, -28], [-37, -89, -36], [-36.4, -89.4, -40.8] /* around the big green crystal */, [-32, -89, -43.4], [-29.6, -89.4, -44], [-23, -89, -47.6], [-14.6, -89.6, -49], [-7, -89.6, -46], [4, -89.6, -37.4], [12, -89.6, -35], [15, -89.6, -34.6]];
 test('along the wall to the garden, on to the crash and up to the flying saucer', () => { assert.ok(walk(west) < 6); assert.ok(walk(garden) < 6); assert.ok(walk([...west].reverse()) < 8); assert.ok(walk([...garden].reverse()) < 8); });
 test('along the other wall to the dock', () => { const L = [[-6.2, -75, -12], [2, -75.4, -13.4], [6, -75.4, -13.6], [16, -77.7, -13.2], [25.6, -80.9, -9.4], [34, -84.3, -4], [41, -87.5, 3], [44, -87.6, 6]]; assert.ok(walk(L) < 5); assert.ok(walk([...L].reverse()) < 8); });
 /** A place in the saucer: the angle of the room and how far from the middle. */
@@ -35,7 +35,7 @@ test('up the ramp and through every room of the saucer', () => {
 // ---- on the chains
 test('one can swing from the camp to the islands and through the canyon', () => {
   const R = head.ropes, on = (x, y, z, r) => { const g = ground(x, y, z, 14); assert.ok(g !== null, 'no ground at ' + [x, y, z]); return [x, g + .5, z, r]; }, go = (a, L, b, reach) => swing(a, L.map(i => R[i]), b, reach), rest = on(57.2, -87.5, -15.5, 2), heart = on(-7, -86, 17, 3);
-  go(on(-6.6, -73, -9), [3], on(-5, -75.4, 2.6, 2.6), .7); go(on(-5.6, -75.4, 3.6), [4], heart, .7); go(on(-18.4, -87.6, 21), [5], on(-29, -90, 16.5, 3), .7); go(on(52, -88, -33.4), [29, 28, 27], rest, .7); // with a headset you have to come this close
+  go(on(-6.6, -73, -9), [3], on(-5, -75.4, 2.6, 2.6), .7); go(on(-5.6, -75.4, 3.6), [4], heart, .7); go(on(-19.6, -87.6, 22.2), [5], on(-29, -90, 16.5, 3), .7); go(on(52, -88, -33.4), [29, 28, 27], rest, .7); // with a headset you have to come this close
   go(on(-1.5, -87, 33), [6], on(6.4, -91, 43.6, 3), 2.6); go(on(47.6, -86, 2), [24, 25, 26], rest, 2.6); go(rest, [27, 28, 29], on(52, -88, -33.4, 3), 2.6); // with a mouse you take a chain by looking at it
 });
 

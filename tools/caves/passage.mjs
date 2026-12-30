@@ -1,6 +1,6 @@
 // The tunnel from the bottom of the pit under the boulder to the lake of the Nerite Rift. One half of it is in the file with the third level, the other in the one with
 // the Rift, and both are cut out of the same skin: at the bend where they meet (SEAM) their edges have the same corners. Where it runs is in js/riftplan.js.
-import { STILL } from '../../js/riftplan.js'; import { perlin, fbm, clamp, mix, smooth } from './noise.mjs'; import { tidy, normals } from './mesh.mjs'; import { CELL, LINE, tube, beyond } from './tube.mjs';
+import { STILL } from '../../js/riftplan.js'; import { perlin, fbm, clamp, mix, smooth } from './noise.mjs'; import { tidy, normals, unfold } from './mesh.mjs'; import { CELL, LINE, tube, beyond } from './tube.mjs';
 import { helper, grow } from './fill.mjs'; import { C, beam, shrooms } from './things.mjs';
 export * from './tube.mjs';
 /** A skin of triangles over f = 0, inside a box: like mesh.mjs, but small enough to be done at once. The box is put on the grid. */
@@ -14,15 +14,15 @@ export function skin(f, lo, hi) {
 /** Only those triangles whose middle keep() wants. */
 export const only = (m, keep) => { const out = [], P = m.pos; for (let t = 0; t < m.idx.length; t += 3) { const [a, b, c] = [0, 1, 2].map(k => m.idx[t + k] * 3); if (keep((P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3)) out.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); } return Uint32Array.from(out); };
 /** Fewer triangles, but not one corner of its edge moves: that is where the other half goes on. N: which way every point of m looks. */
-export function thin(m, N, idx, simplifier, tris, hands) {
-  const [i1, e1] = simplifier.simplifyWithAttributes(idx, m.pos, 3, N, 3, [.3, .3, .3], null, tris * 3, .02, ['LockBorder']), s = tidy(m.pos, i1), nor = new Float32Array(s.pos.length); s.from.forEach((v, i) => { for (let k = 0; k < 3; k++) nor[i * 3 + k] = N[v * 3 + k]; });
-  const [i2, e2] = simplifier.simplify(idx, m.pos, 3, hands * 3, .02, ['LockBorder']), h = tidy(m.pos, i2); return { pos: s.pos, nor, idx: s.idx, hit: { pos: h.pos, idx: h.idx }, error: [e1, e2] };
+export function thin(m, N, idx, simplifier, tris) {
+  const [i1, e1] = simplifier.simplifyWithAttributes(idx, m.pos, 3, N, 3, [.3, .3, .3], null, tris * 3, .02, ['LockBorder']), s = tidy(m.pos, unfold(m.pos, i1).idx), nor = new Float32Array(s.pos.length); s.from.forEach((v, i) => { for (let k = 0; k < 3; k++) nor[i * 3 + k] = N[v * 3 + k]; });
+  return { pos: s.pos, nor, idx: s.idx, error: e1 };
 }
-/** Joins two lots of rock: { pos, nor, idx, tint, aux, wet, hit, skip }. skip: triangles that only throw shadows, they belong into the other file. */
+/** Joins two lots of rock: { pos, nor, idx, tint, aux, wet, skip }. skip: triangles that only throw shadows, they belong into the other file. */
 export function join(R, S, skip = false) {
   const cat = (x, y) => { const o = new Float32Array(x.length + y.length); o.set(x); o.set(y, x.length); return o; }, more = (x, y, n) => { const o = new Uint32Array(x.length + y.length); o.set(x); for (let i = 0; i < y.length; i++) o[x.length + i] = y[i] + n; return o; };
   const a = R.skip || new Uint8Array(R.idx.length / 3), b = new Uint8Array(S.idx.length / 3).fill(skip ? 1 : 0), s = new Uint8Array(a.length + b.length); s.set(a); s.set(b, a.length);
-  return { pos: cat(R.pos, S.pos), nor: cat(R.nor, S.nor), idx: more(R.idx, S.idx, R.pos.length / 3), tint: cat(R.tint, S.tint), aux: cat(R.aux, S.aux), wet: cat(R.wet, S.wet), skip: s, hit: skip ? R.hit : { pos: cat(R.hit.pos, S.hit.pos), idx: more(R.hit.idx, S.hit.idx, R.hit.pos.length / 3) } };
+  return { pos: cat(R.pos, S.pos), nor: cat(R.nor, S.nor), idx: more(R.idx, S.idx, R.pos.length / 3), tint: cat(R.tint, S.tint), aux: cat(R.aux, S.aux), wet: cat(R.wet, S.wet), skip: s };
 }
 /** The stone of the Rift at a place, as the map has it: dark slate with pale veins. v: 0 to 1, how pale. */
 export const VEINS = [[.07, .012, .020, .032], [.19, .039, .056, .073], [.29, .123, .149, .17], [.41, .31, .337, .324], [.53, .56, .56, .48]];

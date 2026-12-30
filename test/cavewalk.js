@@ -1,13 +1,13 @@
 // The rock of the caves, as the game builds it, and somebody who walks through it. For the tests.
 import assert from 'node:assert'; import { gunzipSync } from 'node:zlib'; import { readFileSync } from 'node:fs';
-import { Vector3 } from '../vendor/three.module.js'; import { makeWorld } from '../js/physics.js'; import { Locomotion } from '../js/locomotion.js'; import { BASE } from '../js/caveplan.js'; import { unpack, LAYOUT } from '../js/cavefile.js'; import { seaAt } from '../js/caves.js'; import { Rope } from '../js/chains.js';
+import { Vector3 } from '../vendor/three.module.js'; import { makeWorld } from '../js/physics.js'; import { Locomotion } from '../js/locomotion.js'; import { BASE } from '../js/caveplan.js'; import { unpack, walls, LAYOUT } from '../js/cavefile.js'; import { seaAt } from '../js/caves.js'; import { Rope } from '../js/chains.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, H = V(0, 1.5, 0), REST = [V(-.2, 1.2, -.2), V(.2, 1.2, -.2)], near = n => [n.x, n.y - BASE, n.z].map(v => v.toFixed(1));
 
 /** names: files in assets/. Gives { ph: a world with all of their rock, files: [{ head, lists, all: triangles in every piece, where: which place each cell is, 0: rock }] }. */
 export async function rock(...names) {
   const ph = await makeWorld(), files = names.map(name => {
     let F; for (const r of unpack(new Uint8Array(gunzipSync(readFileSync(new URL('../assets/' + name, import.meta.url)))))) F = r; const { head, lists } = F, all = []; let i = 0;
-    for (const c of head.chunks) { for (const k of ['rock', 'prop', 'pane']) if (c[k]) i += LAYOUT.length + (k === 'rock' ? 0 : 1) + 1; if (c.hit) { const q = lists[i++], I = lists[i++], p = new Float32Array(q.length); for (let k = 0; k < q.length; k++) p[k] = q[k] / 512 + c.hit[k % 3] + (k % 3 === 1 ? BASE : 0); ph.addMesh(p, Uint32Array.from(I)); all.push(I.length / 3); } } return { head, lists, all, where: lists[i] };
+    for (const c of head.chunks) { if (c.touch) for (const [p, I] of walls([c.rock[0], c.rock[1] + BASE, c.rock[2]], lists[i], lists[i + LAYOUT.length])) { ph.addMesh(p, I); all.push(I.length / 3); } for (const k of ['rock', 'prop', 'pane']) if (c[k]) i += LAYOUT.length + (k === 'rock' ? 0 : 1) + 1; if (c.hit) { const q = lists[i++], I = lists[i++], p = new Float32Array(q.length); for (let k = 0; k < q.length; k++) p[k] = q[k] / 512 + c.hit[k % 3] + (k % 3 === 1 ? BASE : 0); ph.addMesh(p, Uint32Array.from(I)); all.push(I.length / 3); } } return { head, lists, all, where: lists[i] };
   }); ph.step(dt); return { ph, files };
 }
 /** All points are [x, y, z] in plan heights. low: nobody ever gets this deep. fire: how high the lava stands. */

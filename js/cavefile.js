@@ -22,3 +22,7 @@ export async function bring(url, size, part) {
 /** The numbers of a corner, and what they are: see tools/caves/pack.mjs. */
 export const LAYOUT = [['position', Uint16Array, 4, false], ['normal', Int8Array, 4, true], ['light', Uint8Array, 4, true], ['toward', Int8Array, 4, true], ['tint', Uint8Array, 4, true], ['aux', Uint8Array, 4, true]];
 export const GRID = 1024, BRIGHT = 6;
+/** What a piece of rock is to the hands: the very triangles that are drawn, a few at a time, so that making them solid never takes long. at: where the piece is, pos, idx: its lists. Gives [corners, triangles] again and again. */
+export function* walls(at, pos, idx, most = 2000) {
+  const id = new Int32Array(pos.length / 4).fill(-1); for (let from = 0; from < idx.length; from += most * 3) { const I = Uint32Array.from(idx.subarray(from, from + most * 3)), p = [], used = []; for (let i = 0; i < I.length; i++) { const v = I[i]; if (id[v] < 0) { id[v] = used.length; used.push(v); for (let k = 0; k < 3; k++) p.push(at[k] + pos[v * 4 + k] / GRID); } I[i] = id[v]; } for (const v of used) id[v] = -1; yield [new Float32Array(p), I]; }
+}
