@@ -8,6 +8,8 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 
 **Online:** https://keyoboy.github.io/ripmonke-v2/ (works once GitHub Pages is on: Settings > Pages > Deploy from a branch > `main` > `/ (root)` > Save). Open it in the Quest browser and press **Enter VR**.
 
+**After an update** everybody gets the new version as soon as they open the game again. GitHub Pages lets browsers use every file for ten minutes without asking; `sw.js` makes them ask each time, and only what changed is downloaded (`test/e2e/update.cjs` checks it against a server that answers the same way).
+
 **On this computer (mouse play):** `npm start`, then open http://localhost:8080
 
 ## Controls
