@@ -1,9 +1,9 @@
 import test from 'node:test'; import assert from 'node:assert';
 import { Patience } from '../js/patience.js';
-const DONE = 0x91B1, LINK = 0x8B82;
+const DONE = 0x91B1, LINK = 0x8B82, TRIES = ['default', 'skip validation', 'skip optimization'].map((f, i) => `${i ? ' Retrying with ' + f + '\n' : ''}C:\\fakepath(364,27-32): internal error: invalid access of unbound variable\n\nWarning: D3D shader compilation failed with ${f} flags. (ps_5_0)\n`); // word for word what Windows says
 /** A graphics card that needs a while for every program, and a renderer that uses them the way three.js does. */
 const world = (parallel = true, o) => {
-  const w = { ready: new Set(), waited: 0, drawn: [], shadows: 0, lost: false, on: {} }, gl = { getExtension: () => (parallel ? {} : null), createProgram: () => ({}), linkProgram() {}, getProgramInfoLog(p) { if (!w.ready.has(p)) w.waited++; return ''; }, getProgramParameter(p, k) { if (k === DONE) return w.ready.has(p); if (!w.ready.has(p)) w.waited++; return true; }, isContextLost: () => w.lost };
+  const w = { ready: new Set(), bad: new Set(), dead: new Set(), second: new Set(), asked: 0, waited: 0, drawn: [], shadows: 0, lost: false, on: {} }, gl = { getExtension: () => (parallel ? {} : null), createProgram: () => ({}), linkProgram() {}, getProgramInfoLog(p) { if (!w.ready.has(p)) w.waited++; w.asked++; return w.bad.has(p) ? TRIES.join('') : w.second.has(p) ? TRIES[0] + ' Retrying with skip validation' : 'warning X3557: loop only executes for 1 iteration(s)'; }, getProgramParameter(p, k) { if (k === DONE) return w.ready.has(p); if (!w.ready.has(p)) w.waited++; return !w.dead.has(p); }, isContextLost: () => w.lost };
   const r = { shadowMap: { needsUpdate: false }, getContext: () => gl, domElement: { addEventListener: (n, f) => { w.on[n] = f; } }, renderBufferDirect(camera, scene, geo, m) { if (!m.program) { const p = gl.createProgram(); gl.linkProgram(p); m.program = p; } if (!m.used) { gl.getProgramInfoLog(m.program); gl.getProgramParameter(m.program, LINK); m.used = true; } w.drawn.push(m.name); }, render(list, camera) { if (r.shadowMap.needsUpdate) { r.shadowMap.needsUpdate = false; w.shadows++; for (const m of list) if (m.shadow) r.renderBufferDirect(camera, null, null, m.shadow); } for (const m of list) r.renderBufferDirect(camera, {}, null, m); } };
   const P = new Patience(r, o); return { w, gl, r, P, draw: L => { w.drawn.length = 0; r.render(L, {}); return w.drawn.join(); } };
 };
@@ -38,3 +38,14 @@ test('a browser that never says that anything is done is not believed for long',
 test('one that did say so may take its time', async () => {
   const { w, draw } = world(true, { most: 5000, silent: 60 }), L = mats(2); draw(L); w.ready.add(L[0].program); assert.equal(draw(L), 'a'); await new Promise(r => setTimeout(r, 90)); assert.equal(draw(L), 'a'); assert.equal(w.waited, 0);
 });
+test('what Windows refuses is never drawn with, although the browser calls it a success', t => {
+  t.mock.method(console, 'warn', () => {}); const { w, r, P } = world(true, { strict: true }), skin = { name: 'skin', meanwhile: { name: 'plain' } }, fire = { name: 'fire' }, thing = {}, draw = () => { w.drawn.length = 0; P.begin(); for (const m of [skin, fire]) r.renderBufferDirect({}, {}, null, m, thing); P.end(); return w.drawn.join(); };
+  draw(); for (const m of [skin, skin.meanwhile, fire]) w.ready.add(m.program); w.bad.add(skin.program).add(fire.program); assert.equal(draw(), 'plain'); assert.equal(P.refused.size, 2); const { asked } = w; for (let i = 0; i < 5; i++) assert.equal(draw(), 'plain'); assert.equal(w.asked, asked); // asked once, not at every draw
+  assert.equal(P.calm, true); assert.equal(console.warn.mock.callCount(), 2); assert.ok(P.missing.has(thing)); P.first({ getUniforms: () => { P.mind(skin.program); } }); // nobody waits for it, and getting it ready on the side is no error
+  assert.throws(() => P.first({ getUniforms: () => { throw new TypeError(); } }), TypeError); w.on.webglcontextlost(); assert.equal(P.refused.size, 0);
+});
+test('one that worked in the second try is fine, and one that could not be put together is not', t => {
+  t.mock.method(console, 'warn', () => {}); const { w, P, draw } = world(true, { strict: true }), L = mats(2); draw(L); for (const m of L) w.ready.add(m.program); w.second.add(L[0].program); w.dead.add(L[1].program); assert.equal(draw(L), 'a'); assert.deepEqual([...P.refused.keys()], [L[1].program]);
+});
+test('also in a browser that cannot tell when a shader is done', t => { t.mock.method(console, 'warn', () => {}); const { w, P, draw } = world(false, { strict: true }), L = mats(3); draw([L[0], L[1]]); assert.equal(P.on, false); assert.equal(P.calm, true); w.bad.add(L[2].program = {}); P.open.set(L[2].program, 0); assert.equal(draw(L), 'a,b'); assert.equal(draw(L), 'a,b'); assert.equal(P.refused.size, 1); assert.equal(P.calm, true); });
+test('a headset is not asked for the log of every shader', () => { const { w, P, draw } = world(), L = mats(2); draw(L); w.ready.add(L[0].program).add(L[1].program); w.bad.add(L[0].program); draw(L); assert.equal(P.refused.size, 0); assert.equal(w.asked, 2); });

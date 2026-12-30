@@ -173,7 +173,8 @@ vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; b
   float px = max(length(dFdx(vRest)), length(dFdy(vRest)))*48.; // noise texels under a pixel, so that it can be read inside branches
   #define N(p, f) textureLod(uN, (p)*float(f), log2(px*float(f)))
   float slim = raw.w < -1.5 ? 1. - 140.*pow(max(vRest.y - .285, 0.), 2.) : raw.w < 0. ? mix(.86, 1., smoothstep(.18, .30, vRest.y)) - 66.*pow(max(vRest.y - .30, 0.), 2.) : 1.; // the chest narrows towards the neck and the hips
-  float bore, rim = 0.; for (int i = 0; i < many; i++) if (wounds[i].w > 5.) { vec4 e = spot(i, bore); if (bore <= 0.) continue; float d = length(e.xyz)/bore + (N(vRest, 30).r - .5)*.55; if (d < 1.) discard; rim = max(rim, 1. - smoothstep(1.05, 1.5, d)); }
+  float bore, near = 9.; for (int i = 0; i < many; i++) if (wounds[i].w > 5.) { vec4 e = spot(i, bore); if (bore > 0.) near = min(near, length(e.xyz)/bore + (N(vRest, 30).r - .5)*.55); }
+  if (near < 1.) discard; float rim = 1. - smoothstep(1.05, 1.5, near); // not inside the loop: Windows refuses the whole shader then, and every ape loses its skin
   if (hard && !gl_FrontFacing) { } else if (!gl_FrontFacing || (raw.y > 0. && !hard && vRest.y > raw.w && length(vec2(vRest.x, vRest.z - raw.x)/(raw.yz*max(slim, .01))) < 1.)) { // the raw side of the hide: thin red skins and scraps of fat
    vec4 q = N(vRest, 24); diffuseColor.rgb = mix(mix(vec3(.40,.022,.022), vec3(.13,.003,.006), q.r), vec3(.66,.32,.18)*(.6+.5*q.g), smoothstep(.62,.86,q.b*.4+q.r*.6)*.75); wet = .9; high = q.r*.0006;
   } else {
@@ -204,7 +205,7 @@ vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; b
  }
  wet = max(wet, slick);`).replace('#include <normal_fragment_maps>', BUMP.replace('{', 'if (hurt) {')).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n if (wet > 0.) {${SHINE(true, 'totalEmissiveRadiance')}\n }${shape === 2 ? METAL : ''}${coat && '\n totalEmissiveRadiance += glow*(1. - min(1., max(0., wet - slick)));'}`);
   };
-  m.customProgramCacheKey = () => 'fur8' + (coat && shape); return m;
+  m.customProgramCacheKey = () => 'fur9' + (coat && shape); return m;
 }
 /** list: [x, y, z, radius], newest last. A radius below 0 is a bruise. */
 export function setWounds(m, list) {

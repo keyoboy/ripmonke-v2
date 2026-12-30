@@ -25,8 +25,11 @@ const pc = onPC(navigator.userAgent), soon = (p, ms) => Promise.race([p, new Pro
 export const keep = pc ? new Keep().start() : null;
 export const scene = new T.Scene(), renderer = await graphics();
 power.apply = () => { if (pc && !again()) keep.back(); }; power.watch(renderer); renderer.domElement.addEventListener('webglcontextlost', () => keep?.gone()); // while the game loads it starts from the beginning, later main.js knows better
+// Browser 159 can crash when a page asks for something new while it is still busy with a shader. Three.js asks for these when it needs them, so ask before there is any shader.
+if (pc) for (const x of ['KHR_parallel_shader_compile', 'EXT_texture_filter_anisotropic', 'WEBGL_multi_draw', 'EXT_clip_control']) renderer.extensions.has(x);
 /** Keeps the picture going while the browser gets shaders ready. */
-export const patience = new Patience(renderer, pc ? {} : { most: 15000, silent: 6000 }); renderer.debug.checkShaderErrors = /[?&]debug\b/.test(location.search); // every question has to wait for the graphics card
+export const patience = new Patience(renderer, pc ? { strict: true } : { most: 15000, silent: 6000 }); renderer.debug.checkShaderErrors = /[?&]debug\b/.test(location.search); // every question has to wait for the graphics card
+power.more = () => `${Math.round(performance.now()/1000)} s after the start, ${patience.made} shaders, ${patience.refused.size} refused${patience.refused.size ? ': ' + [...patience.refused.values()][0] : ''}`;
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); document.getElementById('view').append(renderer.domElement);
 export const camera = new T.PerspectiveCamera(78, 1, .04, 200);
 /** What the window shows while a PC headset is on. */

@@ -24,7 +24,7 @@ export function advice(kind, ua) {
 }
 /** Everything somebody needs who is asked for help. It only leaves this computer when the player sends it. */
 export function details(said, { card = '', level = 0, lost = [] } = {}, { ua = navigator.userAgent, size = `${innerWidth} x ${innerHeight} at ${devicePixelRatio}` } = {}) {
-  return ['Ripmonke: no picture', `Browser: ${ua}`, `It says: ${said}`, `Graphics card: ${card || 'not known'}`, `Lighter graphics: step ${level}`, `Window: ${size}`, `Picture lost: ${lost.map(([t, where]) => `${new Date(t).toISOString().slice(0, 19).replace('T', ' ')} (${where})`).join(', ') || 'never before'}`].join('\n');
+  return ['Ripmonke: no picture', `Browser: ${ua}`, `It says: ${said}`, `Graphics card: ${card || 'not known'}`, `Lighter graphics: step ${level}`, `Window: ${size}`, `Picture lost: ${lost.map(([t, where, more]) => `${new Date(t).toISOString().slice(0, 19).replace('T', ' ')} (${where}${more ? '; ' + more : ''})`).join(', ') || 'never before'}`].join('\n');
 }
 const copy = async (b, text, box) => { const was = b.textContent; try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1500); } catch { let t = box.querySelector('textarea'); if (!t) { t = box.appendChild(document.createElement('textarea')); t.readOnly = true; t.rows = 7; t.style.cssText = 'width:min(34em,90%)'; } t.value = text; t.select(); } };
 /** Starts the game again, but not over and over. */

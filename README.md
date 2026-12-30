@@ -213,7 +213,7 @@ Names from Meta, the scanner, reports and bans need the server in `server/` (see
 
 ## When the graphics card gives up
 
-`js/power.js`: if the browser takes the graphics card away in the middle of the game, the picture comes back by itself, and on a computer the game stays lighter from then on (a button on the title page undoes that). The second time within ten minutes it goes straight to the lightest graphics there are, because browsers only allow this a few times. Slow computers also get a coarser picture while playing.
+`js/power.js`: if the browser takes the graphics card away in the middle of the game, the picture comes back by itself, and on a computer the game stays lighter from then on (a button on the title page undoes that). The second time within ten minutes it goes straight to the lightest graphics there are, because browsers only allow this a few times. Slow computers also get a coarser picture while playing. Whoever was made lighter by the shaders that Windows refused (see below) got full graphics back once.
 
 `js/refusal.js` knows what Chrome and Edge do next, and the title page or the black page in the game says what helps:
 
@@ -221,4 +221,12 @@ Names from Meta, the scanner, reports and bans need the server in `server/` (see
 - Lost three times: 3D is off everywhere until the browser itself starts again. Closing its windows often isn't enough, `edge://restart` or `chrome://restart` is.
 - **Copy details** has what the browser said, the graphics card and what the player was doing each time. It stays on that computer unless the player sends it.
 
-Checked by `test/e2e/graphics.cjs` with its parts `refused`, `lost`, `crash` and `off`. The last two really crash the graphics of the browser.
+### Shaders that Windows refuses
+
+Browsers on Windows hand every shader to Microsoft's compiler, and that one refuses some which every other system takes. The browser calls it a success all the same, but then tries again at every single draw. That takes about 20 ms each time, draws nothing, and keeps the graphics of the whole browser busy. It happened to the skin of the apes, because of a `discard` inside a loop.
+
+- `test/shaders.test.js` fails when a shader has a `discard` inside a loop.
+- On a computer `js/patience.js` reads what the browser wrote about each shader the first time it is used. One that was refused is never drawn with: whatever needs it keeps its plain look from `js/meanwhile.js`.
+- `js/stage.js` asks for everything three.js may want from the browser before the first shader, because browser version 159 can crash when that comes while it is still busy with one.
+
+Checked by `test/e2e/graphics.cjs` with its parts `skin`, `refused`, `lost`, `crash` and `off`. The last two really crash the graphics of the browser.

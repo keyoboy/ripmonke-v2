@@ -13,13 +13,18 @@ export class Pace {
   }
 }
 export class Power {
-  constructor(store) { this.store = store; let n = 0; try { n = clean(+store?.getItem(KEY)); } catch { /* private mode */ } this.level = n; this.lost = []; this.card = ''; try { const l = JSON.parse(store?.getItem(LOST) || '[]'); if (Array.isArray(l)) this.lost = l.filter(x => Array.isArray(x) && x[0] > 0); this.card = store?.getItem(CARD) || ''; } catch { /* unreadable */ } }
+  constructor(store) {
+    this.store = store; let n = 0; try { n = clean(+store?.getItem(KEY)); } catch { /* private mode */ } this.level = n; this.lost = []; this.card = ''; try { const l = JSON.parse(store?.getItem(LOST) || '[]'); if (Array.isArray(l)) this.lost = l.filter(x => Array.isArray(x) && x[0] > 0); this.card = store?.getItem(CARD) || ''; } catch { /* unreadable */ }
+    if (this.level && !this.lost.some(x => x.length > 2)) this.keep(0); // from before losses came with how far the game was (see more). Back then the game itself brought the graphics down on Windows, so that says nothing about this card
+  }
   get now() { return LEVELS[this.level]; }
   keep(n) { this.level = clean(n); try { if (this.level) this.store?.setItem(KEY, this.level); else this.store?.removeItem(KEY); } catch { /* full */ } }
   /** The picture is gone. Once makes the game one step lighter. The browser only allows it a few times, so the second time within ten minutes it asks for as little as it can. */
-  gone(now = Date.now()) { this.lost = [...this.lost, [now, this.where()]].slice(-6); try { this.store?.setItem(LOST, JSON.stringify(this.lost)); } catch { /* full */ } this.keep(this.lost.filter(([t]) => now - t < RECENT).length > 1 ? LEVELS.length - 1 : this.level + 1); }
+  gone(now = Date.now()) { this.lost = [...this.lost, [now, this.where(), this.more()]].slice(-6); try { this.store?.setItem(LOST, JSON.stringify(this.lost)); } catch { /* full */ } this.keep(this.lost.filter(([t]) => now - t < RECENT).length > 1 ? LEVELS.length - 1 : this.level + 1); }
   /** What the player is doing. */
   where() { return 'loading'; }
+  /** How far the game was. Only for the details that the player can copy. */
+  more() { return ''; }
   /** Set the renderer to what `now` says, and paint what was wiped. */
   apply() {}
   watch(renderer) {
