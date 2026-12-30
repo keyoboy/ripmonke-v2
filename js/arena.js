@@ -37,7 +37,7 @@ export class Arena {
     this.whole = new Map(); this.who = null; this.out = false; for (const m of MODES) Object.assign(this.info[m], { ph: 'idle', time: 0, ids: [], last: '' }); if (this.touring) this.mine = null; else if (this.area === 'monster') { this.mine = null; this.ask('go', { m: 'monster' }); } else if (this.mine) { this.mine = null; this.to(this.area === 'forest' ? 'forest' : 'hub'); }
   }
   name(id) { return this.g.net.everyone().find(p => p.id === id)?.name || 'MONKE'; }
-  snapshot() { return [...MODES.map(m => this.rounds[m].info()), this.caves.rules.info(), this.caves.mines.rules.info()]; }
+  snapshot() { return [...MODES.map(m => this.rounds[m].info()), this.caves.rules.info(), this.caves.mines.rules.info(), this.caves.scoot.rules.info()]; }
   /** Colours everything you see for a moment. */
   flash(color, k) { this.veil.material.color.set(color); this.veil.material.opacity = k; }
   place(a) {
@@ -82,9 +82,9 @@ export class Arena {
   ask(m, more) { const { net } = this.g; if (m === 'go') { this.deaf = 0; this.touring = false; } if (net.role === 'client') net.send({ t: m, ...more }); else this.asked(net.me, { t: m, ...more }); }
   asked(id, m) { // host only; everything a friend sends is checked here
     if (!this.rounds) return; const P = id === this.g.net.me ? this.g.me : this.g.players.get(id)?.cur; if (!P) return;
-    if (m.t === 'cave') (m.do === 'lever' || m.do === 'mine' ? this.caves.mines.rules : this.caves.rules)?.asked(id, m); else if (m.t === 'go' && MODES.includes(m.m)) { for (const k of MODES) if (k !== m.m) this.rounds[k].leave(id); if (!this.rounds[m.m].enter(id)) this.rounds[m.m].tell(); } else if (m.t === 'quit') for (const k of MODES) this.rounds[k].leave(id); else if (m.t === 'noise') this.rounds.blackout.noise(id, P.head.p); else if (m.t === 'start') this.rounds.monster.press(id);
+    if (m.t === 'cave') (m.do === 'lever' || m.do === 'mine' ? this.caves.mines.rules : m.do === 'scoot' ? this.caves.scoot.rules : this.caves.rules)?.asked(id, m); else if (m.t === 'go' && MODES.includes(m.m)) { for (const k of MODES) if (k !== m.m) this.rounds[k].leave(id); if (!this.rounds[m.m].enter(id)) this.rounds[m.m].tell(); } else if (m.t === 'quit') for (const k of MODES) this.rounds[k].leave(id); else if (m.t === 'noise') this.rounds.blackout.noise(id, P.head.p); else if (m.t === 'start') this.rounds.monster.press(id);
   }
-  gone(id) { if (this.rounds) for (const k of MODES) this.rounds[k].leave(id); this.caves.rules?.gone(id); this.caves.mines.rules?.last.delete(id); this.caves.heads.delete(id); }
+  gone(id) { if (this.rounds) for (const k of MODES) this.rounds[k].leave(id); this.caves.rules?.gone(id); this.caves.mines.rules?.last.delete(id); this.caves.scoot.rules?.gone(id); this.caves.heads.delete(id); }
   /** Out of any round. Old news from the host may still say you are in it, so don't listen to that for a moment. */
   drop() { this.mine = this.who = this.home = null; this.got = 0; this.next = null; this.ask('quit'); if (this.g.net.role === 'client') this.deaf = 1.5; }
   leave() { if (!this.playing) return; this.drop(); this.to('hub'); }
@@ -131,7 +131,7 @@ export class Arena {
   pay(dt) { const { wallet, sound } = this.g, m = this.mine; if (!m || m === 'monster' || this.info[m].ph !== 'play') return; this.purse = (this.purse || 0) + dt; if (this.purse > PAY.every) { this.purse -= PAY.every; wallet.earn(PAY.coins); this.got = (this.got || 0) + PAY.coins; sound.play('coin', null, .5); } }
   // ---- news from the host
   on(m) {
-    const { net, say, sound, loco, me, fx, buzz } = this.g, own = m.id === net.me, here = m.m === this.area; if (m.t === 'cave') { this.caves.hear(m); return; } if (m.t === 'mine') { this.caves.mines.hear(m); return; }
+    const { net, say, sound, loco, me, fx, buzz } = this.g, own = m.id === net.me, here = m.m === this.area; if (m.t === 'cave') { this.caves.hear(m); return; } if (m.t === 'mine') { this.caves.mines.hear(m); return; } if (m.t === 'rift') { this.caves.scoot.hear(m); return; }
     if (m.t === 'g') {
       const I = this.info[m.m]; if (!I) return; const was = I.ph; Object.assign(I, m); if (m.m === 'hex' && was !== m.ph && m.ph === 'play' && (this.touring || !here)) this.places.hex?.reset(); if (this.touring && here && was !== m.ph) { if (m.m === 'blackout') { this.hound?.show(m.ph === 'play'); this.fresh = true; } } if (this.deaf > 0) return; if (m.m === 'monster') return this.hunt(m, was); const s = m.ids.find(x => x[0] === net.me);
       if (s && s[1] && this.mine !== m.m && (m.ph === 'wait' || m.ph === 'play')) { this.mine = m.m; this.to(m.m, m.ids.findIndex(x => x[0] === net.me)); if (m.m === 'hex') this.places.hex.reset(); if (m.m === 'blackout') { this.places.blackout.reset(); this.hound?.show(false); const vr = this.g.input.vr; Dots.px.value = vr ? 1.7 : 1.1; say(vr ? 'HOLD RIGHT TRIGGER TO SCAN' : 'HOLD LEFT CLICK TO SCAN', 4); this.next = [4, vr ? 'A OR B: BIG SCAN' : 'RIGHT CLICK: BIG SCAN', 3, 'IT CAN HEAR BIG SCANS']; } if (m.m === 'acid') say('CLIMB! PUNCH THE OTHERS OFF!', 6); if (m.m === 'hex') say("KEEP MOVING! TILES DROP BEHIND YOU", 6); }
@@ -152,7 +152,7 @@ export class Arena {
   }
   /** Somebody died in the middle of a round: they are out of it, and whole again in a moment. */
   slain(id) { if (this.rounds) for (const m of MODES) { const R = this.rounds[m]; if (R.ph === 'play' && R.ids.get(id)?.alive) { this.whole.set(id, WHOLE); R.out(id, m === 'monster' ? 'monster' : 'ko'); } } }
-  simulate(dt) { const A = this.info.acid; if (A.ph === 'play' || A.ph === 'over') this.g.flood(AREA.acid + acidAt(A.time), dt); for (const [id, t] of this.whole) if (t > dt) this.whole.set(id, t - dt); else { this.whole.delete(id); this.g.renew(id); } if (this.rounds) for (const m of MODES) this.rounds[m].step(dt); this.caves.rules?.step(dt); this.caves.mines.rules?.step(dt); if (this.caves.whole) { this.g.bathe(dt, seaAt, p => (this.caves.rifted(p) ? this.caves.rift.lift(p) : 1.2)); this.g.flood(lavaAt, dt, 'caves'); this.caves.pass(); } }
+  simulate(dt) { const A = this.info.acid; if (A.ph === 'play' || A.ph === 'over') this.g.flood(AREA.acid + acidAt(A.time), dt); for (const [id, t] of this.whole) if (t > dt) this.whole.set(id, t - dt); else { this.whole.delete(id); this.g.renew(id); } if (this.rounds) for (const m of MODES) this.rounds[m].step(dt); this.caves.rules?.step(dt); this.caves.mines.rules?.step(dt); this.caves.scoot.rules?.step(dt); if (this.caves.whole) { this.g.bathe(dt, seaAt, p => (this.caves.rifted(p) ? this.caves.rift.lift(p) : 1.2)); this.g.flood(lavaAt, dt, 'caves'); this.caves.pass(); } }
   // ---- lidar
   others() { const L = []; for (const p of this.g.players.values()) if (p.ready && areaAt(p.cur.head.p.y) === 'blackout') L.push(p.cur.head.p); return L; }
   burst() { if (this.area !== 'blackout') return false; if (this.charge < 1) { this.g.sound.play('deny'); return true; } this.charge = 0; this.bang = 9; this.g.sound.play('ping'); this.g.buzz(1, 1, 220); this.ask('noise'); return true; }

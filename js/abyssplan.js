@@ -40,7 +40,8 @@ export const LID = { y: PIT.y - .32, r: PIT.r + .3 };
 /** The hand prints on it, seen from its middle: two pairs for two players, side by side, left hand first. n: which way a print looks. */
 export const PRINTS = [-.4, .4].map(side => [1, -1].map(hand => { const h = .48 - BOULDER.up, a = Math.atan2(-BOULDER.to[1], -BOULDER.to[0]) + side + hand * .074, r = Math.sqrt(BOULDER.r ** 2 - h * h), p = [Math.cos(a) * r, h, Math.sin(a) * r]; return { p, n: p.map(v => v / BOULDER.r) }; }));
 /** The gems that grow down there, and how many coins one of them is worth. */
-export const GEMS = [{ name: 'AMETHYST', pay: 10, color: 0x9a4bff }, { name: 'TOPAZ', pay: 15, color: 0xffa01c }, { name: 'EMERALD', pay: 20, color: 0x1fe068 }, { name: 'SAPPHIRE', pay: 25, color: 0x1f5cff }, { name: 'RUBY', pay: 35, color: 0xff1430 }, { name: 'DIAMOND', pay: 60, color: 0xd6f2ff }];
+export const GEMS = [{ name: 'AMETHYST', pay: 10, color: 0x9a4bff }, { name: 'TOPAZ', pay: 15, color: 0xffa01c }, { name: 'EMERALD', pay: 20, color: 0x1fe068 }, { name: 'SAPPHIRE', pay: 25, color: 0x1f5cff }, { name: 'RUBY', pay: 35, color: 0xff1430 }, { name: 'DIAMOND', pay: 60, color: 0xd6f2ff },
+  { name: 'VOLCANO CRYSTAL', pay: 109, color: 0xff5a1a }, { name: 'OPAL', pay: 70, color: 0xffd9ec }, { name: 'BLOOD CRYSTAL', pay: 40, color: 0xc40a1e }, { name: 'BLACK BLOOD CRYSTAL', pay: 20, color: 0x5a0c1a }, { name: 'STARDUST', pay: 250, color: 0xffe9a8 }];
 /** The tunnel from the gate to the top of the shaft, along its floor, and the middle of the shaft. */
 const WAY = [[30, -30, -6.6], [27.4, -30.05, -15.5], [20.4, -32.4, -22.5], [9.6, -36.4, -26.8], [-2, -40.2, -27.6], [-11, -42.2, -26.4]], SHAFT = [-15.4, -26];
 /** Does this point belong to the third level? Everything far down does, and so does the way there, right behind the gate. */

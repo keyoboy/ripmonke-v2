@@ -7,7 +7,7 @@ const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, H = V(0, 1
 export async function rock(...names) {
   const ph = await makeWorld(), files = names.map(name => {
     let F; for (const r of unpack(new Uint8Array(gunzipSync(readFileSync(new URL('../assets/' + name, import.meta.url)))))) F = r; const { head, lists } = F, all = []; let i = 0;
-    for (const c of head.chunks) { if (c.touch) for (const [p, I] of walls([c.rock[0], c.rock[1] + BASE, c.rock[2]], lists[i], lists[i + LAYOUT.length])) { ph.addMesh(p, I); all.push(I.length / 3); } for (const k of ['rock', 'prop', 'pane']) if (c[k]) i += LAYOUT.length + (k === 'rock' ? 0 : 1) + 1; if (c.hit) { const q = lists[i++], I = lists[i++], p = new Float32Array(q.length); for (let k = 0; k < q.length; k++) p[k] = q[k] / 512 + c.hit[k % 3] + (k % 3 === 1 ? BASE : 0); ph.addMesh(p, Uint32Array.from(I)); all.push(I.length / 3); } } return { head, lists, all, where: lists[i] };
+    for (const c of head.chunks) { if (c.touch) for (const [p, I] of walls([c.rock[0], c.rock[1] + BASE, c.rock[2]], lists[i], lists[i + LAYOUT.length])) { ph.addMesh(p, I); all.push(I.length / 3); } for (const k of ['rock', 'prop', 'pane']) if (c[k]) i += LAYOUT.length + (k === 'rock' ? 0 : 1) + 1; if (c.hit) { const q = lists[i++], I = lists[i++], p = new Float32Array(q.length); for (let k = 0; k < q.length; k++) p[k] = q[k] / 512 + c.hit[k % 3] + (k % 3 === 1 ? BASE : 0); ph.addMesh(p, Uint32Array.from(I)); all.push(I.length / 3); } } return { head, lists, all, where: lists[i + Object.keys(head.movers || {}).length * (LAYOUT.length + 2)] };
   }); ph.step(dt); return { ph, files };
 }
 /** All points are [x, y, z] in plan heights. low: nobody ever gets this deep. fire: how high the lava stands. */

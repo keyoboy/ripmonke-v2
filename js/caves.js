@@ -10,6 +10,8 @@ import { look } from './cavelook.js';
 import { bring } from './cavefile.js';
 import { Mines, Gate } from './mines.js';
 import { Rift } from './rift.js';
+import { Ores } from './ores.js';
+import { Scooters } from './scooters.js';
 import { SHIP } from './minerules.js';
 import { CaveRules, HOME, SLOT, NECK, HISS, SLIDE, ajar, lies, hatAt, reader, bell } from './caverules.js';
 import { Train, plates, whereabouts, stand, LINK } from './train.js';
@@ -43,13 +45,13 @@ export function lavaAt(p) { const y = p.y - BASE; if (riftIn(p.x, y, p.z)) { con
 export class Caves {
   /** A: the arena they belong to. */
   constructor(A) {
-    const G = this.G = A.g; this.A = A; this.g = new T.Group(); this.g.visible = false; G.scene.add(this.g); this.view = new CaveView(this.g, UPPER); this.train = new Train(); this.gate = false; this.gt = 99; this.gateway = new Gate(this); this.mines = new Mines(this); this.rift = new Rift(this); this.phase = 'none'; this.got = 0; this.whole = false;
+    const G = this.G = A.g; this.A = A; this.g = new T.Group(); this.g.visible = false; G.scene.add(this.g); this.view = new CaveView(this.g, UPPER); this.train = new Train(); this.gate = false; this.gt = 99; this.gateway = new Gate(this); this.ores = new Ores(this); this.mines = new Mines(this); this.rift = new Rift(this); this.scoot = new Scooters(this); this.phase = 'none'; this.got = 0; this.whole = false;
     this.floor = BASE - 300; this.rough = true; this.changed = 0; this.bg = 0; this.fog = .012; this.seat = -1; this.wet = 0; this.vy = 0; this.trail = []; this.minded = 0; this.grip = [false, false]; this.calm = {}; this.told = new Set(); this.heads = new Map(); this.air = new T.Vector4(...AIR.deep); this.stood = null; this.alarm = 0;
     this.hemi = new T.HemisphereLight(0xffffff, 0x888888, Math.PI * 1.3); this.lamp = new T.DirectionalLight(0xffe2b8, .45); this.g.add(this.hemi, this.lamp, this.lamp.target); this.tub = (a, b, r) => this.inside(a, b, r); this.reset();
   }
   /** A new room, or alone again. Only whoever runs it has the rules. */
   reset() {
-    const { net, me, players } = this.G; this.cards = THREE.map(() => [HOME, 0]); this.open = this.gate = false; this.t = this.gt = 99; this.time = 0; this.train.hear({ ph: 'top', t: 0, go: null }, true); this.asking = 0; this.mines.reset();
+    const { net, me, players } = this.G; this.cards = THREE.map(() => [HOME, 0]); this.open = this.gate = false; this.t = this.gt = 99; this.time = 0; this.train.hear({ ph: 'top', t: 0, go: null }, true); this.asking = 0; this.mines.reset(); this.scoot.reset();
     this.rules = net.role === 'client' ? null : new CaveRules({ below: this.mines.rules, train: this.train, emit: m => { net.cast(m); this.hear(m); }, pose: id => (id === net.me ? me : players.get(id)?.ready ? players.get(id).cur : null), here: () => this.crowd() });
   }
   /** Everybody who is down here. */
@@ -138,7 +140,7 @@ export class Caves {
   }
   /** Mouse and keyboard: what you click on, or null. seen(p, r): do you look at that point? */
   aimed(seen) {
-    const { net } = this.G; if (!this.whole) return null; const m = this.mines.aimed(seen); if (m) return m; for (const n of THREE) { const [who] = this.cards[n], p = this.keys[n].getWorldPosition(V()); if (who !== SLOT && who !== net.me && seen(p, who === HOME ? .22 : .1)) return () => this.ask({ do: 'take', n }); }
+    const { net } = this.G; if (!this.whole) return null; const m = this.mines.aimed(seen) || this.scoot.aimed(seen); if (m) return m; for (const n of THREE) { const [who] = this.cards[n], p = this.keys[n].getWorldPosition(V()); if (who !== SLOT && who !== net.me && seen(p, who === HOME ? .22 : .1)) return () => this.ask({ do: 'take', n }); }
     for (const n of THREE) if (this.cards[n][0] !== SLOT && seen(reader(n).add(V(0, n === 2 ? -.04 : .12, 0)), .30)) return () => this.slot(n); for (const i of [0, 1]) if (seen(bell(i), .17)) return () => this.ring(i); return null;
   }
 
@@ -159,7 +161,7 @@ export class Caves {
   get rolling() { const p = this.train.at.ph; return p === 'down' || p === 'up'; }
   /** Once a frame, before anybody moves: the train goes on, and whoever sits in it goes along. */
   roll(dt) {
-    const { loco, input, players, limp } = this.G, X = this.train; look.uT.value += dt; this.time += dt; this.t += dt; this.gt += dt; this.mines.clock(dt); this.rift.clock(dt); if (this.rules) this.time += (this.rules.time - this.time) * .1; X.tick(dt); for (const P of players.values()) if (P.ready && P.flags.cart >= 0) P.cur.along(X.carts[P.flags.cart]); if (!this.whole || this.A.area !== 'caves') return;
+    const { loco, input, players, limp } = this.G, X = this.train; look.uT.value += dt; this.time += dt; this.t += dt; this.gt += dt; this.mines.clock(dt); this.rift.clock(dt); this.scoot.clock(dt); if (this.rules) this.time += (this.rules.time - this.time) * .1; X.tick(dt); for (const P of players.values()) if (P.ready && P.flags.cart >= 0) P.cur.along(X.carts[P.flags.cart]); if (!this.whole || this.A.area !== 'caves') return;
     const c = this.seat >= 0 && !limp() && !loco.held ? X.carts[this.seat] : null; loco.cast = c && this.rolling ? this.tub : this.G.phys.cast; if (!c || !loco.lastHead || V().setFromMatrixPosition(c.step).distanceTo(V(0, 0, 0)) < 1e-7 && Math.abs(c.turn) < 1e-7) return;
     const head = loco.lastHead, to = head.clone().applyMatrix4(c.step), q = turn(c.turn); if (to.distanceTo(head) > 3) { this.seat = -1; loco.cast = this.G.phys.cast; return; } const rest = head.clone().sub(loco.offset); // from your feet to your head
     if (input.vr) { input.turn += c.turn; loco.tilt.premultiply(q).multiply(q.clone().invert()); rest.applyQuaternion(q); } else input.yaw += c.turn; loco.offset.copy(to).sub(rest); for (const h of loco.hands) for (const p of [h.last, h.pos]) if (p) { if (h.touching) p.applyMatrix4(c.step); else p.sub(head).applyQuaternion(q).add(to); } loco.lastHead = to; loco.vel.applyQuaternion(q);
@@ -229,7 +231,7 @@ export class Caves {
 
   // ---------------------------------------------------------------- every frame while you are here
   /** You came in or went out. */
-  here(on) { const { loco, sound, phys } = this.G; if (on) this.real(true); this.seat = -1; this.wet = 0; this.vy = 0; this.trail.length = 0; this.stood = null; this.told.clear(); loco.cast = phys.cast; loco.fall = on ? 30 : Infinity; loco.calm = false; this.mines.idle = 0; if (!on) { this.mines.pick.lose(); loco.water = null; loco.wet = 0; loco.under = false; sound.muffle(false); for (const n of ['wind', 'train', 'falls', 'lava', 'hum']) sound.drone(n, 'lowpass', 1, 0, 200); } }
+  here(on) { const { loco, sound, phys } = this.G; if (on) this.real(true); this.seat = -1; this.wet = 0; this.vy = 0; this.trail.length = 0; this.stood = null; this.told.clear(); loco.cast = phys.cast; loco.fall = on ? 30 : Infinity; loco.calm = false; this.mines.idle = 0; if (!on) { this.mines.pick.lose(); loco.water = null; loco.wet = 0; loco.under = false; sound.muffle(false); for (const n of ['wind', 'train', 'falls', 'lava', 'hum', 'scoot', 'drill']) sound.drone(n, 'lowpass', 1, 0, 200); } }
   zone(p) { const x = p.x, y = p.y - BASE, z = p.z; return this.rift.whole && riftIn(x, y, z) ? 'rift' : deepIn(x, y, z) ? partOf(x, y, z) : y < -32 && x < 3.3 && z < -30 ? 'lab' : (x > 11 && z < -26 && y < -22) || (x > 12 && x < 37 && z > 10 && z < 80 && y < -12) ? 'lava' : x > 34 && z > -14 && y < -12 ? 'flood' : x < -34 && z < 14 ? 'geode' : 'deep'; }
   breathe(dt, p) {
     const { scene, me } = this.G, sea = seaAt(p), under = sea !== null && p.y < sea, z = this.zone(p), N = z === 'rift' ? this.rift : null, A = N ? N.air(p, under) : AIR[under ? 'sea' + LAKES.findIndex(l => l[0] + BASE === sea) : z], f = under !== this.was || !this.stood ? 1 : 1 - Math.exp(-dt * 1.4), a = this.air; this.was = under; this.stood = z; a.set(a.x + (A[0] - a.x) * f, a.y + (A[1] - a.y) * f, a.z + (A[2] - a.z) * f, a.w + (A[3] - a.w) * f); look.uFog.value.copy(a);

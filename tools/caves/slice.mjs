@@ -45,5 +45,5 @@ export async function slice({ R, K, L, nr, nk, block, encoder, lap, draft }) {
   const near6 = [1, -1, dims[0], -dims[0], dims[0] * dims[1], -dims[0] * dims[1]], own = D.seen.slice(); for (let k = 0; k < total; k++) if (D.open[k]) for (const d of near6) if (D.open[k + d]) for (let i = 0; i < W; i++) D.seen[k * W + i] |= own[(k + d) * W + i]; // and what the places next to it see: nothing may pop up late
   const where = new Uint16Array(total), sets = [], air = []; let id = 0; for (let k = 0; k < total; k++) if (D.open[k]) { where[k] = ++id; sets.push(...D.seen.slice(k * W, k * W + W)); air.push(...D.air.slice(k * 6, k * 6 + 6)); }
   lap(`${id} places to look from, on average ${(sets.reduce((s, v) => s + v.toString(2).replaceAll('0', '').length, 0) / id).toFixed(1)} pieces in sight`);
-  lists.push([where, 1], [Uint8Array.from(sets), W], [Uint8Array.from(air), 6]); return { head: { chunks, dims, lo: BOUNDS.lo, cell: CELL, w: W, spots: K.spots, ropes: K.ropes, veins: K.veins, movers, ...K.more }, lists };
+  lists.push([where, 1], [Uint8Array.from(sets), W], [Uint8Array.from(air), 6]); return { head: { chunks, dims, lo: BOUNDS.lo, cell: CELL, w: W, spots: K.spots, ropes: K.ropes, movers, ...K.more }, lists };
 }

@@ -22,14 +22,14 @@ const LOST = 1.3, SIGHT = 78;
 export const buoy = d => 1.015 + .185 * Math.max(0, Math.min(1, (4 - d) / 2.5));
 
 export class Rift extends Level {
-  constructor(C) { super(C, RIFT, 'assets/rift.bin', 1.09e7); this.lost = 0; this.airs = new Map(); this.dusts = new Map(); this.seen = new Set(); this.next = 0; this.loud = FALLS.map(f => { const [x, z] = lands(f); return { p: V(x, STILL + BASE + .5, z) }; }); }
+  constructor(C) { super(C, RIFT, 'assets/rift.bin', 1.104e7); this.lost = 0; this.airs = new Map(); this.dusts = new Map(); this.seen = new Set(); this.next = 0; this.loud = FALLS.map(f => { const [x, z] = lands(f); return { p: V(x, STILL + BASE + .5, z) }; }); }
   /** Until it is there, the tunnel ends in the bend. */
   bar() { if (this.whole || this.shut) return; const { phys } = this.G, a = Math.atan2(SEAM.to[0], SEAM.to[1]); this.shut = phys.addBox(BEND, [2.7, 2.4, .12], new T.Quaternion().setFromAxisAngle(UP, a)); const b = this.board = sign('THE RIFT', '', '#4fd8ff', 1.5); b.position.copy(BEND).add(V(-SEAM.to[0] * .2, .25, -SEAM.to[1] * .2)); b.rotation.y = a + Math.PI; b.material.color.setScalar(.8); this.C.g.add(b); }
   ready() { if (this.shut) { this.G.phys.remove(this.shut); this.board.removeFromParent(); this.shut = null; } this.C.A.footing('caves', BASE + STILL, at(SMOKE[0].at)); }
   *furnish() {
     const v = this.view, mats = [falling(false, true)]; this.fx = []; const add = (p, ...L) => { for (const o of L) { v.g.add(o); this.fx.push({ o, p }); } }; for (const F of FALLS) { const [x, z] = lands(F), p = V(x, STILL + BASE, z); add(p, curtain(F, mats), foam(x, p.y, z, F.w / 2), ...landing(false, [x, p.y, z], true), plume({ ...MIST, at: [x, p.y + .1, z] }), plume({ ...BUBBLES, at: [x, p.y - 1.9, z] })); } yield;
     add(at(SHAFTS[2].a), shafts(SHAFTS)); yield; for (const s of SMOKE) add(at(s.at), chimney(s)); yield; for (const o of VENTS) { const p = at(o.at, .3); add(p, plume({ ...EMBERS, at: p.toArray() }), plume({ ...BUBBLES, at: p.toArray() })); } yield;
-    const [hx, hy, hz, a] = HOME; this.C.outs.push(portal(v.g, 'back', V(hx, hy + BASE, hz), V(hx + Math.sin(a), 0, hz + Math.cos(a)), 0x3d5a68)); for (const p of v.head.spots?.bubbles || []) add(at(p), plume({ ...BUBBLES, at: at(p).toArray() })); yield; this.fish = new Fish(v.g, v.head.fish, (p, out) => v.light(p, out)); yield;
+    const [hx, hy, hz, a] = HOME; this.C.outs.push(portal(v.g, 'back', V(hx, hy + BASE, hz), V(hx + Math.sin(a), 0, hz + Math.cos(a)), 0x3d5a68)); for (const p of v.head.spots?.bubbles || []) add(at(p), plume({ ...BUBBLES, at: at(p).toArray() })); yield; this.fish = new Fish(v.g, v.head.fish, (p, out) => v.light(p, out)); yield; this.C.ores.bed(4, v); yield; yield* this.C.scoot.furnish(v);
   }
 
   /** The air, or the water, around p: [red, green, blue of what is too far away to see, how thick it is]. */
@@ -44,7 +44,7 @@ export class Rift extends Level {
   clock(dt) { const C = this.C; if (this.whole || !C.mines.whole || (this.look = (this.look || 0) - dt) > 0) return; this.look = 1; if (C.crowd().some(id => { const P = id === this.G.net.me ? this.G.me : this.G.players.get(id)?.cur; return P && C.rifted(P.head.p); })) this.load(); }
   tick(dt) {
     const { me, players, loco, yaw, turnTo } = this.G, C = this.C, M = C.mines, p = me.head.p, y = p.y - BASE; if (!this.whole) { if (!M.whole) return; this.bar(); if (M.boulder.gone || p.distanceTo(MOUTH) < 40 || inWay(p.x, y, p.z)) this.load(); this.board.visible = p.distanceTo(BEND) < 25; this.board.write(this.phase === 'failed' ? 'IT DID NOT LOAD. TRYING AGAIN' : `LOADING ${Math.round(this.got * 100)}%`); return; }
-    const deep = C.rifted(p); if (!deep && p.distanceTo(BEND) > 26) { this.lost = 0; return; } const near = [me, ...[...players.values()].filter(P => P.ready && P.cur.head.p.distanceTo(p) < 14).map(P => P.cur)].flatMap(P => [P.head.p, ...P.hands.map(h => h.p)]); this.fish.tick(C.time, p, near);
+    C.scoot.draw(dt); const deep = C.rifted(p); if (!deep && p.distanceTo(BEND) > 26) { this.lost = 0; return; } const near = [me, ...[...players.values()].filter(P => P.ready && P.cur.head.p.distanceTo(p) < 14).map(P => P.cur)].flatMap(P => [P.head.p, ...P.hands.map(h => h.p)]); this.fish.tick(C.time, p, near);
     if ((this.next -= dt) < 0) { this.next = .3; for (const f of this.fx) f.o.visible = f.p.distanceTo(p) < SIGHT; } if (!deep) return;
     const m = roomAt(p.x, y, p.z); if (!this.seen.has(m.name) && p.distanceTo(at(m.to)) < m.r) { this.seen.add(m.name); this.G.say(m.name, 2.6); }
     this.lost = !this.view.spot(p.x, p.y, p.z) && !loco.held && !this.G.limp() ? this.lost + dt : 0; if (this.lost > LOST) { this.lost = 0; const to = C.trail[0] || this.spawn().p; C.trail.length = 0; turnTo(yaw(), to.clone()); this.G.moved(); } // out of the map: back to where you came from
@@ -58,7 +58,7 @@ export class Rift extends Level {
   lift(p) { return buoy(under(p.x, p.y - BASE, p.z)); }
   /** Is it hot here? */
   warm(p) { return HOT.includes(roomAt(p.x, p.y - BASE, p.z).name); }
-  text() { return ''; }
+  text() { return this.C.scoot.text() || this.C.ores.text(this.G.me.head.p); }
   /** On the shore of the lake. */
   spawn() { const p = V(SHORE.x, SHORE.y + BASE + .3, SHORE.z), g = this.G.phys.ground(p, 6); if (g !== null) p.y += .62 - g; return { p, yaw: SHORE.yaw }; }
   /** Is this a good place to come back to? Away from lava, and not inside the rock. */

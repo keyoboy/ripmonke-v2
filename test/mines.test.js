@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert'; import { Vector3, Quaternion } from '../vendor/three.module.js';
-import { BASE, GATE, WING, CARDS, READERS, lands } from '../js/caveplan.js'; import { SEA, LAKE, EDGE, STREAMS, SAUCER, HATCH, LEVERS, GEMS, deepIn, partOf } from '../js/abyssplan.js'; import { rock, walker } from './cavewalk.js';
-import { MineRules, VEIN, FOLD, folded, sizeOf, SHIP, aboard, ashore, lever, underfoot } from '../js/minerules.js'; import { CaveRules, HOME, SLOT, EMPTY, TURN, FALL, CREAK, SWING, swung, reader } from '../js/caverules.js'; import { Train } from '../js/train.js'; import { lavaAt, seaAt } from '../js/caves.js'; import { swipe, SWIPE, tipOf } from '../js/pick.js';
+import { BASE, GATE, WING, CARDS, READERS, lands } from '../js/caveplan.js'; import { SEA, LAKE, EDGE, STREAMS, SAUCER, HATCH, LEVERS, deepIn, partOf } from '../js/abyssplan.js'; import { rock, walker } from './cavewalk.js';
+import { MineRules, VEIN, FOLD, folded, sizeOf, grown, SHIP, aboard, ashore, lever, underfoot } from '../js/minerules.js'; import { CaveRules, HOME, SLOT, EMPTY, TURN, FALL, CREAK, SWING, swung, reader } from '../js/caverules.js'; import { Train } from '../js/train.js'; import { lavaAt, seaAt } from '../js/caves.js'; import { swipe, SWIPE, tipOf } from '../js/pick.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), at = p => V(p[0], p[1] + BASE, p[2]);
 
 // ---- the file, together with the one of the caves above it
@@ -9,7 +9,7 @@ const ramp = q => { const box = []; for (const x of [-1.13, 1.13]) for (const y 
 
 test('the plan and the file name the same places', () => {
   const near = (a, b, d = .1) => assert.ok(a.distanceTo(at(b)) < d, a.toArray().join() + ' and ' + at(b).toArray().join()); near(ashore(0, 0, HATCH.z), S.hatch[0]); LEVERS.forEach((l, i) => near(lever(i), S.lever[i])); assert.ok(Math.hypot(S.galaxy[0][0] - SAUCER.x, S.galaxy[0][2] - SAUCER.z) < 1.5);
-  assert.equal(head.veins.length > 60, true); for (const k of GEMS.keys()) assert.ok(head.veins.filter(v => v[6] === k).length > 9, GEMS[k].name); assert.ok(head.ropes.length > 30); assert.ok(all.length > 20);
+  assert.ok(head.ropes.length > 30); assert.ok(all.length > 20);
 });
 test('which part of the caves a point is in', () => {
   for (const p of [[30, -29, -5], [28, -29, 0], S.hatch[0].map((v, i) => (i === 1 ? -40 : v)), [0, -38, -58], [-46, 4, -30], [33, -41, -56]]) assert.ok(!deepIn(...p), p.join()); for (const p of [[29, -29, -9], [27.4, -29, -15.5], [9.6, -35, -26.8], [-11, -41, -26.4], [-15.4, -45, -26], [-8, -75, -15]]) assert.ok(deepIn(...p), p.join());
@@ -40,18 +40,20 @@ test('one can swing from the camp to the islands and through the canyon', () => 
 });
 
 // ---- the rules of the third level
-function game(n = 1, veins = head.veins) {
-  const L = [], P = new Map(), r = new MineRules({ emit: m => L.push(m), pose: id => P.get(id) || null, here: () => [...P.keys()], veins: () => veins }), to = (id, p) => P.set(id, { head: { p: p.clone() }, hands: [{ p: p.clone().add(V(-.2, -.3, 0)) }, { p: p.clone().add(V(.2, -.3, 0)) }] }), run = s => { for (let t = 0; t < s; t += .05) r.step(.05); }; for (let i = 0; i < n; i++) to(i, at([-6, -75, -12])); return { r, L, P, to, run };
+function game(n = 1) {
+  const L = [], P = new Map(), r = new MineRules({ emit: m => L.push(m), pose: id => P.get(id) || null, here: () => [...P.keys()] }), to = (id, p) => P.set(id, { head: { p: p.clone() }, hands: [{ p: p.clone().add(V(-.2, -.3, 0)) }, { p: p.clone().add(V(.2, -.3, 0)) }] }), run = s => { for (let t = 0; t < s; t += .05) r.step(.05); }; for (let i = 0; i < n; i++) to(i, at([-6, -75, -12])); return { r, L, P, to, run };
 }
 test('a lever opens the hatch, only from close by, and it takes its time', () => {
   const g = game(1); g.r.asked(0, { do: 'lever', i: 0 }); assert.ok(!g.r.open); g.to(0, ashore(1.4, .5, 19)); g.r.asked(0, { do: 'lever', i: 0 }); assert.ok(g.r.open); assert.deepEqual(g.L.at(-1).pull, [0, 0]); assert.ok(folded(true, 0) === 0 && folded(true, FOLD) === 1 && folded(true, FOLD / 2) === .5 && folded(false, FOLD) === 0); g.r.asked(0, { do: 'lever', i: 0 }); assert.ok(g.r.open, 'not while it moves'); g.run(FOLD + .2);
   assert.ok(underfoot(ashore(0, .7, HATCH.z + 1))); g.to(0, ashore(1, .7, HATCH.z + 1)); g.r.asked(0, { do: 'lever', i: 0 }); assert.ok(g.r.open, 'nobody gets squashed'); assert.deepEqual(g.L.at(-1).no, [0, 0]); g.to(0, ashore(1.9, .8, 17.2)); g.r.asked(0, { do: 'lever', i: 1 }); assert.ok(!g.r.open); g.run(1); g.to(0, ashore(0, .7, HATCH.z + 1)); g.run(.2); assert.ok(g.r.open, 'it goes back down when somebody steps on it');
 });
-test('a vein breaks after a few hits, grows back, and nobody hits it from afar or too fast', () => {
-  const g = game(2), v = head.veins[20], near = at(v).add(V(v[3], v[4], v[5])), hits = () => g.L.filter(m => m.hit).map(m => m.hit); g.r.asked(0, { do: 'mine', n: 20 }); assert.equal(hits().length, 0, 'from afar'); g.to(0, near); for (let i = 0; i < 3; i++) g.r.asked(0, { do: 'mine', n: 20 }); assert.deepEqual(hits(), [[0, 20, 1]], 'too fast'); for (let i = 0; i < 6; i++) { g.run(.3); g.r.asked(0, { do: 'mine', n: 20 }); } assert.deepEqual(hits().at(-1), [0, 20, VEIN.hits]); assert.equal(hits().length, VEIN.hits);
-  g.run(VEIN.back - 5); g.r.asked(0, { do: 'mine', n: 20 }); assert.equal(hits().length, VEIN.hits); assert.ok(g.r.used); g.run(8); assert.ok(!g.r.used, 'it has grown back'); g.r.asked(0, { do: 'mine', n: 20 }); assert.deepEqual(hits().at(-1), [0, 20, 1]); g.run(31); assert.ok(!g.r.used); for (let n = 1; n < VEIN.hits; n++) assert.ok(sizeOf(n) < sizeOf(n - 1)); assert.equal(sizeOf(VEIN.hits, 0), .2); assert.ok(sizeOf(VEIN.hits, VEIN.back) === 1);
+test('an ore breaks after a few hits, another one grows somewhere else, and nobody hits it from afar or too fast', () => {
+  const g = game(2), one = g.r.lode.ore(20, 0), two = g.r.lode.ore(20, 1), by = o => o.p.clone().add(o.n), hits = () => g.L.filter(m => m.hit).map(m => m.hit), hit = (n = 20, k = 0) => g.r.asked(0, { do: 'mine', n, g: k }); hit(); assert.equal(hits().length, 0, 'from afar'); g.to(0, by(one)); for (let i = 0; i < 3; i++) hit(); assert.deepEqual(hits(), [[0, 20, 0, 1]], 'too fast'); for (let i = 0; i < 6; i++) { g.run(.3); hit(); } assert.deepEqual(hits().at(-1), [0, 20, 0, VEIN.hits]); assert.equal(hits().length, VEIN.hits);
+  assert.ok(one.p.distanceTo(two.p) > 1.5, 'the next one is somewhere else'); g.run(VEIN.back - 5); hit(); hit(20, 1); assert.equal(hits().length, VEIN.hits, 'nothing to hit while it grows'); g.run(8); hit(); hit(20, 1); assert.equal(hits().length, VEIN.hits, 'and not from where the old one was'); g.to(0, by(two)); hit(); assert.equal(hits().length, VEIN.hits, 'the old one is gone'); hit(20, 1); assert.deepEqual(hits().at(-1), [0, 20, 1, 1]);
+  g.run(VEIN.whole + 1); assert.deepEqual(g.r.worn.get(20), { g: 1, n: 0, t: 0 }, 'whole again'); const seed = g.r.seed; assert.ok(g.r.used); g.r.clear(); assert.ok(!g.r.used && g.r.seed !== seed && g.L.at(-1).s === g.r.seed, 'and all of it is drawn anew when everybody has left');
+  for (let n = 1; n < VEIN.hits; n++) assert.ok(sizeOf(n) < sizeOf(n - 1)); assert.equal(sizeOf(VEIN.hits, 0), .2); assert.equal(sizeOf(VEIN.hits, 7), 0); assert.ok(grown(VEIN.back - VEIN.grow) === 0 && grown(VEIN.back) === 1);
 });
-test('nonsense does no harm, and without the rock nothing can be mined', () => { const g = game(1); for (const m of [{}, { do: 'mine' }, { do: 'mine', n: -1 }, { do: 'mine', n: 1e9 }, { do: 'mine', n: '__proto__' }, { do: 'lever', i: 'x' }]) { g.r.asked(0, m); g.r.asked(7, m); } assert.equal(g.L.length, 0); const h = game(1, null); h.r.asked(0, { do: 'mine', n: 3 }); assert.equal(h.L.length, 0); });
+test('nonsense does no harm', () => { const g = game(1); for (const m of [{}, { do: 'mine' }, { do: 'mine', n: -1, g: 0 }, { do: 'mine', n: 1e9, g: 0 }, { do: 'mine', n: '__proto__', g: 0 }, { do: 'mine', n: 3 }, { do: 'mine', n: 3, g: 'x' }, { do: 'lever', i: 'x' }]) { g.r.asked(0, m); g.r.asked(7, m); } assert.equal(g.L.length, 0); });
 
 // ---- the key and the gate
 function caves() {

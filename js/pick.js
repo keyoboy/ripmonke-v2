@@ -1,9 +1,8 @@
-// The pickaxe from the old mine cart: in your hand, on your back, and what it hits. What breaks and grows back is decided in minerules.js.
+// The pickaxe from the old mine cart: in your hand, on your back, and what it hits. The ores themselves are in ores.js.
 import * as T from '../vendor/three.module.js';
 import { HELD, KINDS, FIST, kindOf } from './props.js';
 import { Skin } from './bake.js';
 import { BASE } from './caveplan.js';
-import { VEIN } from './minerules.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), HOLD = new T.Quaternion().setFromEuler(new T.Euler(-.12, Math.PI, 0));
 /** How fast its tip has to come (metres a second), how long it rests after a hit, and how far you reach with a mouse. */
@@ -43,20 +42,15 @@ export class Pick {
   tick(dt) {
     const { me, input, loco } = this.M.G, H = me.head.p, own = H.clone().sub(this.eye); this.eye.copy(H); this.held.forEach((on, i) => {
       this.rest[i] -= dt; if (!on || !input.vr || loco.off[i]) { this.tip[i] = null; return; } const h = me.hands[i], now = tipOf(i).applyQuaternion(h.q).add(h.p), was = this.tip[i]; this.tip[i] = now; if (!was || this.rest[i] > 0 || own.length() > 1) return;
-      const d = now.clone().sub(was), v = d.clone().sub(own).length() / dt; if (v < SWIPE.fast || v > 60) return; const n = this.M.veins.findIndex(o => { const s = o.s * o.size, c = o.p.clone().addScaledVector(o.n, .2 * s), t = T.MathUtils.clamp(c.clone().sub(was).dot(d) / Math.max(1e-9, d.lengthSq()), 0, 1); return c.distanceTo(was.clone().addScaledVector(d, t)) < .30 * s + .06; });
-      if (n >= 0) { this.hit(n, now, i); return; } const l = d.length(), w = l > .01 && this.M.G.phys.look(was, d.divideScalar(l), l); if (w) this.clink(was.clone().addScaledVector(d, w.d), w.n, i);
+      const d = now.clone().sub(was), v = d.clone().sub(own).length() / dt; if (v < SWIPE.fast || v > 60) return; const e = this.M.C.ores.struck(was, now, .06); if (e) { this.hit(e, now, i); return; } const l = d.length(), w = l > .01 && this.M.G.phys.look(was, d.divideScalar(l), l); if (w) this.clink(was.clone().addScaledVector(d, w.d), w.n, i);
     });
   }
   /** With a mouse: what you look at gets it. */
   strike(from, dir, i) {
-    const { phys } = this.M.G; let best = -1, far = SWIPE.far; this.M.veins.forEach((o, n) => { const s = o.s * o.size, c = o.p.clone().addScaledVector(o.n, .2 * s), to = c.clone().sub(from), t = to.dot(dir); if (t < .2 || t > far || Math.sqrt(Math.max(0, to.lengthSq() - t * t)) > .36 * s + .05) return; const l = to.length(), w = phys.look(from, to.divideScalar(l), l); if (w && w.d < l - .45) return; best = n; far = t; });
-    if (best >= 0) { this.hit(best, from.clone().addScaledVector(dir, far - .1), i); return; } const w = phys.look(from, dir, 2.5); if (w) this.clink(from.clone().addScaledVector(dir, w.d), w.n, i);
+    const { phys } = this.M.G, o = this.M.C.ores.seen(from, dir, SWIPE.far); if (o) { this.hit(o.e, from.clone().addScaledVector(dir, o.d - .1), i); return; } const w = phys.look(from, dir, 2.5); if (w) this.clink(from.clone().addScaledVector(dir, w.d), w.n, i);
   }
-  hit(n, p, i) {
-    const M = this.M, { net, buzz, sound } = M.G, o = M.veins[n], w = M.worn.get(n); this.rest[i] = SWIPE.rest; if (w?.n >= VEIN.hits) { this.clink(p, o.n, i); return; } M.spark(p, o.n, 14); sound.play('pick', p.clone()); buzz(i, .9, 60); o.jolt = 1;
-    if (net.role === 'client') net.send({ t: 'cave', do: 'mine', n }); else M.rules.asked(net.me, { do: 'mine', n });
-  }
-  clink(p, n, i) { const { sound, buzz } = this.M.G; this.rest[i] = SWIPE.rest; this.M.spark(p, n, 7); sound.play('pick', p.clone(), .55); buzz(i, .5, 40); }
+  hit(e, p, i) { const { buzz, sound } = this.M.G; this.rest[i] = SWIPE.rest; sound.play('pick', p.clone()); buzz(i, .9, 60); this.M.C.ores.hit(e, p); }
+  clink(p, n, i) { const { sound, buzz } = this.M.G; this.rest[i] = SWIPE.rest; this.M.C.ores.spark(p, n, 7); sound.play('pick', p.clone(), .55); buzz(i, .5, 40); }
   /** On somebody's back. */
   wear(av, on) {
     const M = this.M, B = av.parts.Body; let o = av.slung; if (!on || !M.view.whole || !B) { if (o) o.visible = false; return; } if (!o || o.shape !== av.shape) { o?.removeFromParent(); const s = slung(M.G.asset, av.shape || 0); o = av.slung = M.view.thing('pick', B); o.shape = av.shape; o.position.copy(s.p).sub(B.userData.pivot); o.quaternion.copy(s.q); o.scale.setScalar(.82); } o.visible = true; M.C.lit(o, B.getWorldPosition(V()), .05);

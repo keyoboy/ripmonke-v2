@@ -6,7 +6,7 @@ const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), MOUTH = V(PIT.x, PIT.y 
 // ---- who may push it
 /** put(id, pair or null, more): somebody with their hands on that pair of prints, or next to the boulder. */
 function game() {
-  const L = [], P = new Map(), here = new Set(), r = new MineRules({ emit: m => L.push(structuredClone(m)), pose: id => P.get(id) || null, here: () => [...here], veins: () => null }), run = s => { for (let t = 0; t < s - 1e-6; t += .05) r.step(.05); };
+  const L = [], P = new Map(), here = new Set(), r = new MineRules({ emit: m => L.push(structuredClone(m)), pose: id => P.get(id) || null, here: () => [...here] }), run = s => { for (let t = 0; t < s - 1e-6; t += .05) r.step(.05); };
   const put = (id, k, { off = 0, cross = false, one = false } = {}) => { here.add(id); const at = k === null ? [V(3, .3, 3), V(3, .3, 3.3)].map(p => p.add(MOUTH)) : prints[k].map((p, i) => p.clone().addScaledVector(V(...PRINTS[k][i].n), .045).add(V(0, off, 0))); if (cross) at.reverse(); if (one) at[1] = MOUTH.clone().add(V(4, 1, 0)); P.set(id, { head: { p: at[0].clone().add(V(.5, .1, 0)) }, hands: at.map(p => ({ p })) }); }; return { r, L, P, here, put, run };
 }
 test('it takes two players, each with both hands on a pair of prints', () => {

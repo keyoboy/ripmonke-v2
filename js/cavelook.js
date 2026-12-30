@@ -150,7 +150,17 @@ void main(){
  else if(vK<18.){ t=texture(uTex,vec3(vU,vK)); c=t.rgb*t.rgb*vC.rgb; float l=dot(t.rgb,vec3(.33)); vec2 q=vec2(dFdx(l),dFdy(l)); vec3 a=dFdx(vP), b=dFdy(vP); n=normalize(N-clamp((cross(b,N)*q.x+cross(N,a)*q.y)/max(1e-9,dot(cross(a,b),N))*sign(dot(cross(a,b),N))*.006,-.35,.35)); extra=vC.rgb*t.rgb*t.rgb*glow*beat; }
  else if(vK<20.5){ // crystal: bright edges, clouds and cracks inside, light that sits deep in it
   vec3 r=refract(-V,N,.62), a=p*1.9; vec2 q=vec2(a.x+a.z*.6,a.y*.7)+vec2(r.x+r.z,r.y)*.5; t=textureLod(uTex,vec3(q*.34,12.),.5); vec4 u=textureLod(uTex,vec3(vec2(a.z-a.x*.6,a.y*.6)*.5+vec2(r.z-r.x,r.y)*.95,12.),.5); float fog=t.g*.6+u.g*.4, crack=smoothstep(.30,.12,t.r)+.6*smoothstep(.26,.10,u.r), e=pow(1.-max(dot(N,V),0.),2.6), up=clamp(vU.x,0.,1.), rim=smoothstep(.80,1.,abs(vU.y*2.-1.)); vec3 R=reflect(-V,N), pale=mix(vC.rgb,vec3(1.),.5);
-  c=vC.rgb*(.18+.45*fog); float deep=mix(1.15,.42,up)+.55*smoothstep(.55,1.,up), core=deep*(.22+1.35*fog*fog)*(.80+.20*sin(uT*.7+p.x*1.7+p.z*2.3)); float sun=dot(E,vec3(.33)); extra=vC.rgb*glow*core+pale*glow*(.26*rim+.45*crack*fog)+pale*e*(.25+glow*.40+sun*.5)+pale*(smoothstep(.35,.95,R.y)*.35+pow(max(R.y,0.),14.)*1.2)*(sun+.05); shine=1.; }
+  c=vC.rgb*(.18+.45*fog); float deep=mix(1.15,.42,up)+.55*smoothstep(.55,1.,up), core=deep*(.22+1.35*fog*fog)*(.80+.20*sin(uT*.7+p.x*1.7+p.z*2.3)); float sun=dot(E,vec3(.33)); extra=vC.rgb*glow*core+pale*glow*(.26*rim+.45*crack*fog)+pale*e*(.25+glow*.40+sun*.5)+pale*(smoothstep(.35,.95,R.y)*.35+pow(max(R.y,0.),14.)*1.2)*(sun+.05); shine=1.;
+#ifdef MOVES
+  if(vK>19.5&&vC.g<.01&&vC.r<.12) extra-=pale*.90*(e*(.25+glow*.40+sun*.5)+(smoothstep(.35,.95,R.y)*.35+pow(max(R.y,0.),14.)*1.2)*(sun+.05)); // black glass
+  if(vK<18.5){ // stardust: specks of gold at different depths that twinkle, in the haze of a nebula
+   vec3 w=(p+r*.035)*78., i=mod(floor(w),64.), o=fract(w)-.5; float h=fract(sin(dot(i,vec3(12.9898,78.233,37.719)))*4375.8547), s=smoothstep(.34,.04,length(o+.5*vec3(h-.5,fract(h*7.)-.5,fract(h*13.)-.5))), b=step(.70,h)*(.22+.78*pow(.5+.5*sin(uT*(1.5+3.5*fract(h*31.))+h*210.),4.));
+   extra=extra*.40+mix(vec3(.07,.14,.95),vec3(.62,.10,.80),smoothstep(.35,.65,u.g))*glow*fog*fog*.60+vec3(1.,.66,.24)*s*b*3.0+vec3(.30,.45,1.)*e*(.25+sun*.4); }
+  else if(vK<19.5){ // opal: milk with fire in it, whose colour depends on where you look from
+   vec4 g=textureLod(uTex,vec3(q*1.15,14.),1.+4.*e); float w=dot(N,V)*1.7+g.r*2.6+g.g*1.3+r.x*.6; vec3 hue=.5+.5*cos(6.2832*(w+vec3(0.,.33,.67)));
+   hue*=hue; float lit=smoothstep(.26,.50,g.g+.14*sin(w*9.)); c=vC.rgb*mix(.62+.2*fog,.22,lit); extra=vC.rgb*(.04+glow*.10)*(.5+.8*fog)*(1.-lit*.6)+hue*lit*(glow*1.25+sun*1.0)+pale*e*(.25+sun*.5)+pale*(smoothstep(.35,.95,R.y)*.35+pow(max(R.y,0.),14.)*1.2)*(sun+.05); }
+#endif
+ }
  else if(vK<21.5){ t=texture(uTex,vec3(vU*1.3,12.)); vec4 v=texture(uTex,vec3(vU*.45+.3,14.)); c=vC.rgb*(.45+1.1*t.g)*mix(vec3(1.),vec3(.55,.25,.35),smoothstep(.45,.2,v.r)); n=normalize(N+((t.b-.5)*vec3(1.,0.,.4)+(t.a-.5)*vec3(0.,1.,.3))*.9); extra=vC.rgb*glow*beat; shine=max(shine,.8); }
  else if(vK>22.5){ vec2 q=p.xz+p.y*vec2(.9,1.1); float b=vC.w*1.35-texture(uTex,vec3(vU,12.)).r*.58-texture(uTex,vec3(q*1.7,12.)).r*.30-texture(uTex,vec3(q*5.3,14.)).r*.22; if(b<0.) discard; float w=texture(uTex,vec3(q*.7,14.)).g, thick=smoothstep(.05,.42,b); c=mix(vec3(.050,.0025,.002),mix(vec3(.125,.0035,.003),vec3(.045,.001,.0015),w*.6+thick*.4),smoothstep(0.,.09,b)); shine=.10+.75*thick*thick; vec3 R=reflect(-V,N); if(R.y>.05) extra=E*vec3(.75,.62,.60)*thick*(.05+.6*pow(1.-max(dot(N,V),0.),3.))*smoothstep(.50,.72,textureLod(uTex,vec3(R.xz/R.y*.10+p.xz*.07,12.),2.).r); }
  else { c=vC.rgb*.35; shine=1.; extra=vC.rgb*(pow(1.-abs(dot(N,V)),3.)*(E+.1)*1.2+glow); }
@@ -178,7 +188,7 @@ export const riftRock = shader(ROCK, { defines: { RIFT: 1 } }), riftProps = shad
 export const mover = (rift = false) => { const up = { value: new T.Vector3(.3, .3, .3) }, down = { value: new T.Vector3(.1, .1, .1) }, m = shader(PROPS, { defines: { PROPS: 1, MOVES: 1, ...(rift && { RIFT: 1 }) }, side: T.DoubleSide }); m.uniforms = { ...look, uUp: up, uDown: down }; return Object.assign(m, { up: up.value, down: down.value }); };
 
 /** Many of the same thing that all move (an InstancedMesh). The colour of each is the light that falls on it. */
-export const many = () => shader(PROPS, { defines: { PROPS: 1, MOVES: 1, MANY: 1 } });
+export const many = (rift = false) => shader(PROPS, { defines: { PROPS: 1, MOVES: 1, MANY: 1, ...(rift && { RIFT: 1 }) } });
 
 /** The net of light that waves draw on the ground: the borders between cells, with everything pushed a little to and fro. It fits to itself on all sides. */
 function* ripples(out, o, N) {
