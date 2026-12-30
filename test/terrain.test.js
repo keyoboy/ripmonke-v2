@@ -1,6 +1,6 @@
 // The two deepest maps, level three of the mine and the Nerite Rift: what you touch is what you see, nothing hangs in the air by itself, and there is no hole to look through.
-import test from 'node:test'; import assert from 'node:assert'; import { finished, dirs, onFace, flood } from '../tools/caves/finished.mjs'; import { POCKETS } from '../js/riftplan.js';
-const LEVELS = { 'level three': finished('abyss.bin'), 'the Rift': finished('rift.bin') }; let seed = 5; const rnd = () => (seed = seed * 1664525 + 1013904223 >>> 0) / 4294967296, spot = (P, I, t) => onFace(P, I, t, rnd);
+import test from 'node:test'; import assert from 'node:assert'; import { finished, dirs, onFace, flood } from '../tools/caves/finished.mjs'; import { POCKETS } from '../js/riftplan.js'; import { HATCH } from '../js/abyssplan.js'; import { ashore } from '../js/minerules.js'; import { BASE } from '../js/caveplan.js'; import { Vector3 } from '../vendor/three.module.js';
+const LEVELS = { 'level three': finished('abyss.bin'), 'the Rift': finished('rift.bin') }, level3 = LEVELS['level three']; let seed = 5; const rnd = () => (seed = seed * 1664525 + 1013904223 >>> 0) / 4294967296, spot = (P, I, t) => onFace(P, I, t, rnd);
 
 for (const [name, L] of Object.entries(LEVELS)) {
   test(`${name}: your hands stop where you see the rock, not in front of it and not behind it`, () => {
@@ -29,4 +29,9 @@ test('nobody slips behind the rock in the four hollows with air in them', () => 
     const { been, gaps } = flood(L, [P.x, P.y + 1.2, P.z], .8, ([x, y, z]) => y < P.y + P.up && y > P.y - P.down && Math.hypot(x - P.x, z - P.z) < P.r); assert.ok(been.size > 600, `${P.name}: only ${been.size} cubes of open space`);
     assert.equal(gaps.length, 0, `${P.name}: ${gaps.length} ways through the rock, for example at ${gaps[0]?.[0].map(v => v.toFixed(1))}`);
   }
+});
+
+test('the ramp of the ship reaches the ground: nobody bumps into its end, and nobody crawls in under it', () => {
+  const X = new Vector3(1, 0, 0), at = (x, y) => { const p = new Vector3(x, y, -.07).applyAxisAngle(X, HATCH.open); return ashore(p.x, p.y, p.z + HATCH.z); };
+  for (const x of [-1.1, -.55, 0, .55, 1.1]) { const p = at(x, HATCH.h - .02), y = p.y - BASE; assert.ok(level3.hold.cast(p.x, y + 1, p.z, 0, -1, 0, 5, false), `${x}`); const over = level3.hold.t - 1; assert.ok(over < .14, `${x}: its end hangs ${over.toFixed(2)} m over the ground`); assert.ok(over > -.35, `${x}: its end is ${(-over).toFixed(2)} m deep in the ground`); }
 });

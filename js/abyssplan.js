@@ -19,7 +19,7 @@ export const STREAMS = [
 /** The flying saucer: its middle on the ground, how it is turned and tilted, and how big it is. */
 export const SAUCER = { x: 15, y: -89.9, z: -57, r: 17, turn: 0, tilt: [.05, .08] };
 /** Its door, seen from the middle of its deck: it looks along +z, and w and h say how big the hole is. The hatch folds down and is the ramp. */
-export const HATCH = { z: 18.06, w: 2.3, h: 2.2, open: 1.84 };
+export const HATCH = { z: 18.06, w: 2.3, h: 2.2, open: 2.0 };
 /** The levers that open it, one outside next to the door and one inside: [x, y, z, which way they look]. */
 export const LEVERS = [[1.41, .08, 18.02, 0], [1.13, .74, 16.5, -1.5708]];
 /**
