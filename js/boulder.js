@@ -53,10 +53,10 @@ export class Boulder {
   // ---------------------------------------------------------------- mouse and keyboard
   /** Click on a pair of prints to put your hands there, and again to let go. */
   aimed(seen) { if (!this.o || this.gone) return null; const k = PAIRS.findIndex(o => seen(o.p, .36)); return k < 0 ? null : () => { this.lean = this.lean === k ? -1 : k; this.held = 0; }; }
-  /** Leans against it, before you move. keys: is somebody pressing one to walk? hs: your hands in rig space, q: how the rig is turned, turned: what your hands are turned by. */
+  /** Leans against it, before you move. keys: are you doing something else, like walking? head, hs: your head and hands in rig space (the hands are moved to the prints), q: how the rig is turned, hands: yours, to turn them. */
   press(dt, keys, head, hs, q, hands) {
     if (this.lean < 0) return; const { loco, limp } = this.G, o = PAIRS[this.lean], p = head.clone().add(loco.offset), d = o.at.clone().sub(p).setY(0), far = d.length(); this.held += dt; if (!this.near(9) || limp() || (keys && this.held > .3) || far > 3) { this.lean = -1; return; }
-    const v = d.setLength(Math.min(2.6, far * 7)); if (far > .04) { loco.vel.x = v.x; loco.vel.z = v.z; } if (far > .45) return; const e = this.ease = Math.min(1, this.held * 4), turn = Q(UP, Math.atan2(o.n.x, o.n.z)).multiply(Q(X, 1.3)); // fingers up, palms on the stone
+    const v = d.setLength(Math.min(2.6, far * 7)); if (far > .04) { loco.vel.x = v.x; loco.vel.z = v.z; } if (far > .45) return; const e = Math.min(1, this.held * 4), turn = Q(UP, Math.atan2(o.n.x, o.n.z)).multiply(Q(X, 1.3)); // fingers up, palms on the stone
     for (const i of [0, 1]) { const n = V(...PRINTS[this.lean][i].n); hs[i].lerp(prints[this.lean][i].clone().addScaledVector(n, .04).sub(loco.offset), e); hands[i].q.copy(q.clone().invert().multiply(turn)); }
   }
 
