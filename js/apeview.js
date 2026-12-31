@@ -11,15 +11,16 @@ import { Fingers, Whole, GIGA_HAND } from './fingers.js';
 import { C, FONT, words, smear, ink } from './theme.js';
 import { Cam } from './vlog.js';
 import { makeEagle, recoil, fire } from './eagle.js';
+import { faceTargets } from './mood.js';
 import { holes } from './gun.js';
 
 // The arms reach into the chest and the shoulders into the head: [middle z, half width, half depth, from this height up]
 const IN_CHEST = [.010, .158, .127, -1], IN_HEAD = [.026, .097, .092, .374], GIGA_CHEST = [.012, .170, .124, -2], GIGA_HEAD = [.030, .104, .096, .370];
 
-let tex, tin, chad, royal, goreMat; const cache = new Map(), furs = new Map(), wornFurs = [];
+let tex, classic, tin, chad, royal, goreMat; const cache = new Map(), furs = new Map(), wornFurs = [];
 const dyed = shape => !shape || shape === GIGA; // the others have no purple fur to dye
 /** The picture a body is painted with. */
-export const coat = shape => (shape === ROBOT ? tin : shape === GIGA ? chad : shape === THRAGG ? royal : tex);
+export const coat = shape => (shape === ROBOT ? tin : shape === GIGA ? chad : shape === THRAGG ? royal : shape ? classic : tex);
 const hide = (wounds, color, shape) => furMaterial(coat(shape), wounds, dyed(shape) ? color : 0, shape);
 /** The fur of everybody who looks like that. worn: on a player, who must not look out through their own skin. */
 const shared = (color, shape, worn) => { const k = [dyed(shape) ? color : 0, shape, +worn].join(); if (!furs.has(k)) { const m = hide([], color, shape); if (worn) m.side = THREE.FrontSide; furs.set(k, m); } return furs.get(k); };
@@ -30,7 +31,7 @@ export const furOf = (color, shape) => shared(color, shape, false);
 export async function initApeView(base = 'assets/') {
   const load = async f => { const t = await new THREE.TextureLoader().loadAsync(base + f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.magFilter = THREE.LinearFilter; return t; };
   const soft = f => load(f).catch(e => { console.warn(f, e); return null; });
-  [tex, tin, chad, royal] = await Promise.all([load('ape.png'), soft('robot.webp'), soft('giga.webp'), soft('thragg.webp')]); if (royal) royal.magFilter = THREE.NearestFilter; /* painted in big squares */ tin ||= tex; chad ||= tex; royal ||= tex;
+  [tex, classic, tin, chad, royal] = await Promise.all([load('amethyst.webp'), load('ape.png'), soft('robot.webp'), soft('giga.webp'), soft('thragg.webp')]); if (royal) royal.magFilter = THREE.NearestFilter; /* painted in big squares */ tin ||= classic; chad ||= classic; royal ||= classic;
   COLORS.forEach((_, i) => { shared(i, 0, false); wornFurs[i] = shared(i, 0, true); });
   goreMat = goreMaterial();
 }
@@ -43,6 +44,17 @@ export function toBuffer(g) {
   b.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3));
   b.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); b.setAttribute('color', new THREE.BufferAttribute(g.col, 4, true));
   b.setIndex(new THREE.BufferAttribute(g.idx, 1)); return b;
+}
+
+// The shop mannequin may populate this cache before the first player spawns.
+// Both paths must build the same buffers, including the facial morphs.
+function intact(part, shape, meshes) {
+  const key = part + shape;
+  if (!cache.has(key)) {
+    const geometry = toBuffer(mergeGeometry(meshes.map(m => m.geo)));
+    cache.set(key, faceTargets(geometry, meshes));
+  }
+  return cache.get(key);
 }
 
 /** Writes on an organ or a bone what it is made of, and how much light gets to it inside an opened body. */
@@ -67,8 +79,8 @@ export class ApeView {
     for (const k of ['fur', 'gore']) if (P[k]) { P.g.remove(P[k]); P[k] = null; }
     const mk = (list, mat) => {
       let geo;
-      if (B.pristine) { const k = B.part + (this.model.shape || ''); if (!cache.has(k)) cache.set(k, toBuffer(mergeGeometry(list.map(m => m.geo)))); geo = cache.get(k); }
-      else { const g = mergeGeometry(list.map(m => tagged(m, B))); if (!g) return null; geo = toBuffer(g); P.own.push(geo); }
+      if (B.pristine) geo = intact(B.part, this.model.shape, list);
+      else { const g = mergeGeometry(list.map(m => tagged(m, B))); if (!g) return null; geo = faceTargets(toBuffer(g), list); P.own.push(geo); }
       const o = new THREE.Mesh(geo, mat); o.position.set(-B.center[0], -B.center[1], -B.center[2]); o.receiveShadow = true; P.g.add(o); return o;
     };
     const fur = B.meshes.filter(m => m.fur), loose = B.flags.spine ? B.meshes.find(m => m.name === 'spine') : null, gore = B.open ? B.meshes.filter(m => !m.fur && m !== loose) : [];
@@ -133,7 +145,7 @@ export class Avatar {
     const hand = Object.values(asset.meshes);
     for (const p of PARTS) {
       const g = this.parts[p] = new THREE.Group(); g.userData.pivot = V(...(p === 'Body' ? [0, .61 * S, 0] : [0, .80 * S, .02])); this.root.add(g); if (bare) continue;
-      const geo = cache.get(p) || (cache.set(p, toBuffer(mergeGeometry(hand.filter(m => m.part === p && m.fur).map(m => m.geo)))), cache.get(p)), o = new THREE.Mesh(geo, wornFurs[0]); o.receiveShadow = true; o.frustumCulled = false; g.add(o);
+      const geo = intact(p, 0, hand.filter(m => m.part === p && m.fur)), o = new THREE.Mesh(geo, wornFurs[0]); o.receiveShadow = true; o.frustumCulled = false; g.add(o);
     }
     this.fit(0); if (!bare) for (const g of Object.values(this.parts)) g.children[0].position.copy(g.userData.pivot).negate();
     // rest hand: fingers point down and forward. Holding a controller, the fingers point along its -Z, the palms face each other and the thumbs are up

@@ -123,7 +123,7 @@ export class Flesh {
   find(key) { return this.list.find(t => t.on && t.key === key); }
   open(id, j, look) {
     const key = id + ':' + j.i, had = this.find(key); if (had) return had;
-    const big = look?.shape === GIGA, k = j.i + big * 8; if (!this.rim.has(k)) this.rim.set(k, rims(big ? this.asset.shapes[GIGA] : this.asset.meshes, { ...j, a: j.partA, b: j.partB })); // the other bodies are as thick as the ape
+    const big = look?.shape === GIGA, classic = look?.shape && !big, k = j.i + (big ? 8 : classic ? 16 : 0); if (!this.rim.has(k)) this.rim.set(k, rims(big ? this.asset.shapes[GIGA] : classic ? this.asset.classic : this.asset.meshes, { ...j, a: j.partA, b: j.partB })); // the other bodies are as thick as the ape
     let t = this.list.find(x => !x.on); if (!t) { if (this.list.length < MAX) { t = new Tear(this.mat); this.list.push(t); this.scene.add(t.mesh); } else t = this.list.filter(x => x.torn).sort((x, y) => y.age - x.age)[0]; }
     if (!t) return null; t.start(key, this.rim.get(k), look, look?.shape === ROBOT && !!this.asset.shapes?.[ROBOT]?.[j.partA + '_skin']?.hull); t.id = id; t.j = j; t.a = j.a; t.b = j.b; return t;
   }

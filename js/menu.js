@@ -10,9 +10,10 @@ import { CLIPS } from './soundboard.js';
 import { eaglePicture } from './eaglepic.js';
 import { RANKS } from './badge.js';
 import { pads } from './pads.js';
-const LOOKS = ['THE NORMAL YOU', 'THE MONSTER FROM BE THE MONSTER', 'METAL ARM AND CLAWS. IT SPARKS WHEN IT BREAKS'];
+const LOOKS = ['AMETHYST', 'THE MONSTER FROM BE THE MONSTER', 'METAL ARM AND CLAWS. IT SPARKS WHEN IT BREAKS'];
 const OTHER = [['plat', 'PLATFORMS', 'platforms', 'SQUEEZE GRIP IN MID-AIR'], ['fly', 'FLY', 'fly', 'HOVER IN THE AIR. LEFT STICK FLIES, TRIGGER UP, GRIP DOWN'], ['speed', 'SPEED BOOST', 'speed', 'RUN, JUMP AND FLY FASTER'], ['arms', 'LONG ARMS', 'longArms', 'REACH TWICE AS FAR'], ['punch', 'SUPER PUNCH', 'superPunch', 'SEND EVERYTHING FLYING'], ['smash', 'HEAD SMASH FIST', 'headSmash', 'BURSTS APES. PLAYERS TOO IN ACID AND HEXAGONS'], ['bar', 'MOD CENSOR BAR', 'bar', 'OTHERS AND YOUR CAMERA SEE IT OVER YOUR EYES'],
   ['light', 'EFFORTLESS PICK UP', 'effortless', 'NOTHING WEIGHS ANYTHING IN YOUR HANDS'], ['take', 'PICK UP PLAYERS', 'takePlayers', 'SQUEEZE GRIP ON A PLAYER. LET GO TO THROW THEM']]; // id, label, what it switches in the state, what it does
+const amethyst = typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: 'assets/amethyst-portrait.webp' });
 const faces = typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: 'assets/models.webp' }); // the three bodies side by side, 220 x 200 each
 const PLACES = ['forest', 'hub', 'acid', 'blackout', 'hex', 'monster', 'parkour', 'caves', 'lab', 'abyss', 'saucer', 'rift', 'lounge', 'school'].map(k => [k, NAMES[k]]);
 
@@ -62,7 +63,7 @@ export function coolskiMenu(state, net, round, admin) {
     p.button('clear', 'CLEAR ALL APES', 50, 712, 660, 88, admin.clear, { size: 34, fill: C.kill }); p.text('IT WORKS IN EVERY MAP. UP TO 8 AT ONCE.', 380, 832, 24, C.dim, 'center', 660);
   };
   const models = () => {
-    SHAPES.slice(0, 3).forEach((s, i) => { const y = 148 + i * 222, on = admin.shape() === i; p.button('model' + i, '', 50, y, 660, 208, () => admin.become(i), { stroke: on ? C.good : undefined }); hole(p.x, 60, y + 10, 220, 188, on ? C.good : C.line); if (faces?.naturalWidth) p.x.drawImage(faces, i * 220, 6, 220, 188, 60, y + 10, 220, 188); p.text(s + (on ? ' ✓' : ''), 306, y + 84, 58, on ? C.good : C.text, 'left', 390); p.text(LOOKS[i], 306, y + 142, 23, C.dim, 'left', 390); });
+    SHAPES.slice(0, 3).forEach((s, i) => { const y = 148 + i * 222, on = admin.shape() === i; p.button('model' + i, '', 50, y, 660, 208, () => admin.become(i), { stroke: on ? C.good : undefined }); hole(p.x, 60, y + 10, 220, 188, on ? C.good : C.line); const portrait = i ? faces : amethyst; if (portrait?.naturalWidth) p.x.drawImage(portrait, i * 220, 6, 220, 188, 60, y + 10, 220, 188); p.text(s + (on ? ' ✓' : ''), 306, y + 84, 58, on ? C.good : C.text, 'left', 390); p.text(LOOKS[i], 306, y + 142, 23, C.dim, 'left', 390); });
     p.text('EVERYBODY SEES IT. IT STAYS WHEN YOU HEAL.', 320, 906, 23, C.dim, 'left', 390);
   };
   const sounds = () => {

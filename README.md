@@ -2,11 +2,29 @@
 
 A gory VR ape sandbox that runs in the Quest browser. Swing your arms to move, spawn apes, take them apart, and bring friends in with a 5 letter code.
 
+## Amethyst edition
+
+Amethyst is the default **APE** for players and NPCs. The other selectable forms keep their own bodies. The rig uses the game's original joints, collision shapes, skeleton, removable organs and damage system. Its new coat, chest and face fit around that anatomy.
+
+1. [Play Ripmonke](https://keyoboy.github.io/ripmonke-v2/) on Quest or in a WebGL 2 browser. Press **F** to spawn an NPC on desktop.
+2. Everyone in a room needs this version. It uses network protocol 28 because the cut surfaces changed. Reload the page before joining friends after an update.
+3. Join or host a room. Press **T** or click the right stick, turn on **MY MIC** and grant microphone access. Use the in-game camera (**C**, then **X** to flip) to check your face. A headset or another device accessing the game over the network needs HTTPS for voice and WebXR.
+4. Each living Amethyst blinks independently. The jaw follows local and incoming voice volume. Muting a player stops their voice animation for you. The game uses the existing voice stream and sends no face tracking data. NPCs retain their pain reactions.
+
+The game uses prebuilt assets. To rebuild them, place the original model at `source/Amethyst.blend` locally. The Blender source is excluded from Git. Run these commands from the project root with Blender 4.3, NumPy and Pillow available to Blender.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/build_amethyst.py
+npm test
+```
+
+Keep `assets/amethyst.json`, `assets/amethyst.bin` and `assets/amethyst.webp` together with the original `ape` assets. The latter supply the shared anatomy and the base for other forms.
+
 ## Play it
 
 The files are plain web pages: no build, no installs. VR needs an `https://` address.
 
-**Online:** https://keyoboy.github.io/ripmonke-v2/ (works once GitHub Pages is on: Settings > Pages > Deploy from a branch > `main` > `/ (root)` > Save). Open it in the Quest browser and press **Enter VR**.
+[Open the game](https://keyoboy.github.io/ripmonke-v2/) in the Quest browser and press **Enter VR**.
 
 **After an update** everybody gets the new version as soon as they open the game again. GitHub Pages lets browsers use every file for ten minutes without asking; `sw.js` makes them ask each time, and only what changed is downloaded (`test/e2e/update.cjs` checks it against a server that answers the same way).
 

@@ -104,7 +104,13 @@ export class ApeSim {
   collide(a, B, rb) {
     const W = this.phys.world;
     while (rb.numColliders()) { const c = rb.collider(0); this.byCollider.delete(c.handle); W.removeCollider(c, false); }
-    const outer = B.meshes.filter(m => m.kind === 'skin' || m.kind === 'flap'), src = outer.length ? outer : B.meshes;
+    // Keep the original collision proxies while intact. Sampling the high-detail
+    // face and fingertips biases the hull and prevents the ragdoll settling.
+    // Cuts, organs and detached pieces use their actual remaining surface.
+    const proxy = B.pristine && !a.model.shape && this.asset.classic;
+    const outer = proxy ? Object.values(proxy).filter(m => m.part === B.part && m.fur)
+      : B.meshes.filter(m => m.kind === 'skin' || m.kind === 'flap');
+    const src = outer.length ? outer : B.meshes;
     const pts = []; let n = 0; for (const m of src) n += m.geo.pos.length / 3;
     const step = Math.max(1, Math.floor(n / 110)); let k = 0;
     for (const m of src) for (let i = 0; i < m.geo.pos.length; i += 3) if (k++ % step === 0) pts.push(m.geo.pos[i] - B.center[0], m.geo.pos[i + 1] - B.center[1], m.geo.pos[i + 2] - B.center[2]);

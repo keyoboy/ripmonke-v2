@@ -12,9 +12,20 @@ const { chromium } = require('playwright');
   ok('and nobody is heard yet', !(await f.evaluate(() => rm.voice.talking(0) || rm.voice.talking(2))));
   await h.evaluate(() => { rm.toggleTalk(); tap(rm.talk, 'mic'); }); ok('the host switches the mic on', await until(h, () => rm.voice.mic)); if (out) await h.evaluate(() => rm.talk.refresh());
   ok('Anna and Ben hear the host', (await Promise.all([f, g].map(p => until(p, () => rm.voice.talking(0), null, 20000)))).every(Boolean), await f.evaluate(() => rm.voice.calls.get(0)?.level)); ok('the name over the head turns green', await until(f, () => rm.players.get(0).avatar.tag.material.color.r < .5));
+  const moving = k => {
+    const mesh = rm.views.get(2000)?.parts.get(1)?.fur;
+    return mesh?.morphTargetInfluences?.[mesh.morphTargetDictionary[k]] > .10;
+  };
+  ok('the host and both listeners see the host speak', await all(moving, 'jaw'));
+  ok('another player sees the host blink', await until(f, moving, 'blink', 8000));
   r = await f.evaluate(() => { const L = rm.voice.calls.get(0), p = rm.players.get(0).cur.head.p; return Math.hypot(L.pan.positionX.value - p.x, L.pan.positionZ.value - p.z); }); ok('the voice comes from the head', r < .3, r);
   r = await f.evaluate(async () => { const c = rm.sound.c, a = c.createAnalyser(), b = new Float32Array(2048); a.fftSize = 2048; rm.sound.out.connect(a); const S = rm.sound.play; rm.sound.play = () => {}; await new Promise(r => setTimeout(r, 900)); let game = 0, voice = 0; for (let i = 0; i < 25; i++) { await new Promise(r => setTimeout(r, 60)); a.getFloatTimeDomainData(b); game = Math.max(game, ...b.map(Math.abs)); voice = Math.max(voice, rm.voice.calls.get(0).level); } rm.sound.play = S; rm.sound.out.disconnect(a); return [game, voice]; }); ok('voices stay out of the sound that videos record', r[1] > .02 && r[0] < r[1] * .6, r.map(x => x.toFixed(4)).join());
-  await f.evaluate(() => { rm.toggleTalk(); tap(rm.talk, 'm0'); }); ok('muting the host cuts the call', await until(f, () => !rm.voice.calls.has(0) && rm.voice.isMuted({ id: 0, name: 'HOST', card: '' }))); await wait(1500); ok('it stays cut, and Ben still hears them', await f.evaluate(() => !rm.voice.calls.get(0)?.live) && await g.evaluate(() => rm.voice.talking(0) || rm.voice.calls.get(0)?.live)); await f.evaluate(() => tap(rm.talk, 'm0')); ok('unmuting brings the voice back', await until(f, () => rm.voice.calls.get(0)?.live, null, 25000));
+  await f.evaluate(() => { rm.toggleTalk(); tap(rm.talk, 'm0'); }); ok('muting the host cuts the call', await until(f, () => !rm.voice.calls.has(0) && rm.voice.isMuted({ id: 0, name: 'HOST', card: '' }))); await wait(1500); ok('it stays cut, and Ben still hears them', await f.evaluate(() => !rm.voice.calls.get(0)?.live) && await g.evaluate(() => rm.voice.talking(0) || rm.voice.calls.get(0)?.live));
+  ok('the muted host’s jaw settles for Anna', await f.evaluate(() => {
+    const mesh = rm.views.get(2000).parts.get(1).fur;
+    return mesh.morphTargetInfluences[mesh.morphTargetDictionary.jaw] === 0;
+  }));
+  await f.evaluate(() => tap(rm.talk, 'm0')); ok('unmuting brings the voice back', await until(f, () => rm.voice.calls.get(0)?.live, null, 25000));
   await h.evaluate(() => { rm.input.playing = false; }); await wait(1500); ok('a player who is away is not heard', await until(g, () => !rm.voice.talking(0))); await h.evaluate(() => { rm.input.playing = true; });
   await g.evaluate(() => { window.noMic = true; tap(rm.talk, 'mic'); }); await wait(400); ok('no permission: says so and stays off', await g.evaluate(() => !rm.voice.mic && !rm.voice.wish && asked === 1));
   await g.evaluate(() => rm.arena.to('hub')); ok('going somewhere else hangs up', await until(g, () => rm.voice.calls.size === 0) && await until(h, () => rm.voice.calls.size === 1));

@@ -3,7 +3,7 @@ import * as T from '../vendor/three.module.js'; import {loadApe} from '../js/ass
 await initApeView('../assets/'); const asset=await loadApe('../assets/'); const s=new T.Scene(); s.background=new T.Color(0x56606c);
 s.add(new T.HemisphereLight(0xffffff,0x554444,2)); const d=new T.DirectionalLight(0xffffff,2.2); d.position.set(1,2,3); s.add(d);
 const r=new T.WebGLRenderer({antialias:true}); r.setSize(1500,900); document.body.append(r.domElement); const c=new T.PerspectiveCamera(32,1500/900,.01,50); c.position.set(0,.35,4.1); c.lookAt(0,.22,0);
-const mk=(x,y,ry,ops,ex=0)=>{const a=new Ape(asset,1),v=new ApeView(s,a);for(const o of ops){if(o.id===0)o.id=a.next;const q=a.apply(o);if(!q){console.log('noop',JSON.stringify(o));continue}v.changed(o,q)}for(const [id,P] of v.parts){const B=a.body(id);P.g.position.set(...B.center);if(id>7){P.g.position.x+=ex*.4*(id-7);P.g.position.z+=ex*.25}}v.root.position.set(x,y,0);v.root.rotation.y=ry;return [a,v]};
+const mk=(x,y,ry,ops,ex=0)=>{const a=new Ape(asset,1),v=new ApeView(s,a);for(const src of ops){const o={...src};if(o.id===0)o.id=a.next;const q=a.apply(o);if(!q){console.log('noop',JSON.stringify(o));continue}v.changed(o,q)}for(const [id,P] of v.parts){const B=a.body(id);P.g.position.set(...B.center);if(id>7){P.g.position.x+=ex*.4*(id-7);P.g.position.z+=ex*.25}}v.root.position.set(x,y,0);v.root.rotation.y=ry;return [a,v]};
 const F={t:'flap',b:0,id:0},FF={t:'flap',b:1,id:0},I=(n,b=0)=>({t:'item',b,name:n,id:0});
 const hide=(q)=>{for(const[id,P]of q[1].parts)if(id>7)P.g.visible=false};
 mk(-1.5,.45,.3,[{t:'wound',b:1,p:[.05,.5,.12],r:.06,k:1},{t:'wound',b:0,p:[0,.3,.13],r:.07,k:0}]);

@@ -1,0 +1,213 @@
+{
+ "scale": 0.62,
+ "meshes": [
+  {
+   "name": "head_inner",
+   "part": "Head",
+   "kind": "inner",
+   "fur": false,
+   "verts": 1269,
+   "tris": 2471,
+   "at": 0
+  },
+  {
+   "name": "head_skin",
+   "part": "Head",
+   "kind": "skin",
+   "fur": true,
+   "verts": 1769,
+   "tris": 3209,
+   "at": 75336
+  },
+  {
+   "name": "face_inner",
+   "part": "Head",
+   "kind": "flap_inner",
+   "fur": false,
+   "verts": 947,
+   "tris": 1740,
+   "at": 177528
+  },
+  {
+   "name": "face_skin",
+   "part": "Head",
+   "kind": "flap",
+   "fur": true,
+   "verts": 2836,
+   "tris": 4859,
+   "at": 232500
+  },
+  {
+   "name": "torso_inner",
+   "part": "Body",
+   "kind": "inner",
+   "fur": false,
+   "verts": 1103,
+   "tris": 2160,
+   "at": 392904
+  },
+  {
+   "name": "torso_skin",
+   "part": "Body",
+   "kind": "skin",
+   "fur": true,
+   "verts": 1331,
+   "tris": 2072,
+   "at": 458532
+  },
+  {
+   "name": "chest_inner",
+   "part": "Body",
+   "kind": "flap_inner",
+   "fur": false,
+   "verts": 161,
+   "tris": 276,
+   "at": 531312
+  },
+  {
+   "name": "chest_skin",
+   "part": "Body",
+   "kind": "flap",
+   "fur": true,
+   "verts": 117,
+   "tris": 188,
+   "at": 540420
+  },
+  {
+   "name": "UpperArmL_skin",
+   "part": "UpperArmL",
+   "kind": "skin",
+   "fur": true,
+   "verts": 671,
+   "tris": 1140,
+   "at": 546888
+  },
+  {
+   "name": "ForearmL_skin",
+   "part": "ForearmL",
+   "kind": "skin",
+   "fur": true,
+   "verts": 629,
+   "tris": 1074,
+   "at": 584724
+  },
+  {
+   "name": "HandL_skin",
+   "part": "HandL",
+   "kind": "skin",
+   "fur": true,
+   "verts": 1850,
+   "tris": 2784,
+   "at": 620256
+  },
+  {
+   "name": "UpperArmR_skin",
+   "part": "UpperArmR",
+   "kind": "skin",
+   "fur": true,
+   "verts": 665,
+   "tris": 1130,
+   "at": 720264
+  },
+  {
+   "name": "ForearmR_skin",
+   "part": "ForearmR",
+   "kind": "skin",
+   "fur": true,
+   "verts": 640,
+   "tris": 1090,
+   "at": 757764
+  },
+  {
+   "name": "HandR_skin",
+   "part": "HandR",
+   "kind": "skin",
+   "fur": true,
+   "verts": 1810,
+   "tris": 2726,
+   "at": 793884
+  },
+  {
+   "name": "pack",
+   "part": "Body",
+   "kind": "frame",
+   "fur": false,
+   "verts": 408,
+   "tris": 800,
+   "at": 891756
+  },
+  {
+   "name": "skull",
+   "part": "Head",
+   "kind": "frame",
+   "fur": false,
+   "verts": 1632,
+   "tris": 3240,
+   "at": 916044
+  },
+  {
+   "name": "skullcap",
+   "part": "Head",
+   "kind": "item",
+   "fur": false,
+   "verts": 451,
+   "tris": 898,
+   "at": 1013676
+  },
+  {
+   "name": "jaw",
+   "part": "Head",
+   "kind": "item",
+   "fur": false,
+   "verts": 502,
+   "tris": 1000,
+   "at": 1040688
+  },
+  {
+   "name": "eyeL",
+   "part": "Head",
+   "kind": "item",
+   "fur": false,
+   "verts": 302,
+   "tris": 572,
+   "at": 1070760
+  },
+  {
+   "name": "eyeR",
+   "part": "Head",
+   "kind": "item",
+   "fur": false,
+   "verts": 302,
+   "tris": 572,
+   "at": 1088496
+  },
+  {
+   "name": "handbonesL",
+   "part": "HandL",
+   "kind": "item",
+   "fur": false,
+   "verts": 582,
+   "tris": 900,
+   "at": 1106232
+  },
+  {
+   "name": "handbonesR",
+   "part": "HandR",
+   "kind": "item",
+   "fur": false,
+   "verts": 582,
+   "tris": 900,
+   "at": 1137984
+  }
+ ],
+ "morph": {
+  "at": 1169736,
+  "names": [
+   "blink",
+   "jaw",
+   "cry",
+   "scream"
+  ],
+  "mesh": "face_skin"
+ }
+}

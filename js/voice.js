@@ -24,7 +24,7 @@ export class Voice {
     } catch (e) { console.warn('mic', e.name); this.wish = false; say(e.name === 'NotFoundError' ? 'THERE IS NO MICROPHONE HERE' : 'THE MICROPHONE IS NOT ALLOWED', 5); }
     clearTimeout(late); this.asking = false; changed();
   }
-  drop() { this.mic = false; this.src?.disconnect(); this.stream?.getTracks().forEach(t => t.stop()); this.src = this.stream = null; }
+  drop() { this.loud = this.sample = 0; this.mic = false; this.src?.disconnect(); this.stream?.getTracks().forEach(t => t.stop()); this.src = this.stream = null; }
   setHear(on) { this.hear = on; this.keep('rm2-hear', on ? '1' : '0'); if (!on) this.hangAll(); this.g.changed(); }
   isMuted(o) { return this.muted.has(this.g.key(o)); }
   mute(o, on) { const k = this.g.key(o); on ? this.muted.add(k) : this.muted.delete(k); if (on) this.hang(o.id); while (this.muted.size > 200) this.muted.delete(this.muted.values().next().value); this.keep('rm2-mute', JSON.stringify([...this.muted])); this.rest.delete(o.id); this.g.changed(); }
@@ -50,13 +50,16 @@ export class Voice {
     const { net, sound } = this.g, now = Date.now(), here = this.online;
     if (here !== this.was) { this.was = here; if (here) { if (this.wish) this.setMic(true, true); else if (this.hear) this.g.say(this.g.hint(), 5); } else { this.drop(); this.hangAll(); } this.g.changed(); }
     if (this.gate) this.gate.gain.value = this.mic && !silent ? 1 : 0; if (!here) return; const buf = this.buf ||= new Float32Array(512);
-    this.loud = this.mic && this.own && !silent ? Math.max(Voice.level(this.own, buf), this.loud * .9) : 0;
-    for (const [id, L] of this.calls) if (L.live) { L.level = Math.max(Voice.level(L.ear, buf), L.level * .9); const p = this.g.where(id); if (p && L.pan.positionX) { const t = sound.c.currentTime; for (const k of ['x', 'y', 'z']) L.pan['position' + k.toUpperCase()].setTargetAtTime(p[k], t, .03); } else if (p) L.pan.setPosition(p.x, p.y, p.z); }
+    this.sample = this.mic && this.own && !silent ? Voice.level(this.own, buf) : 0;
+    this.loud = this.mic && !silent ? Math.max(this.sample, this.loud * .9) : 0;
+    for (const [id, L] of this.calls) if (L.live) { L.sample = Voice.level(L.ear, buf); L.level = Math.max(L.sample, L.level * .9); const p = this.g.where(id); if (p && L.pan.positionX) { const t = sound.c.currentTime; for (const k of ['x', 'y', 'z']) L.pan['position' + k.toUpperCase()].setTargetAtTime(p[k], t, .03); } else if (p) L.pan.setPosition(p.x, p.y, p.z); }
     if (now < this.at) return; this.at = now + LOOK; const all = this.others();
     for (const [id, L] of [...this.calls]) { const o = all.find(o => o.id === id); if (!o || o.peer !== L.peer || !this.wants(o, FAR) || (!L.live && now - L.at > ANSWER)) this.hang(id); }
     if (!net.peer?.call || net.peer.disconnected || !this.line()) return; const me = this.g.me(), near = all.filter(o => o.id > net.me && !this.calls.has(o.id) && now > (this.rest.get(o.id) || 0) && this.wants(o, NEAR)).sort((a, b) => this.g.where(a.id).distanceTo(me) - this.g.where(b.id).distanceTo(me));
     for (const o of near) { if (this.calls.size >= MOST) break; const c = net.peer.call(o.peer, this.line(), { sdpTransform: thrifty }); if (c) this.take(o, c); }
   }
+  // The jaw follows syllables. The name tag uses the longer peak hold below.
+  speech(id) { return (id === this.g.net.me ? this.sample : this.calls.get(id)?.sample) || 0; }
   talking(id) { return (id === this.g.net.me ? this.loud : this.calls.get(id)?.level || 0) > .012; }
 }
 

@@ -167,7 +167,9 @@ vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; b
       .replace('#include <map_fragment>', `#include <map_fragment>
  vec3 glow = vec3(0.), sheen = vec3(0.); float slick = 0.; bool hard = false;${coat}
  { float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)); // only the purple fur takes the dye, not the grey face
-  diffuseColor.rgb = mix(diffuseColor.rgb, (dye.rgb + .015) * clamp(hi * hi * 2.6 + .12, .2, 1.2), dye.w * smoothstep(.3, .6, (hi - lo) / max(hi, .001))); }
+  // The lower right of Amethyst's atlas contains eye, nose and mouth colours.
+  float furMask = ${shape === 0 ? '1. - step(.75, vMapUv.x) * step(vMapUv.y, .375)' : '1.'};
+  diffuseColor.rgb = mix(diffuseColor.rgb, (dye.rgb + .015) * clamp(hi * hi * 2.6 + .12, .2, 1.2), furMask * dye.w * smoothstep(.3, .6, (hi - lo) / max(hi, .001))); }
  float wet = 0., high = 0.; bool hurt = !gl_FrontFacing || many > 0 || soak.w > 0. || raw.y > 0.;
  if (hurt) {
   float px = max(length(dFdx(vRest)), length(dFdy(vRest)))*48.; // noise texels under a pixel, so that it can be read inside branches
@@ -205,7 +207,7 @@ vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; b
  }
  wet = max(wet, slick);`).replace('#include <normal_fragment_maps>', BUMP.replace('{', 'if (hurt) {')).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n if (wet > 0.) {${SHINE(true, 'totalEmissiveRadiance')}\n }${shape === 2 ? METAL : ''}${coat && '\n totalEmissiveRadiance += glow*(1. - min(1., max(0., wet - slick)));'}`);
   };
-  m.customProgramCacheKey = () => 'fur9' + (coat && shape); return m;
+  m.customProgramCacheKey = () => 'fur10-' + shape; return m;
 }
 /** list: [x, y, z, radius], newest last. A radius below 0 is a bruise. */
 export function setWounds(m, list) {

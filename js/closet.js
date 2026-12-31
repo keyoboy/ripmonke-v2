@@ -32,6 +32,25 @@ function pick(list, f, off) {
 const leaf = (L, W, open, cup, tint, n = 6, fatAt = .55) => sheet(4, n, (u, v) => { const t = clamp(v), s = u * 2 - 1, w = W * Math.sin(PI * Math.pow(t * .96 + .04, fatAt * 1.25)) + .0004, a = open * t * t; return V(s * w, L * t * Math.cos(a * .6), L * t * Math.sin(a * .6) + cup * w * s * s); }, tint);
 
 /** What each thing is made of. K: { asset, M (the meshes of the body it has to fit), big (Gigamonk's), head, body (their skin) } */
+// Stretch the knit over the outside of the head. Copying the eyelids, teeth
+// and mouth would cut extra openings in the mask when the jaw moves.
+function knit(head) {
+  const g = new T.SphereGeometry(1, 36, 24), pos = g.attributes.position, origin = V(0, .485, .015);
+  const d = V();
+  for (let i = 0; i < pos.count; i++) {
+    d.fromBufferAttribute(pos, i);
+    const r = head.out(origin, d);
+    const p = d.multiplyScalar(r || .11).add(origin);
+    if (p.z > .08 && p.y < .48) {
+      const lip = 1 - (p.x / .101) ** 2 - ((p.y - .422) / .079) ** 2;
+      p.z = Math.max(p.z, .104 + lip * .05);
+    }
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  g.computeVertexNormals();
+  return { pos: pos.array, nor: g.attributes.normal.array, idx: g.index.array };
+}
+
 export const MAKE = {
   shades(g) { const black = phong(0x07070a, { shininess: 150, specular: 0xffffff }); for (const x of [-1, 1]) { put(g, box(.066, .040, .010), black, [x * .041, .500, .138]); put(g, box(.007, .010, .150), black, [x * .113, .507, .062]); put(g, box(.046, .010, .012), black, [x * .092, .512, .134]); } put(g, box(.03, .008, .010), black, [0, .512, .138]); },
   tophat(g) { const felt = phong(0x15151b, { shininess: 25 }), o = [0, .592, 0]; put(g, rod(.158, .158, .012, 32), felt, o); put(g, rod(.108, .098, .17, 32), felt, [0, .682, 0]); put(g, rod(.1015, .1, .032, 32), phong(0xb01220), [0, .615, 0]); g.rotation.z = -.05; },
@@ -73,9 +92,9 @@ export const MAKE = {
       ear.position.copy(foot).add(V(0, -.006, 0)); ear.rotation.set(-.04, 0, -s * .20); g.add(ear);
     } if (big) g.position.z = .004;
   },
-  skimask(g, { M, big }) { // one opening for both eyes
-    const y0 = big ? .511 : .519, w = big ? .088 : .090, h = big ? .027 : .038, r = h * .92, hole = (x, y) => (Math.hypot(Math.max(0, Math.abs(x) - (w - r)), Math.max(0, Math.abs(y - y0) - (h - r))) - r) * 45, f = (x, y, z) => (z < .02 ? 9 : hole(x, y)), L = Object.values(M).filter(m => m.part === 'Head' && m.fur), P = [], wool = 0x24242b, rib = 0x33333d;
-    put(g, pick([M.head_skin.geo, M.face_skin.geo], f, .0046), cloth(wool, { specular: 0x2a2a30, shininess: 14 }));
+  skimask(g, { M, big, head }) { // one opening for both eyes
+    const y0 = big ? .511 : M.face_skin.geo.morphs ? .49 : .519, w = big ? .088 : .090, h = big ? .027 : .038, r = h * .92, hole = (x, y) => (Math.hypot(Math.max(0, Math.abs(x) - (w - r)), Math.max(0, Math.abs(y - y0) - (h - r))) - r) * 45, f = (x, y, z) => (z < .02 ? 9 : hole(x, y)), L = Object.values(M).filter(m => m.part === 'Head' && m.fur), P = [], wool = 0x24242b, rib = 0x33333d;
+    put(g, pick(M.face_skin.geo.morphs ? [knit(head)] : [M.head_skin.geo, M.face_skin.geo], f, .0046), cloth(wool, { specular: 0x2a2a30, shininess: 14 }));
     for (let i = 0; i < 44; i++) { const a = i / 44 * 2 * PI, c = Math.cos(a), s = Math.sin(a), k = .5, x = Math.sign(c) * (w - r) * Math.min(1, Math.abs(c) / k) + c * (r + .001), y = y0 + Math.sign(s) * (h - r) + s * (r + .001); P.push(V(x, y, front(L, x, y) + .0052)); } put(g, cord(P, .0052, true, 110), cloth(rib, { specular: 0x2a2a30, shininess: 14 }));
     const s = new Skin(L, x => Math.abs(x) > .121); for (let i = 0; i < 4; i++) put(g, hoop(s, V(0, (big ? .384 : .378) + i * .0085, .02), UP, .0042, [i % 2 ? wool : rib], { fat: .0034, lift: .0042, n: 56 }), cloth(0xffffff, { specular: 0x2a2a30, shininess: 14 })); // the hem
   },
@@ -156,6 +175,6 @@ export const HELMET = big => { const k = big ? 1.13 : 1.20; return { k, y: .486 
 const made = new Map();
 /** One of these, ready to hang somewhere. It is built once and shared by everybody who has one. shape: whose body it has to fit, see SHAPES in ape.js. */
 export function thing(id, asset, shape = 0) {
-  const own = (shape === GIGA || shape === THRAGG) && asset.shapes?.[shape], big = !!own && shape === GIGA, key = id + (own ? shape : ''); if (!made.has(key)) { const g = new T.Group(), M = own || asset.meshes, skin = (part, skip) => new Skin(Object.values(M).filter(m => m.part === part && m.fur), skip); MAKE[id](g, { asset, M, big, get head() { return skin('Head', x => Math.abs(x) > .121); }, get body() { return skin('Body'); } }); made.set(key, melt(g)); }
+  const own = shape && (shape === GIGA || shape === THRAGG ? asset.shapes?.[shape] : asset.classic), big = !!own && shape === GIGA, key = id + (own ? shape : ''); if (!made.has(key)) { const g = new T.Group(), M = own || asset.meshes, skin = (part, skip) => new Skin(Object.values(M).filter(m => m.part === part && m.fur), skip); MAKE[id](g, { asset, M, big, get head() { return skin('Head', x => Math.abs(x) > .121); }, get body() { return skin('Body'); } }); made.set(key, melt(g)); }
   const g = new T.Group(); for (const [geo, mat, glow] of made.get(key)) { const o = new T.Mesh(geo, mat); o.userData.glow = glow; g.add(o); } return g;
 }

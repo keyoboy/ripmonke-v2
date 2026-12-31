@@ -58,4 +58,4 @@ const fetched = (name, end) => async (base = 'assets/') => {
 };
 export const loadRobot = fetched('robot', robotEnd), loadGiga = fetched('giga', gigaEnd), loadThragg = fetched('thragg', gigaEnd);
 /** Everything a body can be made of, by shape: see SHAPES in ape.js. What did not load stays an ape. */
-export const shapes = (base, monster, metal, giga, royal) => [base, monster && fleshy(base, monster), metal && robot(base, metal), giga && gigamonk(giga), royal && thragg(base, royal)];
+export const shapes = ({ meshes, classic: base }, monster, metal, giga, royal) => [meshes, monster && fleshy(base, monster), metal && robot(base, metal), giga && gigamonk(giga), royal && thragg(base, royal)];

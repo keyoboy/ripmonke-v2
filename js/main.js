@@ -5,7 +5,7 @@ import { loadApe } from './assets.js';
 import { makeWorld } from './physics.js';
 import { bleedOn, goreClock } from './gore.js';
 import { Flesh } from './flesh.js';
-import { setMood, grimace } from './mood.js';
+import { setMood } from './mood.js';
 import { scanner } from './scanner.js';
 import { reportBoard } from './report.js';
 import { Account } from './account.js';
@@ -58,7 +58,7 @@ const size = () => { if (renderer.xr.isPresenting) return; renderer.setSize(inne
 const pace = new Pace(r => { if (!renderer.xr.isPresenting) renderer.setPixelRatio(r); }, 1), lighten = () => { const P = power.now; pace.ratio = Math.min(devicePixelRatio, P.ratio); renderer.setPixelRatio(pace.ratio); size(); }; lighten();
 
 const soft = p => p.catch(e => { console.warn(e); return null; }); // the game goes on without it
-const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadMonster()), soft(loadRobot()), soft(loadGiga()), soft(loadThragg())]); asset.shapes = shapes(asset.meshes, monster, ...bodies); asset.cloak = bodies[2] && cloak(bodies[2]);
+const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadMonster()), soft(loadRobot()), soft(loadGiga()), soft(loadThragg())]); asset.shapes = shapes(asset, monster, ...bodies); asset.cloak = bodies[2] && cloak(bodies[2]);
 const lobby = new T.Group(); scene.add(lobby); // everything that belongs to the forest
 const forest = buildForest(scene, phys, lobby, asset); let arena = null; const floorAt = (x, z, y, exact) => arena ? arena.floor(x, z, y, exact) : height(x, z);
 const shadows = () => { const n = power.now.shadow; renderer.shadowMap.enabled = n > 0; scene.traverse(o => { if (o.isDirectionalLight && o.castShadow && n && o.shadow.mapSize.x > n) { o.shadow.mapSize.setScalar(n); o.shadow.map?.dispose(); o.shadow.map = null; } }); renderer.shadowMap.needsUpdate = true; };
@@ -67,7 +67,7 @@ const repaint = () => { const { moving } = power; return keep?.back().then(n => 
 const rest = {}, NONE = new Set(), isPC = onPC(navigator.userAgent); // rest: the shaders of everything that is not in the first picture, see warm()
 renderer.shadowMap.autoUpdate = false; shadows(); power.apply = () => { lighten(); shadows(); repaint(); }; power.where = () => (document.body.dataset.ready ? (arena?.area || 'forest') + (input.vr ? ' in VR' : '') : 'loading'); renderer.domElement.addEventListener('webglcontextlost', () => { Object.assign(rest, { done: false, list: null, wait: [] }); const s = renderer.xr.getSession(); if (s && watch.pc && !power.moving) { s.end().catch(() => {}); $('note').textContent = 'Your graphics card stopped for a moment. Click Enter VR to go back in.'; } }); // nothing can be shown in the headset any more
 const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, height, asset, wallet, i => { attire(true); const { slot } = ITEMS[i] || {}; if ((slot === 'left' || slot === 'right') && wallet.on(i)) say(input.vr ? 'SQUEEZE IT WITH YOUR OTHER HAND TO HOLD IT' : 'PRESS G TO HOLD IT', 5); }, sound); phys.step(STEP);
-const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.much = power.level > 1 ? .5 : power.level || /Quest (2|Pro)/.test(navigator.userAgent) ? .7 : 1; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset); const message = t => { const o = nameTag(t, true); o.material.depthTest = false; o.material.fog = false; o.renderOrder = 51; /* above every veil */ o.scale.multiplyScalar(1.5); return o; }; scene.add(meanwhile([...looks(), [flesh.mat, false, 3], [grimace()]], [message(''), nameTag('')]));
+const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.much = power.level > 1 ? .5 : power.level || /Quest (2|Pro)/.test(navigator.userAgent) ? .7 : 1; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset); const message = t => { const o = nameTag(t, true); o.material.depthTest = false; o.material.fog = false; o.renderOrder = 51; /* above every veil */ o.scale.multiplyScalar(1.5); return o; }; scene.add(meanwhile([...looks(), [flesh.mat, false, 3]], [message(''), nameTag('')]));
 fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P = asset.meshes.face_skin.geo.pos; let z = -9; for (let i = 0; i < P.length; i += 3) if (Math.hypot(P[i] - x, P[i + 1] - y) < .05) z = Math.max(z, P[i + 2]); return [x, y - .012, (z > 0 ? z : asset.meshes[n].center[2] + .03) + .004]; }); // where tears start
 
 const storm = new Storm({ scene, sound, buzz, floor: (x, z, y) => floorAt(x, z, y), sparks: fx.sparks });
@@ -616,7 +616,10 @@ function frame(now, xr, spare) {
   }
   glue.draw(dt, views, (id, i) => (id === net.me ? (input.grip[i] && !input.away ? me.hands[i] : null) : players.get(id)?.ready ? players.get(id).cur.hands[i] : null), hosting ? GLUE.near : GLUE.far);
   for (const v of views.values()) if (v.root.visible) for (const P of v.parts.values()) P.spine?.update(dt, P.g, floorAt);
-  for (const [id, v] of views) if (id < SELF) setMood(v, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
+  for (const [id, v] of views) if (v.root.visible && !v.model.shape) {
+    if (id < SELF) setMood(v, dt, 0, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
+    else setMood(v, dt, voice.speech(id - SELF));
+  }
   forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); shots.update(dt); swing(dt); pull.draw(dt, near); stamp.tick(dt, me.head); storm.tick(dt, me.head); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
 
   // talk
