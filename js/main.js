@@ -80,12 +80,16 @@ const model = id => (net.role === 'client' ? mirror.get(id) : sim.get(id)?.model
 let told = -1e9;
 function showOp(id, op, r) {
   if (op.t === 'spawn' || op.t === 'remove') flesh.forget(id);
-  if (op.t === 'tear') flesh.tear(id, r.torn, model(id)); if (op.t === 'slice') flesh.cut(id, op.b); if (op.t === 'join') { flesh.mend(id, r.joined); fx.spurts = fx.spurts.filter(s => s.a !== id || (s.b !== r.joined.a && s.b !== r.joined.b)); } if (op.t === 'merge') { flesh.moved(id, op.id, op.b); fx.ropes = fx.ropes.filter(o => o.a !== id || o.c !== op.id); } if (op.t === 'remove' || op.t === 'spawn') fx.frozen.delete(id);
+  if (op.t === 'tear') flesh.tear(id, r.torn, model(id)); if (op.t === 'slice' || op.t === 'burst') flesh.cut(id, op.b); if (op.t === 'join') { flesh.mend(id, r.joined); fx.spurts = fx.spurts.filter(s => s.a !== id || (s.b !== r.joined.a && s.b !== r.joined.b)); } if (op.t === 'merge') { flesh.moved(id, op.id, op.b); fx.ropes = fx.ropes.filter(o => o.a !== id || o.c !== op.id); } if (op.t === 'remove' || op.t === 'spawn') fx.frozen.delete(id);
   if (op.t === 'spawn') { views.get(id)?.dispose(); views.set(id, new ApeView(scene, model(id), id >= SELF)); if (id >= SELF) paint(id - SELF); return; }
   if (op.t === 'remove') { views.get(id)?.dispose(); views.delete(id); return; }
   views.get(id)?.changed(op, r);
-  if (id === SELF + net.me && ['tear', 'flap', 'slice', 'dis'].includes(op.t) && !headless(model(id)) && performance.now() - told > 15000) { told = performance.now(); say(`PRESS ${pads.name('heal', input.vr)} TO HEAL`, 5); }
+  if (id === SELF + net.me && ['tear', 'flap', 'slice', 'burst', 'dis'].includes(op.t) && !headless(model(id)) && performance.now() - told > 15000) { told = performance.now(); say(`PRESS ${pads.name('heal', input.vr)} TO HEAL`, 5); }
   if (id === SELF + net.me && op.t === 'pop') { told = performance.now(); say(`THEY ARE INVINCIBLE! YOUR HAND EXPLODED. PRESS ${pads.name('heal', input.vr)} TO HEAL`, 6); }
+  if (op.t === 'burst') {
+    fx.ropes = fx.ropes.filter(o => o.a !== id || (o.b !== op.b && o.c !== op.b));
+    fx.spurts = fx.spurts.filter(o => o.a !== id || o.b !== op.b);
+  }
   if (op.t === 'item' && op.name === 'guts') { const B = r.from, N = r.added[0]; fx.ropes.push({ a: id, b: B.id, c: N.id, r: [.02, .062, .105], s: N.center }); if (fx.ropes.length > 4) fx.ropes.shift(); }
   if (op.t === 'slice' && r.added?.[0]) { const B = model(id).body(op.b), N = r.added[0], g = asset.meshes.guts.center, k = op.d - op.n.reduce((t, x, i) => t + x * g[i], 0), at = g.map((x, i) => x + op.n[i] * k); if ([B, N].every(o => o?.meshes.some(m => m.name === 'guts'))) { fx.ropes.push({ a: id, b: B.id, c: N.id, r: at, s: at, len: 1.1 }); if (fx.ropes.length > 4) fx.ropes.shift(); } } // cut in two, but the guts still hold on
 }

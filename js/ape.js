@@ -80,6 +80,31 @@ const bounds = meshes => {
 /** The size of a piece without the bits that dangle from it. */
 const solid = L => { const q = L.filter(m => m.kind !== 'gore' && m.kind !== 'rag'); return bounds(q.length ? q : L); };
 
+/** Split the actual hide twice along its longest dimensions. The second plane
+ * cuts through the first wound too, so the exposed interiors stay closed. */
+function burstShell(meshes, random, depth = 0) {
+  const { lo, hi, center } = bounds(meshes), span = sub(hi, lo);
+  const axis = span.indexOf(Math.max(...span)), tilt = () => (random() - .5) * .86;
+  const normal = [tilt(), tilt(), tilt()]; normal[axis] = 1;
+  const n = norm(normal), d = dot(n, center) + span[axis] * tilt() * .23;
+  const sides = [[], []], rim = [];
+  for (const m of meshes) {
+    const cut = clipGeometry(m.geo, n, d);
+    if (!cut) { sides[+(dot(n, m.geo.pos) > d)].push(m); continue; }
+    if (cut.neg) sides[0].push({ ...m, geo: cut.neg });
+    if (cut.pos) sides[1].push({ ...m, geo: cut.pos });
+    rim.push(...cut.cap.flat());
+  }
+  if (!sides.every(L => L.some(isSkin))) return [meshes];
+  const out = loops(rim);
+  return sides.flatMap((L, i) => {
+    const face = i ? n.map(x => -x) : n;
+    const raw = tornCap(out, face, 0, .35, MADE.torn, depth ? [1, .7, .35, 0] : [1, .6, 0]);
+    if (raw) L.push(gore('rupture', raw));
+    return depth ? [L] : burstShell(L, random, 1);
+  });
+}
+
 export class Ape {
   constructor(asset, id, color = 0, shape = 0) {
     this.id = id; this.color = cleanColor(color); this.asset = asset; this.ops = []; this.alive = true; this.shape = asset.shapes?.[cleanShape(shape)] ? cleanShape(shape) : 0;
@@ -162,7 +187,7 @@ export class Ape {
 
   /** Sews a torn joint back together. */
   op_join({ j }) {
-    const J = this.joints[j], A = J && this.body(J.a), B = J && this.body(J.b); if (!A || !B || J.state !== 2 || this.connected(J.a).has(J.b)) return null;
+    const J = this.joints[j], A = J && this.body(J.a), B = J && this.body(J.b); if (!A || !B || (A.id === 0 && A.flags.smashed) || J.state !== 2 || this.connected(J.a).has(J.b)) return null;
     J.state = 0; J.give = 0;
     for (const X of [A, B]) X.meshes = X.meshes.filter(m => !(m.name === 'stump' && m.j === j)).map(m => {
       if (!m.trims?.some(t => t[0] === j)) return m; const { base, trims, ...o } = m, rest = trims.filter(t => t[0] !== j); let geo = base;
@@ -247,6 +272,50 @@ export class Ape {
     return { changed: [B], added: [New], from: B, moved, sliced: { n: keepPos ? m : n, B, New } };
   }
 
+  /** One replayable impact. Only the contents still inside this piece can
+   * come out. In particular, never reload whole organs from the asset. */
+  op_burst({ b, id }) {
+    const B = this.body(b);
+    if (!B || B.gib || B.item || B.flags.flap || B.flags.smashed || B.part === 'Head' || isHull(B) || !Number.isSafeInteger(id) || id < this.next) return null;
+    const skin = B.meshes.filter(isSkin);
+    if (!skin.length) return null;
+    const random = rng(3127 + this.id * 71 + b * 23 + id), changed = [], added = [];
+    const pieces = burstShell(skin, random);
+    // Only trim the surviving ends. A neck tear would move the spine to
+    // the head, but a torso impact ejects it along with the ribs.
+    for (const J of this.jointsOf(b)) {
+      J.state = 2;
+      const parent = J.b === b, A = this.body(parent ? J.a : J.b);
+      if (!A) continue;
+      this.stump(A, parent ? J.na : J.nb.map(x => -x), J.anchor, parent ? J.oa : -J.ob, random, J.i);
+      changed.push(A);
+      if (!J.i) this.alive = false;
+    }
+    if (B.part === 'Body') this.alive = false;
+    for (const N of this.bodies.values()) if (N.from === b) N.from = null;
+    const inside = B.meshes.filter(m => m.kind === 'item' || m.kind === 'frame');
+    const share = B.mass / (pieces.length * 2 + inside.length);
+    const emit = (meshes, item) => {
+      const center = bounds(meshes).center;
+      const N = { id: id + added.length, part: B.part, from: null, meshes, center, item,
+        open: true, pristine: false, flags: { loose: true, smashed: true, sliced: !!B.flags.sliced },
+        mass: Math.max(.08, share * (item ? 1 : 2)), gib: true, wounds: item ? [] : [...B.wounds, [...center, .16]] };
+      this.bodies.set(N.id, N); added.push(N);
+    };
+    // The body at index zero anchors the ragdoll and the network pose.
+    // Keep one physical piece there, even if the torso was already sliced.
+    const removed = [];
+    if (b === 0) {
+      B.meshes = pieces.shift(); B.center = bounds(B.meshes).center;
+      B.open = true; B.pristine = B.sealed = false; B.flags = { smashed: true, loose: true };
+      B.mass = Math.max(.15, share * 2); B.wounds.push([...B.center, .16]); changed.push(B);
+    } else { this.bodies.delete(b); removed.push(B); }
+    for (const L of pieces) emit(L);
+    for (const m of inside) emit([m], m.name);
+    this.next = id + added.length;
+    return { changed, added, removed, from: B, smashed: B };
+  }
+
   /** The head bursts: jaw, eyes, brain and four pieces of skull fly off, the face is gone, and only the neck is left. */
   op_smash({ b, id }) {
     const B = this.body(b); if (!B || B.part !== 'Head' || B.gib || B.flags.smashed || this.bodies.has(id)) return null;
@@ -299,7 +368,7 @@ export function pickInside(B, p) {
     if (d < bd) { bd = d; best = { kind: 'item', name: m.name }; }
   }
   if (best) return best;
-  const flap = !B.gib && B.meshes.find(m => m.kind === 'flap');
+  const flap = !B.gib && !B.flags.smashed && B.meshes.find(m => m.kind === 'flap');
   if (flap) {
     const chest = B.part === 'Body', [wide, lo, hi, front] = flap.win || (chest ? CHEST : FACE); // where a hand takes hold of the belly or the face
     if (Math.abs(p[0]) < wide && p[1] > lo && p[1] < hi && p[2] > front) return { kind: 'flap', name: chest ? 'chest' : 'face' };

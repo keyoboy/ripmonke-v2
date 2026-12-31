@@ -43,7 +43,13 @@ export class Hands {
       h.trig = !!n.trig; h.mod = !!inp.mod; h.hurt = h.mod && !!inp.hurt; if (!this.armed(h)) { unspear(h); this.letGo(h); h.hold = null; h.grip = false; h.since = Infinity; h.stress = 0; return; }
       const pressed = n.grip && !h.grip; h.grip = n.grip; h.since = !n.grip ? Infinity : pressed ? 0 : h.since + dt; if (!up && this.rebuff(h, n, dt)) return; if (h.man) this.keep(h, leap);
       if (h.vel.lengthSq() > h.fast.lengthSq()) h.fast.copy(h.vel); else h.fast.multiplyScalar(Math.exp(-dt * 8)); // hands slow down just before they let go
-      if (h.slam) { const a = h.man ? this.sim.get(SELF + h.man.id) : h.hold?.what.kind === 'part' && h.hold.a.rb.get(h.hold.id)?.isDynamic() ? h.hold.a : null; if (a) { this.slam.mark(a, h.player, h.i, n.grip ? .1 : SLAM.after); if (!n.grip && h.hold) this.slam.fling(a, h.hold.id, h.fast); } }
+      const held = h.hold?.what.kind === 'part' && h.hold.a.rb.get(h.hold.id)?.isDynamic() ? h.hold : null;
+      const heldApe = h.man ? this.sim.get(SELF + h.man.id) : held?.a;
+      if (heldApe) {
+        this.slam.mark(heldApe, h.player, h.i, n.grip ? .1 : SLAM.after, held?.id ?? 0, h.slam, h.hurt);
+        if (h.slam && !n.grip && held) this.slam.fling(heldApe, held.id, h.fast);
+      }
+      if (!n.grip && (h.man || h.hold)) h.cool = Math.max(h.cool, .1); // don't punch the thing we just released
       if (!n.grip) { this.letGo(h, toss(h.fast, h.slam ? SLAM.throw : undefined)); h.hold = null; }
       if (h.man) { h.stress = 0; return; }
       if (pressed) this.grab(h); else if (h.take && !h.hold && h.since < CARRY.late) this.grab(h, true); if (h.man) return; if (n.spear) spear(this, h, dt); else if (h.stuck?.length) unspear(h);
@@ -129,7 +135,7 @@ export class Hands {
 
   pull(h, dt) {
     const H = h.hold, { a, id } = H, sim = this.sim, rb = a.rb.get(id), B = a.model.body(id);
-    if (!rb || !B || sim.get(a.model.id) !== a) { h.hold = null; return; }
+    if (!rb || !B || (id === 0 && B.flags.smashed) || sim.get(a.model.id) !== a) { h.hold = null; return; }
     const at = sim.toWorld(a, id, H.rest), err = h.p.clone().sub(at), e = err.length();
     if (e > 1.6) { h.hold = null; return; }
     const own = rb.isKinematic(), M = this.mass(a, id), light = !own && M < 6.5; // a whole arm still follows the hand
@@ -188,7 +194,7 @@ export class Hands {
   mend(h) {
     const { a, id } = h.hold, sim = this.sim, m = a.model, S = m.connected(id), off = h.p.clone().sub(sim.toWorld(a, id, h.hold.rest)).clampLength(0, .3), old = t => sim.time - (t ?? -9) > 1.2, done = (op, p) => { if (!sim.op(a, op)) return false; h.hold = null; h.stress = 0; sim.onfx({ k: 'join', p: arr(p), who: h.player, h: h.i }); return true; };
     for (const j of m.joints) {
-      if (j.state !== 2 || S.has(j.a) === S.has(j.b) || !a.rb.get(j.a) || !a.rb.get(j.b)) continue; const p = sim.toWorld(a, j.a, j.anchor), o = sim.toWorld(a, j.b, j.anchor), d = Math.min(p.distanceTo(o), p.distanceTo(o.add(S.has(j.b) ? off : off.clone().negate()))); // bodies bump into each other, so where the hand wants it counts too
+      if (j.state !== 2 || (j.a === 0 && m.body(0)?.flags.smashed) || S.has(j.a) === S.has(j.b) || !a.rb.get(j.a) || !a.rb.get(j.b)) continue; const p = sim.toWorld(a, j.a, j.anchor), o = sim.toWorld(a, j.b, j.anchor), d = Math.min(p.distanceTo(o), p.distanceTo(o.add(S.has(j.b) ? off : off.clone().negate()))); // bodies bump into each other, so where the hand wants it counts too
       if (d > .28 || old(j.at)) j.apart = j.at; if (j.apart !== j.at) continue; const w = (h.hold.way ||= {})[j.i] ||= {}; if (d > .28) w.far = true; w.near = d < .26 ? w.near ?? sim.time : undefined;
       if ((d < .13 && w.far) || sim.time - w.near > .35) return done({ t: 'join', j: j.i }, p); // brought there from elsewhere: at once. Picked up right beside it, or an arm that bumps into the body and can't get closer: after a moment
       const L = a.rb.get(S.has(j.b) ? j.b : j.a), to = S.has(j.b) ? p.clone().sub(sim.toWorld(a, j.b, j.anchor)) : sim.toWorld(a, j.b, j.anchor).sub(p), n = to.length(); if (n < .42 && L.isDynamic()) { const u = L.linvel(), w = L.angvel(); to.multiplyScalar(Math.min(9, 2.2 / n)); L.setLinvel({ x: u.x + (to.x - u.x) * .4, y: u.y + (to.y - u.y) * .4, z: u.z + (to.z - u.z) * .4 }, true); L.setAngvel({ x: w.x * .8, y: w.y * .8, z: w.z * .8 }, true); } // the torn end is drawn to its place
@@ -235,7 +241,8 @@ export class Hands {
     const [a, id] = o, rb = a.rb.get(id), dir = vel.clone().normalize();
     // arms brush past you all the time while climbing, so hitting yourself has to be on purpose
     if (rb.isKinematic() && (tool || sp < 2.8 || dir.dot(v(rb.translation()).sub(h.p).normalize()) < .7)) return;
-    if (smash && (!rb.isKinematic() || a.owner !== h.player) && this.sim.smash(a, id, dir, h.player, h.i)) { h.cool = .22; return; } // your own head is safe
+    const heavy = smash || sp >= (tool || power ? SLAM.crack : SLAM.fist);
+    if (heavy && (!rb.isKinematic() || a.owner !== h.player) && this.slam.breakPart(a, id, dir, h.player, h.i)) { h.cool = .22; return; }
     const s = Math.min(sp, 9) * (power || tool ? 3.2 : 1);
     const p = from.clone().addScaledVector(d, hit.time_of_impact).addScaledVector(dir, .05);
     h.cool = .22;

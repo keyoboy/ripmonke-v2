@@ -48,14 +48,14 @@ function middle(segs) {
 const bulge = (p, t, amp, pit) => { const e = Math.min(1, (1 - t) * 3.4), h = Math.max(0, 1 - t * 2.2); return amp * (e * (lump(p, 46) * .95 + lump(p, 128) * .45) - h * h * pit); };
 const RINGS = [1, .92, .8, .62, .42, .24, .12, 0];
 /** The raw end where something was torn off: uneven, unlike a cut. */
-export function tornCap(outlines, n, lift = 0, pit = .5, made = MADE.torn) {
+export function tornCap(outlines, n, lift = 0, pit = .5, made = MADE.torn, rings = RINGS) {
   const s = soup(), [u, v] = plane(n), E = .004;
   for (const segs of outlines) {
     const m = segs.length > 2 && middle(segs); if (!m) continue; const amp = Math.min(.024, m.r * .34);
     const at = (p, t) => { const q = mix(m.c, p, t), h = bulge(q, t, amp, pit), du = (bulge(add(q, u, E), t, amp, pit) - h) / E, dv = (bulge(add(q, v, E), t, amp, pit) - h) / E; return s.put(add(q, n, h + lift), unit(add(add(n, u, -du), v, -dv)), (1 - t) * len(sub(p, m.c)), made); };
     for (const [a, b] of segs) {
       const f = dot(cross(sub(a, m.c), sub(b, m.c)), n) >= 0, A = f ? a : b, B = f ? b : a; if (len(sub(a, b)) < 1e-7) continue;
-      let i = at(A, 1), j = at(B, 1); for (let k = 1; k < RINGS.length; k++) { if (!RINGS[k]) { s.idx.push(i, j, at(m.c, 0)); break; } const x = at(A, RINGS[k]), y = at(B, RINGS[k]); s.idx.push(i, j, y, i, y, x); i = x; j = y; }
+      let i = at(A, 1), j = at(B, 1); for (let k = 1; k < rings.length; k++) { if (!rings[k]) { s.idx.push(i, j, at(m.c, 0)); break; } const x = at(A, rings[k]), y = at(B, rings[k]); s.idx.push(i, j, y, i, y, x); i = x; j = y; }
     }
   }
   return s.done();

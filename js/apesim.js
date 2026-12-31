@@ -18,7 +18,7 @@ const FALL = { most: 6, push: .7, time: .9, calm: .4 }; // a player goes limp: t
 const RANGE = 10;                   // how far an ape strays from where it appeared, outside the forest
 
 /** What can be done to a body that hurts it. */
-const HARM = new Set(['wound', 'dis', 'tear', 'slice', 'flap', 'item', 'smash', 'pop', 'die']);
+const HARM = new Set(['wound', 'dis', 'tear', 'slice', 'flap', 'item', 'smash', 'burst', 'pop', 'die']);
 export class ApeSim {
   constructor(phys, asset) { this.ward = () => false; /* is this player invincible? The moderators decide that on their website */
     this.phys = phys; this.asset = asset; this.apes = new Map(); this.selves = new Map(); this.nextId = 1; this.time = 0; this.still = false; // still: apes stand there and do nothing by themselves
@@ -159,6 +159,10 @@ export class ApeSim {
       if (r.flap) this.collide(a, r.from, rb0);
       a.stun = Math.max(a.stun, 1.6); a.bleed += r.flap ? 6 : 9; a.fear = 6;
     }
+    if (op.t === 'burst' && op.b === 0) {
+      rb0.setTranslation(v3(m.body(0).center).sub(oldC).applyQuaternion(pose.q).add(pose.p), true);
+      rb0.setLinvel(pose.v.clampLength(0, 3), true);
+    }
     if (r.smashed) { for (const B of r.changed) if (a.rb.get(B.id)) this.collide(a, B, a.rb.get(B.id)); if (r.removed) a.joints.forEach((h, i) => { if (h && m.joints[i].state === 2) { this.phys.world.removeImpulseJoint(h.h, true); a.joints[i] = null; } }); a.stun = 9; a.bleed += 20; }
     if (r.torn) {
       const h = a.joints[r.torn.i]; if (h) { this.phys.world.removeImpulseJoint(h.h, true); a.joints[r.torn.i] = null; }
@@ -181,12 +185,36 @@ export class ApeSim {
     return r;
   }
 
-  /** A head bursts under a blow in direction d. Works on apes and on the bodies players wear. */
-  smash(a, id, d, who, h) {
-    const rb = a?.rb.get(id), B = a?.model.body(id); if (!rb || !B) return false; const c = v(rb.translation()), r = this.op(a, { t: 'smash', b: id, id: a.model.next }); if (!r) return false;
-    for (const N of r.added) { const o = a.rb.get(N.id); if (!o) continue; const away = v(o.translation()).sub(c).normalize(), k = () => Math.random() - .5; o.setLinvel(away.multiplyScalar(1.6 + Math.random() * 1.4).addScaledVector(d, 2.2 + Math.random() * 2).add(new V3(k(), 1.4 + Math.random(), k())), true); o.setAngvel({ x: k() * 24, y: k() * 24, z: k() * 24 }, true); }
-    const T = a.rb.get(0); if (T && a.owner === undefined) T.applyImpulse(d.clone().multiplyScalar(24), true); else if (T && a.limp) { if (Math.hypot(d.x, d.z) > .3) a.tip.set(d.x, 0, d.z).normalize(); T.applyImpulseAtPoint(d.clone().multiplyScalar(24), this.toWorld(a, 0, a.model.joints[0].anchor), true); }
-    this.onfx({ k: 'smash', p: arr(c), d: arr(d), a: a.model.id, b: [a.model.body(id) ? id : 0], r: [0, .42, .01], ...(who !== undefined && { who, h }) }); return true;
+  /** Scatter a struck body part. On contact with a wall or the ground, keep
+   * the debris on this side of the surface, even during a very fast throw. */
+  smash(a, id, d, who, h, normal = null) {
+    const rb = a?.rb.get(id), B = a?.model.body(id);
+    if (!rb || !B) return false;
+    const c = v(rb.translation()), head = B.part === 'Head', linked = a.model.connected(0).has(id);
+    const r = this.op(a, { t: head ? 'smash' : 'burst', b: id, id: a.model.next });
+    if (!r) return false;
+    const k = () => Math.random() - .5;
+    for (const N of r.added) {
+      const o = a.rb.get(N.id); if (!o) continue;
+      const vel = v(o.translation()).sub(c).normalize().multiplyScalar(1.6 + Math.random() * 1.4)
+        .addScaledVector(d, 2.2 + Math.random() * 2).add(new V3(k(), 1.4 + Math.random(), k()));
+      if (normal) vel.addScaledVector(normal, Math.max(0, 1 + Math.random() * 2 - vel.dot(normal)));
+      o.setLinvel(vel, true);
+      o.setAngvel({ x: k() * 24, y: k() * 24, z: k() * 24 }, true);
+    }
+    const T = a.rb.get(0);
+    if (linked && T && id !== 0) {
+      const kick = d.clone().multiplyScalar(head ? 24 : 8);
+      if (a.owner === undefined) T.applyImpulse(kick, true);
+      else if (a.limp) {
+        if (Math.hypot(d.x, d.z) > .3) a.tip.set(d.x, 0, d.z).normalize();
+        T.applyImpulseAtPoint(kick, this.toWorld(a, 0, a.model.joints[0].anchor), true);
+      }
+    }
+    const stump = a.model.body(id) || r.changed[0] || r.added[0];
+    const wound = head ? [0, .42, .01] : stump?.wounds.at(-1)?.slice(0, 3) || stump?.center;
+    this.onfx({ k: 'smash', p: arr(c), d: arr(d), a: a.model.id, ...(stump && { b: [stump.id], r: wound }), ...(who !== undefined && { who, h }) });
+    return true;
   }
   /** A player's hand bursts, flying apart in direction d. */
   pop(a, id, d, who, h) {

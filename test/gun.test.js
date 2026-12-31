@@ -35,7 +35,7 @@ test('guns and SLAM travel with the pose, and only moderators have and fire guns
 /** Swings a hand that holds something from where it is to a point, that many metres per second, and lets go at the end or not. */
 const hand = s => { const hs = s.H.add(0), I = [0, 1].map(i => ({ p: V(9, 3 + i, 9), q: Q(), grip: false })), go = (o, n, f) => { for (let i = 1; i <= n; i++) { f?.(i / n); s.H.update(hs, { hands: I, mod: true, ...o }, dt); s.run(1); } }; return { hs, I, go }; };
 const hurt = a => a.model.ops.map(o => o.t);
-test('an ape that is smashed into the floor breaks, and only with SLAM on', async () => {
+test('a moderate floor impact is lethal only with enhanced SLAM', async () => {
   for (const slam of [true, false]) {
     const s = await range(), a = s.ape(), { I, go } = hand(s), o = { slam, light: true }; s.run(60); I[0].p.copy(s.at(a, 0)).add(V(0, .05, .14)); go(o, 3); I[0].grip = true; go(o, 5); const f = I[0].p.clone(); go(o, 60, k => I[0].p.set(f.x, f.y + k * 1.2, f.z)); s.fx.length = 0; const n = a.model.ops.length; go(o, 12, k => { I[0].p.y = f.y + 1.2 - k * 1.25; }); go(o, 20);
     assert.equal(s.fx.some(f => f.k === 'slam'), slam); if (slam) assert.ok(a.model.ops.length > n && !a.model.alive, 'dead: ' + hurt(a)); else assert.equal(a.model.ops.length, n);
@@ -43,7 +43,7 @@ test('an ape that is smashed into the floor breaks, and only with SLAM on', asyn
 });
 test('an ape flies off faster than the hand and is hurt by the wall', async () => {
   const s = await range(), a = s.ape(0, -1), { I, go } = hand(s), o = { slam: true, light: true }; s.run(60); I[0].p.copy(s.at(a, 0)).add(V(0, .05, .14)); go(o, 3); I[0].grip = true; go(o, 5); const f = I[0].p.clone(); go(o, 60, k => I[0].p.set(f.x, f.y + k * .9, f.z)); go(o, 14, k => { I[0].p.z = f.z - k * 1.2; }); I[0].grip = false; go(o, 1); const sp = v(a.rb.get(0).linvel()).length(); assert.ok(sp > 7 && sp <= SLAM.most + .1, 'speed ' + sp); s.fx.length = 0; go(o, 80);
-  const hit = s.fx.find(f => f.k === 'slam'); assert.ok(hit && Math.abs(hit.n[2]) > .9, JSON.stringify(hit)); assert.ok(!a.model.alive && hurt(a).some(t => ['tear', 'smash', 'dis'].includes(t)), String(hurt(a)));
+  const hit = s.fx.find(f => f.k === 'slam'); assert.ok(hit && Math.abs(hit.n[2]) > .9, JSON.stringify(hit)); assert.ok(!a.model.alive && hurt(a).some(t => ['tear', 'smash', 'burst', 'dis'].includes(t)), String(hurt(a)));
 });
 test('putting an ape down gently does nothing to it', async () => { const s = await range(), a = s.ape(), { I, go } = hand(s), o = { slam: true, light: true }; s.run(60); I[0].p.copy(s.at(a, 0)).add(V(0, .05, .14)); go(o, 3); I[0].grip = true; go(o, 5); const f = I[0].p.clone(); go(o, 60, k => { I[0].p.y = f.y + k * .5; }); go(o, 60, k => { I[0].p.y = f.y + .5 - k * .5; }); I[0].grip = false; go(o, 60); assert.ok(!s.fx.some(f => f.k === 'slam')); });
 test('a player who is slammed into a wall dies, the monster does not, and slow bumps do nothing', async () => {
