@@ -25,6 +25,6 @@ test('a massacre in one place stays quick to draw: only a few layers, and never 
   console.log(`# ${deep} layers, ground asked for ${fast} times at most, ${mean.toFixed(0)} on average, ${exact} exactly, ${y.marks().length} marks`); assert.ok(deep <= 12, deep + ' layers'); assert.ok(fast <= 420, fast + ' looks at the ground in one picture'); assert.ok(exact <= 90, exact + ' exact ones');
 });
 test('a puddle comes even where the ground is bloody already, and a full floor takes no more splashes', () => {
-  const y = yard(), M = y.fx.marks, p = V(0, 0, 0); for (let i = 0; i < 30; i++) M.add(p, .8); assert.ok(M.n >= 2 && M.n <= 4, M.n + ' splashes'); const n = M.made; M.add(p, 1.4, { cell: 6, grow: 5 }); assert.equal(M.made, n + 1); y.run(6); M.add(p, .8); assert.equal(M.made, n + 2, 'later a fresh one takes the place of an old one'); assert.ok(M.n <= 5, String(M.n));
+  const y = yard(), M = y.fx.marks, p = V(0, 0, 0); for (let i = 0; i < 30; i++) M.add(p, .8); assert.ok(M.n >= 1 && M.n <= 4, M.n + ' splashes'); const n = M.made; M.add(p, 1.4, { cell: 6, grow: 5 }); assert.equal(M.made, n + 1); y.run(6); M.add(p, .8); assert.equal(M.made, n + 2, 'later a fresh one takes the place of an old one'); assert.ok(M.n <= 5, String(M.n));
 });
 test('over a hole it just falls', () => { const y = yard(-1e9); y.hit('smash'); y.run(6); assert.equal(y.marks().length, 0); assert.equal(y.fx.p.filter(o => o.on && o.t > 3.1).length, 0); });

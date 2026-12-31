@@ -21,24 +21,35 @@ function shapes() {
   cell(5, () => { for (let i = 0; i < 95; i++) { const a = R(0, 6.28), d = Math.sqrt(-Math.log(R(.03, 1))) * 58; if (d < 114) blob(Math.cos(a) * d, Math.sin(a) * d, R(2.4, 7), .95, R(1, 1.8), a); } });
   cell(6, () => { blob(0, 0, 80, 1); for (let i = 0; i < 12; i++) { const a = R(0, 6.28), d = R(30, 56); blob(Math.cos(a) * d, Math.sin(a) * d, R(22, 40), .7); } });
   cell(7, () => { for (let i = 0; i < 9; i++) blob(R(-44, 44), R(-104, -66), R(12, 30), .8); for (let i = 0; i < 9; i++) { const px = -52 + i * 13 + R(-4, 4), end = R(-40, 104); for (let y = -86; y < end; y += 4) blob(px + Math.sin(y * .06 + i) * 1.5, y, R(4.6, 6.4), .5); blob(px, end, R(6, 9), .9, .8); } });
-  const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
+  const t = new T.CanvasTexture(c); t.anisotropy = 2; return { t, rims: outlines(x) };
 }
+const SPOKES = 24;
+/** How far each shape reaches in every direction, 1 is the edge of its square. A mark is only drawn that far: the empty corners would cost as much as the blood. */
+function outlines(x) {
+  const out = new Float32Array(8 * SPOKES).fill(1), d = x.getImageData?.(0, 0, 1024, 512)?.data; if (!d) return out; out.fill(.06); const turn = 6.2832 / SPOKES, grow = 1 / Math.cos(turn / 2) / 126;
+  for (let y = 0; y < 512; y += 2) for (let px = 0; px < 1024; px += 2) if (d[(y * 1024 + px) * 4] > 30) { const u = px % 256 - 127, v = y % 256 - 127, k = ((y >> 8) * 4 + (px >> 8)) * SPOKES, a = Math.atan2(v, u) / turn + SPOKES, i = Math.floor(a), r = (Math.hypot(u, v) + 3) * grow; for (const j of [i, i + 1]) { const o = k + j % SPOKES; if (r > out[o]) out[o] = r; } }
+  return out;
+}
+/** One mark as a wheel of that many spokes, or every nth of them. */
+function wheel(nth = 1) { const g = new T.BufferGeometry(), n = SPOKES / nth, idx = []; g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3 + 3), 3)); g.setAttribute('normal', new T.BufferAttribute(Float32Array.from({ length: n * 3 + 3 }, (_, i) => +(i % 3 === 1)), 3)); g.setAttribute('spoke', new T.BufferAttribute(Float32Array.from({ length: n + 1 }, (_, i) => (i ? (i - 1) * nth + (nth > 1 ? .25 : 0) : -1)), 1)); for (let i = 0; i < n; i++) idx.push(0, 1 + (i + 1) % n, 1 + i); g.setIndex(idx); return g; }
 
 const SIDE = [0, 1, -1, 0, 0, 0, 0, 0, 1, -1]; // the middle and four sides: x of all five, then z
 /** Everything blood has landed on. The oldest mark goes when there are too many. deep: how many may lie on top of each other. like: other marks that are drawn the same way. */
 export class Marks {
   constructor(scene, height, { max = 240, deep = 2, like = null } = {}) {
-    this.height = height; this.max = max; this.deep = deep; this.n = this.made = 0; this.at = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 0, r: 0, t: 0 })); this.cover = new Uint8Array(5); const g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.how = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(T.DynamicDrawUsage); g.setAttribute('how', this.how); const m = like?.mesh.material || this.look();
+    this.height = height; this.max = max; this.deep = deep; this.n = this.made = 0; this.at = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 0, r: 0, t: 0 })); this.cover = new Uint8Array(5); const g = wheel(like ? 3 : 1); this.how = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(T.DynamicDrawUsage); g.setAttribute('how', this.how); const m = like?.mesh.material || this.look();
     this.mesh = new T.InstancedMesh(g, m, max); this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.receiveShadow = true; scene.add(this.mesh);
   }
   look() {
-    const m = new T.MeshPhongMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, shininess: 70, specular: 0x6a5a58 }), shape = { value: shapes() };
+    const m = new T.MeshPhongMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, shininess: 70, specular: 0x6a5a58 }), { t, rims } = shapes(), shape = { value: t }, rim = { value: Array.from({ length: rims.length / 4 }, (_, i) => new T.Vector4(...rims.subarray(i * 4, i * 4 + 4))) };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { shape, uN: noise(), uT: goreClock });
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how; varying vec2 vC, vL; varying vec3 vW; varying vec4 vHow; uniform float uT;`)
+      Object.assign(s.uniforms, { shape, rim, uN: noise(), uT: goreClock });
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how; attribute float spoke; varying vec2 vC, vL; varying vec3 vW; varying vec4 vHow; uniform float uT; uniform vec4 rim[${2 * SPOKES}];
+float reach(float k) { int i = int(how.x + .5)*${SPOKES} + int(mod(floor(k) + ${SPOKES}., ${SPOKES}.) + .5), j = i - i/4*4; vec4 r = rim[i/4]; return j == 0 ? r.x : j == 1 ? r.y : j == 2 ? r.z : r.w; }`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
- float age = uT - how.y, spread = how.z > 0. ? 1. - exp(-max(age, 0.)*3./how.z) : clamp(.5 + age*7., 0., 1.); if (how.x < 6.5) transformed.xz *= how.z > 0. ? mix(.16, 1., spread) : spread;
- vec2 cut = how.x > 6.5 ? vec2(.60, 1.) : how.x > 5.5 ? vec2(.84) : how.x > 2.5 && how.x < 4.5 ? vec2(1., .34) : vec2(1.); transformed.xz *= cut; vec2 part = (uv - .5)*cut + .5; // only the part of the picture with blood in it: the rest costs just as much to draw
+ float age = uT - how.y, spread = how.z > 0. ? 1. - exp(-max(age, 0.)*3./how.z) : clamp(.5 + age*7., 0., 1.);
+ vec2 part = vec2(.5); if (spoke > -.5) { float far = reach(spoke); if (fract(spoke) > .1) far = max(far, max(max(reach(spoke - 1.), reach(spoke + 1.)), max(reach(spoke - 2.), reach(spoke + 2.))))*1.08; float a = floor(spoke)*${(2 * Math.PI / SPOKES).toFixed(6)}; part += .5*far*vec2(cos(a), -sin(a)); } // its outline: the wheel with few spokes has to reach further
+ transformed.xz = vec2(part.x - .5, .5 - part.y); if (how.x < 6.5) transformed.xz *= how.z > 0. ? mix(.16, 1., spread) : spread;
  vL = part; vC = (vec2(mod(how.x, 4.), 1. - floor(how.x/4.)) + part)*vec2(.25, .5); vHow = vec4(how.x, age, how.w, how.z > 0. ? 1. : .22); vW = (modelMatrix*instanceMatrix*vec4(transformed, 1.)).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vC, vL; varying vec3 vW; varying vec4 vHow; uniform sampler2D shape; uniform sampler3D uN;`)
         .replace('#include <color_fragment>', `
