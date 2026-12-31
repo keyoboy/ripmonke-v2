@@ -39,7 +39,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Head:** ripping it off pulls the spine out with it, and the spine dangles and swings.
 - **Pain:** apes whimper, yelp and scream when you hurt them, then sit down and cry for a while.
 - **Colours:** every ape you spawn gets a random fur colour that no other ape has yet. Players start purple and pick their own colour in the cosmetics hut.
-- **Gore:** punches split the skin and it keeps bleeding. Joints tear into strands, hanging skin and a bone end; blades leave a clean cut through skin, fat, muscle and marrow. Blood sprays, runs down walls, dries, and pools under whoever is dying. Hands and blades stay bloody until you heal or put the blades away.
+- **Gore:** punches split the skin and it keeps bleeding. Joints tear into strands, hanging skin and a bone end; blades leave a clean cut through skin, fat, muscle and marrow. Blood bursts out in heavy drops, pumps out of every stump for half a minute, splashes over the floor and the walls, soaks the fur around a wound, leaves a trail behind whatever is dragged along, and gathers in big puddles that dry slowly. Whoever did it gets bloody too: first the hands, then the arms, the chest and the face, until they heal. Blades stay bloody until you put them away.
 - **Flesh:** keep pulling a dislocated limb and the skin and sinew stretch, then snap string by string.
 - **HEAD SMASH FIST** (mod menu, OTHER): one punch bursts an ape's head into skull, brain, eyes and jaw, and nothing is left of the face. In Floor is acid and Hexagon fall it works on players too, and knocks them out.
 - **Yourself:** your own body bruises, opens up and comes apart the same way. Hit it, grab it with grip, or hold the trigger while swinging a blade. A torn-off arm stops working until you heal. Friends can't damage your body, only moderators can (below).
@@ -170,7 +170,7 @@ Kick and Ban only work for the host. A ban sticks to that friend's browser for 1
 
 ## The look
 
-Every menu, sign and label is drawn by `js/theme.js`: colours, fonts, dirty slabs, dripping letters. Change a colour in `C` there and the whole game follows. The fonts are Rubik Wet Paint and Oswald, in `assets/fonts` with their licences (SIL Open Font License). The gore is in `js/meat.js` (shapes of torn and cut flesh), `js/gore.js` (how it looks) and `js/blood.js` (blood on the ground, mist, scraps and guts).
+Every menu, sign and label is drawn by `js/theme.js`: colours, fonts, dirty slabs, dripping letters. Change a colour in `C` there and the whole game follows. The fonts are Rubik Wet Paint and Oswald, in `assets/fonts` with their licences (SIL Open Font License). The gore is in `js/meat.js` (shapes of torn and cut flesh), `js/gore.js` (how it looks) and `js/blood.js` (blood on the ground, mist, scraps and guts). How much blood comes out of what is in `event` in `js/fx.js`; `test/blood.test.js` keeps it plentiful and quick to draw.
 
 ## Voice chat
 

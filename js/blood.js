@@ -24,43 +24,55 @@ function shapes() {
   const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
 }
 
-/** Everything blood has landed on. The oldest mark goes when there are too many. */
+const SIDE = [0, 1, -1, 0, 0, 0, 0, 0, 1, -1]; // the middle and four sides: x of all five, then z
+/** Everything blood has landed on. The oldest mark goes when there are too many. deep: how many may lie on top of each other. like: other marks that are drawn the same way. */
 export class Marks {
-  constructor(scene, height, max = 300) {
-    this.height = height; this.max = max; this.n = 0; const g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.how = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(T.DynamicDrawUsage); g.setAttribute('how', this.how);
+  constructor(scene, height, { max = 240, deep = 2, like = null } = {}) {
+    this.height = height; this.max = max; this.deep = deep; this.n = this.made = 0; this.at = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 0, r: 0, t: 0 })); this.cover = new Uint8Array(5); const g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.how = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(T.DynamicDrawUsage); g.setAttribute('how', this.how); const m = like?.mesh.material || this.look();
+    this.mesh = new T.InstancedMesh(g, m, max); this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.receiveShadow = true; scene.add(this.mesh);
+  }
+  look() {
     const m = new T.MeshPhongMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, shininess: 70, specular: 0x6a5a58 }), shape = { value: shapes() };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { shape, uN: noise(), uT: goreClock });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how; varying vec2 vC, vL; varying vec3 vW; varying vec4 vHow; uniform float uT;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
  float age = uT - how.y, spread = how.z > 0. ? 1. - exp(-max(age, 0.)*3./how.z) : clamp(.5 + age*7., 0., 1.); if (how.x < 6.5) transformed.xz *= how.z > 0. ? mix(.16, 1., spread) : spread;
- vL = uv; vC = (vec2(mod(how.x, 4.), 1. - floor(how.x/4.)) + uv)*vec2(.25, .5); vHow = vec4(how.x, age, how.w, how.z > 0. ? 1. : .22); vW = (modelMatrix*instanceMatrix*vec4(transformed, 1.)).xyz;`);
+ vec2 cut = how.x > 6.5 ? vec2(.60, 1.) : how.x > 5.5 ? vec2(.84) : how.x > 2.5 && how.x < 4.5 ? vec2(1., .34) : vec2(1.); transformed.xz *= cut; vec2 part = (uv - .5)*cut + .5; // only the part of the picture with blood in it: the rest costs just as much to draw
+ vL = part; vC = (vec2(mod(how.x, 4.), 1. - floor(how.x/4.)) + part)*vec2(.25, .5); vHow = vec4(how.x, age, how.w, how.z > 0. ? 1. : .22); vW = (modelMatrix*instanceMatrix*vec4(transformed, 1.)).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vC, vL; varying vec3 vW; varying vec4 vHow; uniform sampler2D shape; uniform sampler3D uN;`)
         .replace('#include <color_fragment>', `
- vec4 q = texture(uN, vW*11.); float thick_ = texture2D(shape, vC).r, h = thick_ + ((q.r-.5)*.20 + (q.a-.5)*.08)*smoothstep(.04, .3, thick_);
+ float thick_ = texture2D(shape, vC).r; if (thick_ < .13) discard; vec4 q = texture(uN, vW*11.); float h = thick_ + ((q.r-.5)*.20 + (q.a-.5)*.08)*smoothstep(.04, .3, thick_);
  if (vHow.x > 6.5) h *= smoothstep(0., .05, .34 + .70*(1. - exp(-vHow.y*.55)) - (1. - vL.y)); // still running down
- float cover = smoothstep(.29, .37, h); if (cover < .01) discard; float thick = smoothstep(.33, .92, h), dry = smoothstep(9., 75., vHow.y*(1.7 - thick));
- vec3 c = mix(vec3(.17,.0016,.0045), vec3(.052,.0004,.0012), thick)*(.55 + .45*smoothstep(.36, .50, h)); c = mix(c, vec3(.045,.0050,.0030)*(.7 + .6*q.a), dry*.88);
+ float cover = smoothstep(.29, .37, h); if (cover < .01) discard; float thick = smoothstep(.33, .92, h), dry = smoothstep(22., 170., vHow.y*(1.7 - thick));
+ vec3 c = mix(vec3(.30,.0030,.0070), vec3(.128,.0009,.0024), thick)*(.55 + .45*smoothstep(.36, .50, h)); c = mix(c, vec3(.045,.0050,.0030)*(.7 + .6*q.a), dry*.88);
  diffuseColor = vec4(c, cover*mix(.80, .97, thick)*(1. - smoothstep(vHow.z - 8., vHow.z, vHow.y))); float wet = (1. - .94*dry)*(.30 + .9*thick)*vHow.w, high = smoothstep(.29, .62, h)*.0030 + thick*q.r*.0006;`)
-        .replace('#include <specularmap_fragment>', 'float specularStrength = wet;').replace('#include <normal_fragment_maps>', BUMP).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHINE(false, 'reflectedLight.indirectSpecular', '.30')}`);
-    };
-    this.mesh = new T.InstancedMesh(g, m, max); this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.receiveShadow = true; scene.add(this.mesh);
+        .replace('#include <specularmap_fragment>', 'float specularStrength = wet;').replace('#include <normal_fragment_maps>', BUMP).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHINE(false, 'reflectedLight.indirectSpecular', '.17')}`);
+    }; return m;
+  }
+  /** The place in the list for a new mark that covers r metres around x, z. Where the ground is bloody enough, in the middle or on two sides, it takes that of an old mark there, or -1: more layers show nothing and cost time. must: it is a puddle, which always comes. */
+  slot(x, y, z, r, must) {
+    const now = goreClock.value, q = r * .7, C = this.cover.fill(0); let old = -1; for (let i = Math.min(this.n, this.max); i--;) {
+      const a = this.at[i], X = a.x - x, Z = a.z - z, R = a.r * a.r; if (X * X + Z * Z > (a.r + q) ** 2 || Math.abs(a.y - y) > .5) continue; let c = 0;
+      for (let k = 0; k < 5; k++) if ((X - SIDE[k] * q) ** 2 + (Z - SIDE[k + 5] * q) ** 2 < R) { C[k]++; c++; }
+      const t = now - a.t; if (c > 1 && t > (a.r < r * 1.2 ? 4 : 45) && (old < 0 || a.t < this.at[old].t)) old = i;
+    } let full = C[0] >= this.deep ? 2 : 0; for (let k = 1; k < 5; k++) if (C[k] >= this.deep) full++; return full > 1 && (old >= 0 || !must) ? old : this.n++ % this.max;
   }
   /** s: metres across. n: the way the surface faces (the ground there if left out). along: which way it was flying. grow: seconds it keeps spreading. */
   add(p, s, { n = null, along = null, cell = Math.floor(R(0, 3)), grow = 0, lasts = 240, wide = 1 } = {}) {
     const wall = !!n, e = .12, h = (x, z) => this.height(x, z, p.y, true); let y = p.y;
-    if (wall) Y.copy(n); else { y = h(p.x, p.z); if (!(y > -1e6)) return; /* over a drop there is nothing to land on */ Y.set(h(p.x - e, p.z) - h(p.x + e, p.z), 2 * e, h(p.x, p.z - e) - h(p.x, p.z + e)); if (!(Y.lengthSq() < 9)) Y.set(0, 1, 0); Y.normalize(); }
+    if (wall) Y.copy(n); else { y = h(p.x, p.z); if (!(y > -1e6)) return; /* over a drop there is nothing to land on */ if (s < .2) Y.set(y - h(p.x + e, p.z), e, y - h(p.x, p.z + e)); else Y.set(h(p.x - e, p.z) - h(p.x + e, p.z), 2 * e, h(p.x, p.z - e) - h(p.x, p.z + e)); if (!(Y.lengthSq() < 9)) Y.set(0, 1, 0); Y.normalize(); }
     if (wall && cell === 7) Z.set(0, -1, 0); else if (along && along.lengthSq() > 1e-6) { Z.crossVectors(along, Y); } else { const a = R(0, 6.28); Z.set(Math.cos(a), wall ? Math.sin(a) : 0, wall ? .3 : Math.sin(a)); }
     Z.addScaledVector(Y, -Z.dot(Y)); if (Z.lengthSq() < 1e-6) Z.set(1, 0, 0).addScaledVector(Y, -Y.x); Z.normalize(); X.crossVectors(Y, Z);
-    const i = this.n % this.max; M.makeBasis(X, Y, Z).scale(S.set(s, 1, s * wide)); const up = .006 + (this.n % 9) * .0008; M.setPosition(p.x + Y.x * up, (wall ? p.y : y) + Y.y * up, p.z + Y.z * up);
-    this.mesh.setMatrixAt(i, M); this.how.setXYZW(i, cell, goreClock.value, grow, lasts); this.n++; this.mesh.count = Math.min(this.max, this.n); this.mesh.instanceMatrix.needsUpdate = this.how.needsUpdate = true;
+    const r = s * (cell === 3 || cell === 4 ? .24 : cell > 4 ? .36 : .42), i = this.slot(p.x, y, p.z, r, cell === 6 && grow > 0); if (i < 0) return; const a = this.at[i]; a.x = p.x; a.y = y; a.z = p.z; a.r = r; a.t = goreClock.value; this.made++; M.makeBasis(X, Y, Z).scale(S.set(s, 1, s * wide)); const up = .006 + (this.made % 9) * .0008; M.setPosition(p.x + Y.x * up, (wall ? p.y : y) + Y.y * up, p.z + Y.z * up);
+    this.mesh.setMatrixAt(i, M); this.how.setXYZW(i, cell, goreClock.value, grow, lasts); this.mesh.count = Math.min(this.max, this.n); this.mesh.instanceMatrix.addUpdateRange(i * 16, 16); this.how.addUpdateRange(i * 4, 4); this.mesh.instanceMatrix.needsUpdate = this.how.needsUpdate = true;
   }
   clear() { this.n = this.mesh.count = 0; }
 }
 
 /** A puff of fine red spray that hangs for a moment. Lit like everything else, so it stays dark in the dark. */
 export class Mist {
-  constructor(scene, max = 36, color = 0x74080a, life = .8) {
+  constructor(scene, max = 60, color = 0x74080a, life = .8) {
     this.life = life;
     this.p = Array.from({ length: max }, () => ({ t: 9, p: V(), v: V(), s: 0 })); this.i = 0; const m = new T.MeshLambertMaterial({ color, transparent: true, depthWrite: false });
     m.onBeforeCompile = s => {
@@ -80,7 +92,7 @@ export class Mist {
 
 /** Scraps of meat and fat that fly off, bounce and stay on the ground for a while. */
 export class Bits {
-  constructor(scene, height, max = 44) {
+  constructor(scene, height, max = 76) {
     this.height = height; this.p = Array.from({ length: max }, () => ({ t: 99, p: V(), v: V(), q: new T.Quaternion(), w: V(), s: V(), down: false })); this.i = 0;
     const g = new T.IcosahedronGeometry(1, 2), P = g.attributes.position, n = P.count, uv = new Float32Array(n * 2), col = new Float32Array(n * 3).fill(.3);
     for (let i = 0; i < n; i++) { X.fromBufferAttribute(P, i); const k = 1 + .28 * Math.sin(X.x * 3.1 + 1) * Math.cos(X.y * 2.7) + .22 * Math.sin(X.z * 5.3 + X.x * 2); uv[i * 2] = .006 + .02 * (.5 + .5 * X.y); uv[i * 2 + 1] = MADE.torn; P.setXYZ(i, X.x * k * .012, X.y * k * .012, X.z * k * .012); }

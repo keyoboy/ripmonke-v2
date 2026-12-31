@@ -93,6 +93,8 @@ export class ApeView {
   soak(h, more) {
     const k = (this.stain ||= [0, 0])[h] = Math.min(1, this.stain[h] + more), x = h ? -1 : 1, hand = this.model.body(6 + h), arm = this.model.body(4 + h);
     if (hand && k) this.own(hand)?.userData.soak.value.set(.275 * x, -.33, .235, .055 + .16 * k); if (arm && k > .45) this.own(arm)?.userData.soak.value.set(.29 * x, -.215, .15, .04 + .26 * (k - .45));
+    const all = (this.stain[0] + this.stain[1]) / 2, body = this.model.body(0), head = this.model.body(1); // then it is all over them
+    if (body && all > .25) this.own(body)?.userData.soak.value.set(.03, .29, .15, .05 + .26 * (all - .25)); if (head && all > .45) this.own(head)?.userData.soak.value.set(-.03, .46, .14, .04 + .17 * (all - .45));
   }
   /** A body you wear only shows its inside once it is open, so you never look out through your own skin. */
   sides(P, B) { const s = this.worn && !B.open && !holes(B) ? THREE.FrontSide : THREE.DoubleSide; if (P.mat.side !== s) { P.mat.side = s; P.mat.needsUpdate = true; } }
@@ -101,7 +103,7 @@ export class ApeView {
     if (op.t === 'wound') return this.wound(this.model.body(op.b));
     for (const B of r.changed || []) if (this.model.body(B.id)) this.sync(B);
     for (const B of r.added || []) { this.sync(B); const P = this.parts.get(B.id), Q = r.from && this.parts.get(r.from.id); if (Q) { P.g.position.copy(Q.g.position); P.g.quaternion.copy(Q.g.quaternion); } }
-    for (const B of r.removed || []) this.drop(B.id); if (op.t !== 'tear') this.raws();
+    for (const B of r.removed || []) this.drop(B.id); if (r.soaked) this.wound(r.soaked); if (op.t !== 'tear') this.raws();
   }
   /** Bends the fingers of a hand that is part of a player. curl: see fingers.js. */
   fingers(P, B, curl) {
@@ -151,7 +153,7 @@ export class Avatar {
     }); return true;
   }
   dye(c) { for (const g of Object.values(this.parts)) for (const o of g.children) if (wornFurs.includes(o.material)) o.material = wornFurs[c] || wornFurs[0]; }
-  stainBlade(i) { for (const L of [this.blades, this.spears]) if (L[i].visible) { const b = L[i].userData.blood; b.value = Math.min(1, b.value + .3); } }
+  stainBlade(i) { for (const L of [this.blades, this.spears]) if (L[i].visible) { const b = L[i].userData.blood; b.value = Math.min(1, b.value + .5); } }
   fire(i) { if (this.guns[i]?.visible) fire(this.guns[i]); }
   /** Where a piece of this player's body is: c is its rest-space centre. */
   place(part, c) { const g = this.parts[part]; return { p: V(...c).sub(g.userData.pivot).multiply(g.scale).applyQuaternion(g.quaternion).add(g.position), q: g.quaternion, s: g.scale.x }; }
