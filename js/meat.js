@@ -5,7 +5,7 @@
 import { ShapeUtils, Vector2 } from '../vendor/three.module.js';
 import { loops } from './slice.js';
 
-export const MADE = { wall: 0, bone: 1, muscle: 2, organ: 3, lung: 4, gut: 5, brain: 6, eye: 7, heart: 8, tongue: 9, torn: 10, limb: 11, belly: 12, head: 13, marrow: 14, slab: 15, tube: 16, bundle: 17, strand: 18, thread: 19, wire: 20, scrap: 21 };
+export const MADE = { wall: 0, bone: 1, muscle: 2, organ: 3, lung: 4, gut: 5, brain: 6, eye: 7, heart: 8, tongue: 9, torn: 10, limb: 11, belly: 12, head: 13, marrow: 14, slab: 15, tube: 16, bundle: 17, strand: 18, thread: 19, wire: 20, scrap: 21, skull: 22, crown: 23, rib: 24, vessel: 25, liver: 26, kidney: 27, enamel: 28 };
 // what a mesh is made of; what it looks like when it is cut, how thick its outer layer is then, and in what colour
 const STUFF = [
   [/ribs|spine|cage|skull|jaw|neck|humerus|ulna|bones/, 'bone', 'marrow', .0024, [226, 204, 168]], [/bicep|flexor|pack|deltoid/, 'muscle'], [/lung/, 'lung', 'slab', .001, [168, 78, 76]],

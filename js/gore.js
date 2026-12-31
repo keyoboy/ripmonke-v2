@@ -3,6 +3,7 @@
 // old blood from that and one small block of noise, so a cut face always matches what was cut.
 import * as T from '../vendor/three.module.js';
 import { COLORS } from './ape.js';
+import { tissueTexture } from './tissue.js';
 import { MADE } from './meat.js';
 import { plain, plainFur, RAW } from './meanwhile.js';
 
@@ -44,29 +45,88 @@ export const SHINE = (sun, out, much = '.22') => `
 const INSIDE = `
  int made = int(vS.y + .5); vec3 P = vG, c = diffuseColor.rgb; float wet = .8, high = 0., deep = vS.x, shade = 1., film = 1.;
  vec4 A = texture(uN, P*21.), B = texture(uN, P*7.3 + .37); float blot = B.r*.62 + A.r*.26 + A.a*.12;
- if (made == M_BONE) {
-  shade = deep; vec4 F = texture(uN, P*64.); c = c*vec3(1.,.93,.80)*(.74 + .34*A.a);
-  c = mix(c, vec3(.42,.13,.08), smoothstep(.34,.72,blot)*.60);                       // stained by blood
-  c = mix(c, vec3(.19,.004,.006), smoothstep(.58,.70,blot + (F.a-.5)*.14)*.92);      // still wet with it
-  float bits = smoothstep(.72,.80,B.b*.4 + A.r*.6 + (F.r-.5)*.2); c = mix(c, vec3(.26,.014,.014)*(.6+.7*F.r), bits); // shreds of meat
-  c *= .84 + .16*smoothstep(.05,.30,F.g); wet = .30 + bits + .9*smoothstep(.55,.7,blot); high = F.a*.00022 + bits*.0012; film = 0.;
+ // Three projections in undeformed metres, with mipmaps on both sides of a cut.
+ vec3 tissueDir = abs(cross(dFdx(P), dFdy(P)));
+ tissueDir /= max(1.e-16, tissueDir.x+tissueDir.y+tissueDir.z);
+ vec3 tc = (P + (A.rgb-.5)*.0009)*9.1;
+ vec4 micro = texture(uTissue,tc.yz+.23)*tissueDir.x + texture(uTissue,tc.zx+.59)*tissueDir.y + texture(uTissue,tc.xy)*tissueDir.z;
+ float arterial = micro.r, venous = micro.g, pore = smoothstep(.18,.89,micro.b), stria=micro.a-.5;
+ float widthPx = max(length(dFdx(P)),length(dFdy(P)));
+ float detail = 1.-smoothstep(.001,.004,widthPx);
+ bool skeletal = made==M_BONE || made==M_SKULL || made==M_CROWN || made==M_RIB || made==M_ENAMEL;
+ if (skeletal) {
+  shade=deep; vec4 F=texture(uN,P*64.);
+  float fibre=texture(uTissue,vec2((P.x+.64*P.z)*14.,P.y*6.)+A.rr*.015).a;
+  float stain=smoothstep(.38,.79,blot+.12*(F.r-.5));
+  float pits=pore*smoothstep(.28,.80,A.r);
+  c=mix(vec3(.39,.245,.134),vec3(.93,.785,.57),.28+.32*B.a+.24*F.r+.16*fibre)*(.54+.57*c.r);
+  c=mix(c,vec3(.285,.060,.032),stain*.75);
+  c=mix(c,vec3(.092,.003,.006),smoothstep(.58,.80,blot+F.a*.10)*.90);
+  c*=1.-.55*pits; c*=.86+.21*fibre;
+  high=(fibre*.00029+F.a*.00013-pits*.00042)*detail;
+  wet=.22+.95*stain; film=.08;
+  if(made==M_SKULL || made==M_CROWN) {
+   // Interlocking coronal and sagittal sutures. Darken the orbital floors
+   // behind the movable eyeballs and the paired nasal openings.
+   float seam=min(abs(P.z+.004+.27*abs(P.x)),abs(P.x)+max(0.,P.z-.004));
+   float seamMask=(1.-smoothstep(.00038,.00112,abs(seam-.0008+(F.r-.5)*.0024)))*smoothstep(.52,.55,P.y);
+   vec2 socket=(vec2(abs(P.x),P.y)-vec2(.035,.5))/vec2(.024,.022);
+   float orbit=(1.-smoothstep(.69,1.14,length(socket)+.09*(A.r-.5)))*smoothstep(.016,.04,P.z);
+   float nose=1.-smoothstep(.6,1.,length(vec2((abs(P.x)-.006)/.006,(P.y-.463)/.011)));
+   float cavity=max(orbit,nose*smoothstep(.054,.075,P.z));
+   c=mix(c,vec3(.023,.004,.002),max(cavity*.97,seamMask*.72));
+   high-=.00094*seamMask+.004*cavity; wet+=.25*cavity;
+  }
+  if(made==M_RIB) {
+   float joint=smoothstep(.007,.014,abs(P.x))*(1.-smoothstep(.022,.036,abs(P.x)+.004*A.a));
+   c=mix(c,vec3(.58,.416,.28)*(.65+.45*F.a),joint*.76);
+   c=mix(c,vec3(.24,.012,.016),max(arterial,venous)*.56); wet+=joint*.52;
+  }
+  if(made==M_ENAMEL || made==M_SKULL) {
+   float teeth=smoothstep(.061,.077,P.z)*(1.-smoothstep(.006,.013,abs(P.y-.418)));
+   c=mix(c,vec3(.86,.75,.55)*(.66+.39*B.a),teeth*.86); wet+=teeth*.55;
+  }
+ } else if(made==M_VESSEL) {
+  c*=vec3(.91,.54,.52)*(.68+.5*A.a); high=.00024*A.a; wet=1.5; film=.16;
  } else if (made == M_MUSCLE || made == M_WALL || made == M_HEART || made == M_TONGUE) {
   shade = deep; vec3 ax = made != M_MUSCLE ? vec3(.8,.6,0.) : abs(P.x) < .145 ? vec3(0.,1.,0.) : P.y > .075 ? vec3(sign(P.x)*.591,-.750,-.296) : vec3(sign(P.x)*-.080,-.765,.638);
-  vec4 F = texture(uN, (P - ax*dot(P, ax)*.92)*(made == M_WALL ? 30. : 46.)); vec3 meat = mix(vec3(.44,.020,.020), vec3(.14,.002,.005), F.r*.7 + F.b*.3) * (.75 + .4*F.a);
-  meat = mix(vec3(.62,.27,.23), meat, smoothstep(-.02,.11,F.g));                      // pale skins between the bundles
-  if (made == M_WALL) { meat = mix(meat*.85, vec3(.46,.15,.11), smoothstep(.55,.85,B.r)*.6); }
-  if (made == M_HEART) { meat = mix(c*vec3(.80,.40,.38), meat, .6); float v = 1. - abs(2.*texture(uN, P*17.).r - 1.); meat = mix(meat, vec3(.17,.002,.02), smoothstep(.90,.975,v)); meat = mix(meat, vec3(.76,.46,.18)*(.6+.5*A.g), smoothstep(.76,.90,B.r + (A.a-.5)*.3)*.8); }
-  if (made == M_TONGUE) meat = c*(.55 + .6*F.a)*vec3(1.,.55,.58);
-  meat = mix(meat, vec3(.72,.42,.20), smoothstep(.80,.90,A.b*.45 + A.r*.55)*.7);       // specks of fat
-  c = meat; high = F.r*.0008 + F.g*.0005; wet = 1.;
- } else if (made == M_GUT || made == M_BRAIN || made == M_LUNG || made == M_ORGAN) {
-  shade = deep; B = texture(uN, P*12.); float v = 1. - abs(2.*B.r - 1.), v2 = 1. - abs(2.*A.r - 1.);
-  if (made == M_GUT) { c = mix(c*vec3(.94,.60,.54), vec3(.36,.05,.05), smoothstep(.35,.85,B.r)*.65); c = mix(c, vec3(.24,.006,.014), smoothstep(.915,.98,v)*.85); c = mix(c, vec3(.36,.03,.04), smoothstep(.91,.98,v2)*.5); high = A.r*.0009; wet = 1.35; }
-  else if (made == M_BRAIN) { c = mix(c*vec3(.86,.60,.56), c*vec3(.60,.20,.20), smoothstep(.4,.85,B.r)*.6); c = mix(c, vec3(.22,.006,.016), smoothstep(.925,.98,v)*.95); c = mix(c, vec3(.36,.03,.04), smoothstep(.92,.98,v2)*.55); high = A.r*.0006; wet = 1.2; }
-  else if (made == M_LUNG) { float net = 1. - smoothstep(.0,.13,A.g); c = c*vec3(1.02,.68,.68)*(.66 + .5*B.r); c = mix(c, vec3(.24,.05,.07), net*.6); c = mix(c, vec3(.24,.010,.018), smoothstep(.62,.86,B.r*.6+A.b*.4)*.7); high = smoothstep(0.,.3,A.g)*.0005; wet = .85; }
-  else { c = c*vec3(.76,.36,.36)*(.62 + .6*B.r); c = mix(c, c*.45, smoothstep(.5,.8,A.r)*.5); high = B.r*.0011 + A.r*.0004; wet = 1.35; }
+  vec4 F = texture(uN, (P - ax*dot(P, ax)*.92)*(made == M_WALL ? 30. : 46.));
+  float fibre=texture(uTissue,vec2(dot(P,vec3(ax.y,-ax.x,.72))*12.+F.r*.021,dot(P,ax)*9.)).a;
+  vec3 meat=mix(vec3(.072,.0009,.005),vec3(.385,.024,.017),.38*F.b+.32*fibre+.3*A.r);
+  meat=mix(meat,vec3(.63,.31,.21),.43*(1.-smoothstep(.006,.081,F.g))*(.24+.76*A.a));
+  if(made==M_WALL) meat=mix(meat*.83,vec3(.44,.15,.115),smoothstep(.63,.88,B.r)*.68);
+  if(made==M_HEART) {
+   float fat=smoothstep(.56,.84,.66*B.r+.34*A.a+.22*max(arterial,venous));
+   meat=mix(meat*vec3(.93,.54,.94),vec3(.77,.42,.135)*(.55+.42*A.g),fat*.83);
+  }
+  if(made==M_TONGUE)meat=c*vec3(.78,.46,.54)*(.63+.55*F.a+.24*pore);
+  c=meat; high=F.g*.00051+fibre*.00047+F.r*.00043; wet=1.16;
+ } else if (made == M_GUT || made == M_BRAIN || made == M_LUNG || made == M_ORGAN || made==M_LIVER || made==M_KIDNEY) {
+  shade=deep; vec4 F=texture(uN,P*45.);
+  if (made==M_GUT) {
+   c=mix(vec3(.26,.036,.025),vec3(.73,.34,.24),.42*A.r+.58*B.r)*(.82+.24*F.a);
+   c=mix(c,vec3(.68,.44,.23),.51*smoothstep(.64,.87,F.b*.44+B.r*.56));
+   high=A.r*.0008+stria*.0003;wet=1.36;
+  } else if (made==M_BRAIN) {
+   vec4 fold=texture(uN,P*vec3(10.,8.,7.)+(A.rrr-.5)*.099);
+   float cleft=1.-smoothstep(.016,.19,fold.g);
+   cleft=max(cleft,(1.-smoothstep(.0007,.0036,abs(P.x+.001*(A.r-.5))))*smoothstep(.53,.565,P.y));
+   c=mix(vec3(.72,.412,.327)*(.74+.28*B.a),vec3(.185,.031,.034),cleft);
+   high=.0011*fold.r-.00215*cleft;wet=1.15-.46*cleft;
+  } else if (made==M_LUNG) {
+   float septum=1.-smoothstep(.008,.119,A.g);
+   c=mix(vec3(.194,.03,.036),vec3(.685,.29,.22),B.r*.46+A.b*.22+F.r*.32);
+   c=mix(c,vec3(.19,.044,.052),septum*.62);c*=1.-.36*pore;
+   high=A.g*.00054-septum*.00023-pore*.00024; wet=.86;
+  } else {
+   c=mix(vec3(.06,.005,.008),made==M_KIDNEY?vec3(.39,.05,.044):vec3(.28,.043,.024),B.r*.61+.27*A.r+.12*F.a);
+   c*=.88+.16*smoothstep(.015,.1,F.g);
+   high=.00062*B.r+.00024*A.r+.00019*F.g;wet=1.59;
+  }
  } else if (made == M_EYE) {
-  float white = smoothstep(.55,.78, min(c.g, c.b)); vec4 F = texture(uN, P*42.); float v = 1. - abs(2.*F.r - 1.); c = mix(c, mix(c*vec3(1.,.86,.80), vec3(.50,.02,.02), smoothstep(.86,.97,v)*.8), white); shade = max(deep, .6); wet = 2.2; film = 0.;
+  float white=smoothstep(.37,.74,min(c.g,c.b));
+  c=mix(c,c*vec3(1.,.88,.82),white); c=mix(c,vec3(.43,.012,.018),white*arterial);
+  shade=max(deep,.63);wet=1.95;film=0.;
  } else if (made == M_TORN || made == M_LIMB || made == M_BELLY || made == M_HEAD) {
   bool torn = made == M_TORN; vec4 F = texture(uN, P*44. + .11), G = texture(uN, P*8.6 + .71); float d = deep + (A.r-.5)*(torn ? .0060 : .0016) + (B.r-.5)*(torn ? .0085 : .0030);
   vec3 meat = mix(vec3(.46,.020,.020), vec3(.17,.003,.006), G.b*.55 + F.b*.45) * (.74 + .42*F.a);   // every bundle has its own red
@@ -93,8 +153,20 @@ const INSIDE = `
   c = mix(vec3(.24,.27,.26)*(.45 + .8*A.a), c, smoothstep(.0030,.0042,d)); high = smoothstep(0.,.3,F.g)*.0022; wet = .5; film = 0.;
  } else if (made == M_WIRE) { c = c*(.55 + .6*A.a); wet = .5; film = 0.;
  } else { wet = .2; film = 0.; }
+ if ((made>=M_WALL && made<=M_TONGUE && made!=M_BONE && made!=M_EYE) || made==M_LIVER || made==M_KIDNEY) {
+  float vessels=max(arterial,venous);
+  c=mix(c,vec3(.093,.008,.024),venous*.81);
+  c=mix(c,vec3(.32,.004,.008),arterial*.74);
+  high+=(.00095*vessels+.00023*stria)*detail;wet+=vessels*.28;
+ } else if (made>=M_TORN && made<=M_SLAB) {
+  c*=1.+.42*stria;high+=stria*.00061;
+  if(made==M_MARROW) {
+   float canals=smoothstep(.0013,.0023,deep)*pore;
+   c=mix(c,vec3(.052,.001,.004),canals);high-=canals*.00081;
+  }
+ }
  { float b = smoothstep(.56,.80,blot)*film; c = mix(c, vec3(.17,.001,.004), min(b*.66, .9)); wet = (wet + b*.7)*shade; }
- high *= .5; diffuseColor.rgb = c*shade*(shade*.5 + .5);`;
+ high *= .63; diffuseColor.rgb = c*shade*(shade*.5 + .5);`;
 
 /** Where a point is on a straight hand: `rest` has it for the hands of players, whose fingers bend. Everything else goes without, and then a graphics card reads zeros, or what somebody left there. */
 const UNBENT = '(dot(rest, rest) > .001 && dot(rest, rest) < 1.5 ? rest : position)';
@@ -102,17 +174,17 @@ const UNBENT = '(dot(rest, rest) > .001 && dot(rest, rest) < 1.5 ? rest : positi
 export function goreMaterial({ rest = false, crowd = false, seeds = false } = {}) {
   const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 58, specular: 0x5c4440, side: T.DoubleSide }), bent = !rest && !crowd; noise(); if (!crowd) m.meanwhile = plain(RAW); // seeds: skin that tears open where `hole` says so
   m.onBeforeCompile = s => {
-    s.uniforms.uN = uN; s.uniforms.uT = uT;
+    s.uniforms.uN = uN; s.uniforms.uT = uT; s.uniforms.uTissue = { value: tissueTexture() };
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform float uT; ${rest || bent ? 'attribute vec3 rest;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vG = ${rest ? 'rest' : crowd ? 'position + float(gl_InstanceID)*vec3(.371,.173,.733)' : UNBENT}; vS = uv;`)
       // loose strips hang down in the world however the piece is turned, and sway a little
       .replace('#include <project_vertex>', `#include <project_vertex>${rest || crowd ? '' : `\n if (int(uv.y + .5) == M_STRAND || int(uv.y + .5) == M_WIRE) { mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.7 + position.x*90.)*uv.x*.16, -uv.x, cos(uT*2.3 + position.z*90.)*uv.x*.16, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }`}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform sampler3D uN;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${INSIDE}${seeds ? '\n if (texture(uN, vG*vec3(24.,11.,24.)).r < vHole) discard;' : ''}`).replace('#include <specularmap_fragment>', 'float specularStrength = wet*(.30 + 1.1*A.r);')
-      .replace('#include <normal_fragment_maps>', BUMP).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHINE(false, 'reflectedLight.indirectSpecular')}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform sampler3D uN; uniform sampler2D uTissue;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${INSIDE}${seeds ? '\n if (texture(uN, vG*vec3(24.,11.,24.)).r < vHole) discard;' : ''}`).replace('#include <specularmap_fragment>', 'float specularStrength = wet*(.28 + .87*A.r + .31*micro.a);')
+      .replace('#include <normal_fragment_maps>', BUMP).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHINE(false, 'reflectedLight.indirectSpecular', '.38')}`);
     if (seeds) { s.vertexShader = s.vertexShader.replace('varying vec3 vG;', 'varying vec3 vG; varying float vHole; attribute float hole;').replace('vS = uv;', 'vS = uv; vHole = hole;'); s.fragmentShader = s.fragmentShader.replace('varying vec3 vG;', 'varying vec3 vG; varying float vHole;'); }
   };
-  m.customProgramCacheKey = () => `gore${+rest}${+crowd}${+seeds}`; return m;
+  m.customProgramCacheKey = () => `gore2${+rest}${+crowd}${+seeds}`; return m;
 }
 
 /** Blood on something that is not flesh, like a blade. Set the value it returns: 0 is clean, 1 is covered. */
@@ -193,9 +265,9 @@ vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; b
     }
     if (soak.w > 0.) { float b = 1. - smoothstep(.62, .95, length(vRest - soak.xyz)/soak.w + (nz-.5)*.9); if (b > bl) { bl = b; old = 4.; } }
     if (hard) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012,.010,.009)*(.4 + nz), br*.9); sheen *= 1. - .9*br; glow *= 1. - .8*br; } else diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.42,.20,.36) + vec3(.045,0.,.035), br*.85);
-    vec3 fresh = mix(vec3(.34,.002,.008), vec3(.10,.0005,.003), nz), dry = mix(vec3(.11,.007,.006), vec3(.04,.003,.003), nz); float d2 = smoothstep(6., 90., old);
+    vec3 fresh = mix(vec3(.285,.002,.009), vec3(.047,.0004,.002), nz), dry = mix(vec3(.11,.007,.006), vec3(.04,.003,.003), nz); float d2 = smoothstep(6., 90., old);
     fresh = mix(fresh, dry, d2)*(.45 + .55*smoothstep(.1, .8, bl) + .5*(hair - .3)*(1. - bl));
-    diffuseColor.rgb = mix(diffuseColor.rgb, fresh, smoothstep(.0, .55, bl)*.96); wet = bl*bl*(1. - .65*d2)*(.30 + .9*q.r); high = bl*.0009*q.r;
+    diffuseColor.rgb = mix(diffuseColor.rgb, fresh, smoothstep(.0, .55, bl)*.96); wet = bl*bl*(1. - .8*d2)*(.54 + 1.12*q.r); high = bl*(.0011*q.r+.00033*q.a);
     if (gash > .02) { // from the outside in: swollen skin, a pale torn edge with blood over most of it, then fibres going down into the dark
      vec4 f = N(vRest - way*dot(vRest, way)*.82, 54);
      vec3 meat = mix(vec3(.42,.014,.016), vec3(.13,.002,.005), f.r)*(.7 + .5*f.a); meat = mix(vec3(.58,.24,.17), meat, smoothstep(.0,.12,f.g)); meat *= 1. - .88*smoothstep(.40, .92, gash + (f.r-.5)*.25);

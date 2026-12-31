@@ -6,7 +6,8 @@ import { basis } from './anim.js';
 import { Lean } from './lean.js';
 import { Spine } from './spine.js';
 import { goreMaterial, furMaterial, setWounds, bloodied } from './gore.js';
-import { madeOf } from './meat.js';
+import { vascular } from './tissue.js';
+import { madeOf, MADE } from './meat.js';
 import { Fingers, Whole, GIGA_HAND } from './fingers.js';
 import { C, FONT, words, smear, ink } from './theme.js';
 import { Cam } from './vlog.js';
@@ -58,10 +59,14 @@ function intact(part, shape, meshes) {
 }
 
 /** Writes on an organ or a bone what it is made of, and how much light gets to it inside an opened body. */
-function tagged(m, B) {
+const surfaceType = { skull: MADE.skull, skullcap: MADE.crown, ribs: MADE.rib, liver: MADE.liver, kidneyL: MADE.kidney, kidneyR: MADE.kidney, jaw: MADE.enamel };
+export function tagged(m, B) {
   const g = m.geo; if (m.fur || m.kind === 'gore') return g; // cut faces know it already
-  const n = g.pos.length / 3, uv = new Float32Array(n * 2), made = madeOf(m.name), deep = !B.item && !B.flags.flap && (B.flags.chest || B.flags.face);
-  for (let i = 0; i < n; i++) { uv[i * 2] = deep ? Math.min(1, Math.max(.30, .30 + .75 * (g.pos[i * 3 + 2] + .10) / .17)) : 1; uv[i * 2 + 1] = made; } return { ...g, uv };
+  const n = g.pos.length / 3, uv = new Float32Array(n * 2), made = surfaceType[m.name] ?? madeOf(m.name), deep = !B.item && !B.flags.flap && (B.flags.chest || B.flags.face);
+  for (let i = 0; i < n; i++) { uv[i * 2] = deep ? Math.min(1, Math.max(.30, .30 + .75 * (g.pos[i * 3 + 2] + .10) / .17)) : 1; uv[i * 2 + 1] = made; }
+  const base = { ...g, uv };
+  const paths = !B.flags.sliced && m.kind === 'item' && vascular(g, m.name, MADE.vessel);
+  return paths ? mergeGeometry([base, paths]) : base;
 }
 
 /** Every kind of hand as it is before anybody cuts it. */
