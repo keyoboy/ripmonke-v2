@@ -1,4 +1,5 @@
 // Portals, places and the player's side of the game modes. The rules themselves are in rounds.js.
+import { mallGround } from './mallplan.js';
 import * as T from '../vendor/three.module.js';
 import { AREA, MODES, NAMES, SPOTS, areaAt, known, buildHub, portal, clock } from './areas.js';
 import { buildCanyon, acidAt } from './canyon.js';
@@ -71,11 +72,11 @@ export class Arena {
     const g = this.g, P = this.places[a]; this.area = a; this.touring = false; this.heights.clear(); g.lobby.visible = a === 'forest'; for (const [k, p] of Object.entries(this.places)) p.g.visible = k === a; g.scene.background = P ? new T.Color(P.bg) : this.sky.bg; g.scene.fog = P ? new T.FogExp2(P.bg, P.fog) : this.sky.fog; this.wish = null; this.caves.here(a === 'caves'); }
   /** The height of the ground below a point. The forest and the flat places simply know it. In the others a ray looks for it, once for every quarter of a metre unless it has to be exact. */
   floor(x, z, y, exact) {
-    const P = this.places[this.area]; if (!P) return this.caves.gap(x, z) ? -20 : this.g.height(x, z); if (!P.rough || !(y > -1e6)) return P.floor; const find = (x, z, y) => { const d = this.g.phys.ground({ x, y, z }, 40); return d === null ? P.floor : y - d; }; if (exact) return find(x, z, y + .5);
+    const P = this.places[this.area]; if (!P) return mallGround(x, z, y) ?? (this.caves.gap(x, z) ? -20 : this.g.height(x, z)); if (!P.rough || !(y > -1e6)) return P.floor; const find = (x, z, y) => { const d = this.g.phys.ground({ x, y, z }, 40); return d === null ? P.floor : y - d; }; if (exact) return find(x, z, y + .5);
     if (this.seen !== P.changed || this.heights.size > 2e4) { this.heights.clear(); this.seen = P.changed; } const i = Math.round(x * 4), k = Math.round(z * 4), l = Math.floor(y * 2), key = ((i + 4096) * 8192 + k + 4096) * 4096 + l + 2048; let h = this.heights.get(key); if (h === undefined) this.heights.set(key, h = find(i / 4, k / 4, l / 2 + .8)); return h;
   }
   /** The ground below, for blob shadows; null over a drop. */
-  under(p) { if (areaAt(p.y) === 'forest') return this.caves.gap(p.x, p.z) ? null : this.g.height(p.x, p.z); const d = this.g.phys.ground(p, 3); return d === null ? null : p.y - d; }
+  under(p) { if (areaAt(p.y) === 'forest') return mallGround(p.x, p.z, p.y) ?? (this.caves.gap(p.x, p.z) ? null : this.g.height(p.x, p.z)); const d = this.g.phys.ground(p, 3); return d === null ? null : p.y - d; }
   get playing() { return MODES.includes(this.area); }
   // ---- asking the host
   /** Everything that friends may ask for is checked where it is done. */

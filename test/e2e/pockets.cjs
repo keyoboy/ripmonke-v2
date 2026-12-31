@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
   };
   if (part === 'vr') {
     const h = await open('ME', iwer); r = await h.evaluate(async () => {
-      Object.assign(window, { L: dev.controllers.left, R: dev.controllers.right }); rm.wallet.endless = true; for (const n of [17, 15, 13, 0, 9]) rm.wallet.buy(n); rm.shop.panel.press(rm.shop.panel.items[0]); rm.shop.turn('rose'); rm.shop.panel.wait = 0; const it = rm.shop.panel.items.find(i => i.id === 'rose'); rm.shop.panel.press(it); rm.shop.panel.wait = 0; rm.shop.panel.press(rm.shop.panel.items.find(i => i.id === 'rose'));
+      Object.assign(window, { L: dev.controllers.left, R: dev.controllers.right }); rm.wallet.endless = true; for (const n of [17, 15, 13, 0, 9]) rm.wallet.buy(n); rm.shop.refresh(); const rack = rm.shop.wardrobe; for (const id of ['page2', 'rose', 'rose']) { rack.wait = 0; rack.press(rack.items.find(i => i.id === id)); }
       rm.arena.g.turnTo(0, V(1.5, 1, 2)); L.position.set(-.16, 1.15, -.42); R.position.set(.35, 1.2, -.3); L.quaternion.set(0, 0, 0, 1); R.quaternion.set(0, 0, 0, 1); await fr(60); const av = rm.avatar; return { arms: av.arms.map(a => a?.id).join(), shown: [arm(av, 0), arm(av, 1)].join(), head: av.outfit.filter(o => o.userData.slot === 'head').every(o => !o.visible) };
     }); ok('what you bought hangs on your arms, and your own hat is not in your face', r.arms === 'toygun,rose' && r.shown === 'true,true' && r.head, JSON.stringify(r));
     r = await h.evaluate(async () => {

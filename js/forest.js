@@ -1,6 +1,7 @@
 // The lobby: an old forest inside a wall of logs. Everything is generated, nothing is downloaded.
 // Its shape is in land.js, the giant tree in bigtree.js, the wall and the places to find in wilds.js.
 import * as T from '../vendor/three.module.js';
+import { cutMall } from './mallplan.js';
 import { OPEN, HOLE } from './caveplan.js';
 import { toBuffer } from './apeview.js';
 import { V, R, rr, reseed, noise, fbm, smooth, canvas, barkTex, groundTex, plankTex, leafTex, Build, Kit, axisQ, mossy, piece } from './grow.js';
@@ -31,7 +32,9 @@ export function buildForest(scene, phys, lobby = scene, asset = null) {
       let bare = smooth(10.5, 6, e) * .9; for (const [a, b, r, k] of worn) { const D = Math.hypot(x - a, z - b) / r; if (D < 1.8) bare += Math.exp(-(D ** 4)) * k; } const way = Math.max(bare, e < WOODS.r ? smooth(1.55, .45, path(x, z)) : 0);
       c[0] = 58 + n * 60; c[1] = 92 + n * 62; c[2] = 34 + n * 22; mix(way * (.55 + n * .7), 128, 94, 58); mix(smooth(2.3, 1.1, d) * .9, 120, 108, 82); mix(smooth(WOODS.r - 3, WOODS.r + 4, e) * .6, 70, 74, 54); for (let k = 0; k < 3; k++) gc[o * 3 + k] = Math.min(1, c[k] / 255 * 1.12) ** 1.75;
     }
-    const cut = OPEN ? (j, i, n = 1) => { const near = (o, lo) => Math.max(lo - o, o - lo - SZ / N * n, 0); return Math.hypot(near(HOLE.x, gp[i * 3]), near(HOLE.z, gp[j * M * 3 + 2])) < HOLE.r + .03; } : () => false; let full = 0; // where the hole is, there is no ground
+    const caveCut = OPEN ? (j, i, n = 1) => { const near = (o, lo) => Math.max(lo - o, o - lo - SZ / N * n, 0); return Math.hypot(near(HOLE.x, gp[i * 3]), near(HOLE.z, gp[j * M * 3 + 2])) < HOLE.r + .03; } : () => false;
+    const cut = (j, i, n = 1) => caveCut(j, i, n) || cutMall(gp[i * 3], gp[j * M * 3 + 2], n * SZ / N);
+    let full = 0; // where the hole is, there is no ground
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (cut(j, i)) continue; const a = j * M + i; for (const v of [a, a + M, a + 1, a + 1, a + M, a + M + 1]) gi[full++] = v; }
     phys.addMesh(gp, gi.slice(0, full)); if (OPEN) { const p = [], id = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.28319; for (const r of [HOLE.r - .13, HOLE.r + 1.3]) p.push(HOLE.x + Math.cos(a) * r, 0, HOLE.z + Math.sin(a) * r); if (i) { const o = i * 2; id.push(o - 2, o - 1, o, o - 1, o + 1, o); } } phys.addMesh(new Float32Array(p), new Uint32Array(id)); }
     // under the wooden floor of the giant tree the earth is a little lower, so the two never fight over who is in front
@@ -50,7 +53,7 @@ export function buildForest(scene, phys, lobby = scene, asset = null) {
   const giants = [[-4.6, 4.8, .82, 13], [4.2, 5.6, .9, 14], [3.9, -6.6, .78, 13], [-10.5, 1.5, .95, 15], [12.5, -3.5, .9, 14], [-2.5, 12, .85, 14], [12, 8.5, .85, 13], [-12, -9.5, .9, 14], [-13, 10.5, .85, 14],
     [-21.5, -25, .95, 15], [-20, -11, .9, 14], [-29.5, -25, .85, 14], [-26, -40, .9, 14], [-10, -38, .95, 15], [1, -36, .9, 15], [-6, -49, .85, 14], [23, -38, .9, 15], [31, -34, .85, 14], [35, -7, .9, 14], [32, 2, .8, 13], [12, 17, .85, 13], [-19, 13, .8, 13], [-38, -28, .85, 14], [-33, -44, .85, 14], [-6, -60, .85, 13], [-40, -4, .8, 13]];
   giants.forEach(g => tree(K, ...g));
-  const door = { x: -5.6, z: -5.4, r: 1.22 }; K.spots.push([door.x, door.z, 3.1], [0, 0, 3], [2.1, -2.6, 1.3], [4.75, -.35, 2.5]); // the clearing and the cosmetics hut stay open
+  const door = { x: -5.6, z: -5.4, r: 1.22 }; K.spots.push([door.x, door.z, 3.1], [0, 0, 3], [2.1, -2.6, 1.3], [5.18, -.12, 2.88]); // the clearing and the mall entrance stay open
   for (let i = 0, k = 0; i < 4000 && k < 118; i++) { const a = R() * 6.28, d = 43 * Math.sqrt(R()), x = WOODS.x + Math.cos(a) * d, z = WOODS.z + Math.sin(a) * d; if (Math.hypot(x, z) < 6.5 || banks(x, z) < 2 || path(x, z) < 1.7 || K.spots.some(s => Math.hypot(s[0] - x, s[1] - z) < s[2] + 1.5)) continue; k++; const birch = R() < .22; tree(K, x, z, rr(.15, .32), rr(6.5, 11), { flare: .5, base: birch ? [196, 188, 170] : R() < .5 ? [122, 88, 62] : [104, 86, 70] }); }
 
   // --- fallen log over the stream, stumps, rocks
@@ -91,7 +94,7 @@ export function buildForest(scene, phys, lobby = scene, asset = null) {
   for (let i = 0; i < 58; i++) { const g = giants[i % giants.length], a = R() * 6.28, y = rr(.8, 3), p = V(g[0] + Math.cos(a) * g[2] * .98, height(g[0], g[1]) + y, g[1] + Math.sin(a) * g[2] * .98); K.go(p.x, p.z).tiny.geo(new T.CylinderGeometry(1, .7, .22, 12), p, null, rr(.1, .22), [206, 160, 96]); }
 
   const taken = new Map(), cell = (x, z) => Math.floor(x / 3) * 4096 + Math.floor(z / 3); for (const s of K.spots) if (s[2] < 3) for (let x = Math.floor((s[0] - s[2]) / 3); x <= (s[0] + s[2]) / 3; x++) for (let z = Math.floor((s[1] - s[2]) / 3); z <= (s[1] + s[2]) / 3; z++) { const k = x * 4096 + z; if (!taken.has(k)) taken.set(k, []); taken.get(k).push(s); }
-  const ok = (x, z, m) => banks(x, z) > 1.15 && away(x, z) > 6.4 && Math.hypot(x - D.x, z - D.z) > 1.9 && !taken.get(cell(x, z))?.some(s => Math.hypot(s[0] - x, s[1] - z) < s[2] * m);
+  const ok = (x, z, m) => !cutMall(x - .45, z - .45, .9) && banks(x, z) > 1.15 && away(x, z) > 6.4 && Math.hypot(x - D.x, z - D.z) > 1.9 && !taken.get(cell(x, z))?.some(s => Math.hypot(s[0] - x, s[1] - z) < s[2] * m);
   const inst = (geo, mat, list) => { const m = new T.InstancedMesh(geo, mat, list.length), M = new T.Matrix4(), c = new T.Color(); list.forEach(([p, q, s, col], i) => { m.setMatrixAt(i, M.compose(p, q, s.isVector3 ? s : V(s, s, s))); m.setColorAt(i, c.set(col)); }); m.receiveShadow = true; lobby.add(m); return m; };
   const yq = () => new T.Quaternion().setFromAxisAngle(V(0, 1, 0), R() * 6.28);
   /** Moves in the wind. far: from there on it shrinks, and is gone six metres further. fat: how much it grows in the distance, where only half of it is drawn. */

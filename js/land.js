@@ -1,9 +1,13 @@
 // The shape of the forest: hills, stream, paths, and where the big things stand.
 import { V, noise, fbm, smooth } from './grow.js';
+import { START, COVER, Z, HALF } from './mallplan.js';
 import { WOODS } from './areas.js';
 
 export const WATER = -.24;
-export const streamX = z => 7.5 + Math.sin(z * .19) * 3.2 + Math.sin(z * .47 + 1) * .8;
+export const streamX = z => {
+  const x = 7.5 + Math.sin(z * .19) * 3.2 + Math.sin(z * .47 + 1) * .8;
+  return x + Math.max(0, COVER + 2.24 - x) * smooth(5, 2, Math.abs(z - Z));
+};
 /** The waterfall fills a pond: there the water is several times as wide as the stream. */
 export const POND = -58.5, FALL = -65.6, broad = z => 1 + 2.5 * Math.exp(-(((z - POND) / 4.4) ** 2));
 /** Places to find: x, z and how much room they need. */
@@ -30,6 +34,8 @@ export function height(x, z) {
   let h = (fbm(x * .11 + 40, z * .11 + 40) - .45) * 3.2 * flat + (fbm(x * .6, z * .6) - .5) * .16;
   h += smooth(WOODS.r - 1, WOODS.r + 13, e) * 10 * (.7 + .6 * noise(x * .16, z * .16));
   const d = banks(x, z), bed = -.42 + (noise(x * 2, z * 2) - .5) * .1; h = h * smooth(.6, 4, d) + bed * (1 - smooth(.7, 2.3, d));
+  const apron = Math.max(START - x, x - COVER, Math.abs(z - Z) - HALF);
+  h *= smooth(.18, 1.15, apron);
   return e < 7.6 ? h * smooth(5.9, 7.6, e) : h; // the floor of the giant tree is level
 }
 /** Keeps a head (p) on this side of the wall, however high it climbs. Says which way is back in, or null. */

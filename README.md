@@ -56,7 +56,7 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 - **Chest:** pull the grey belly off, then the ribs, then the heart and lungs. Guts, liver and stomach come out once the belly is off.
 - **Head:** ripping it off pulls the spine out with it, and the spine dangles and swings.
 - **Pain:** apes whimper, yelp and scream when you hurt them, then sit down and cry for a while.
-- **Colours:** every ape you spawn gets a random fur colour that no other ape has yet. Players start purple and pick their own colour in the cosmetics hut.
+- **Colours:** every ape you spawn gets a random fur colour that no other ape has yet. Players start purple and can change colour at the mall wardrobe.
 - **Gore:** punches split the skin and it keeps bleeding. Joints tear into strands, hanging skin and a bone end; blades leave a clean cut through skin, fat, muscle and marrow. Blood bursts out in heavy drops, pumps out of every stump for half a minute, splashes over the floor and the walls, soaks the fur around a wound, leaves a trail behind whatever is dragged along, and gathers in big puddles that dry slowly. Whoever did it gets bloody too: first the hands, then the arms, the chest and the face, until they heal. Blades stay bloody until you put them away.
 - **Hard impacts** can break heads, torsos, arms and hands. Grab an ape by its side or a limb and swing it into the floor, a wall, another ape or a player. A hard throw still counts after release. A gentle set-down is safe. Ordinary grips work without a menu. The SLAM power also boosts throws and makes lower-speed impacts lethal.
 - **Anatomy** stays with the part that contained it. A burst scatters raw tissue, loose bones and any organs still inside that section. A heart that has already been pulled out stays where you left it. Body damage is shared with everyone in the room. Other players keep their existing damage protections.
@@ -114,7 +114,7 @@ The window on the computer shows what the player sees, about 30 times a second. 
 A circle 92 metres across, inside a wall of sharpened logs that nobody gets past, however high they climb.
 
 - **The giant tree** stands in the middle, and everybody starts inside it. The HOW TO PLAY, HOST A ROOM and REPORT A PLAYER boards hang on its wall, next to the computer for public lobbies and the GAME MODES portal. The hole in its floor leads to the caves (below). Pegs lead up to a knothole, and shelf mushrooms outside to a balcony and a crow's nest.
-- **The clearing** south of it has the red button that spawns apes, the hollow tree with the moderators' door, the treehouse and the cosmetics hut.
+- **The clearing** south of it has the red button that spawns apes, the hollow tree with the moderators' door, the treehouse and the marble stairs to Amethyst Mall.
 - **Further out** paths lead to a waterfall, a camp fire, standing stones, giant mushrooms, old bones, a hollow log to crawl through and a walkway high up in the trees.
 
 `js/land.js` holds the ground, the paths and the edge, `js/bigtree.js` the giant tree, `js/wilds.js` the wall and the places to find. The forest is cut into squares, and `forest.look()` leaves out what is too far away to matter or hidden behind the walls of the giant tree.
@@ -172,7 +172,11 @@ Go through **GAME MODES**, then **BE THE MONSTER**. You wait in a closed room in
 
 ## Coins and cosmetics
 
-Winning Be the Monster pays 150 coins. The other modes pay 10 coins for every 10 seconds you last. Spend them in the cosmetics hut in the forest. Coins are saved in your browser. The small panel next to the shop changes your colour for free.
+Winning Be the Monster pays 150 coins. The other modes pay 10 coins for every 10 seconds you last. Coins and purchases are saved in your browser.
+
+Follow the COSMETICS signs to the clearing and take the marble stairs down to **Amethyst Mall**. Hats are on the left. Face and body items and accessories to hold are on the right. Click the **BUY** button under the item or press it with a fingertip in VR. The purchase equips immediately.
+
+Walk around the amethyst to the **Fitting Room** at the far end. The mirror shows your own movements and outfit. Use the wardrobe on the left to put on or take off owned items and the colour swatches on the right to change your fur for free. Take the same stairs back to the forest.
 
 - **Hats:** party hat 80, headband 90, top hat 120, bunny ears 250, durag 300, miner's helmet 500, crown 700, Gigamonk helmet 1200, golden ape skull 3000.
 - **Face and body:** sunglasses 50, tie 100, bandana 110, ski mask 350, gold cape 1500.

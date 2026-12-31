@@ -198,7 +198,7 @@ export class Locomotion {
     });
     if (!this.lastHead) { this.lastHead = head.clone(); for (const h of this.hands) h.last = null; }
     // A hand (re)starts from the head outwards, so it can never begin under the ground or inside a tree.
-    raw.forEach((p, i) => { const h = this.hands[i]; if (tied(i)) { h.last = p.clone(); return; } if (!h.last || h.last.y < this.floor(h.last.x, h.last.z) - .12) { h.last = this.reach(head, p); h.pos.copy(h.last); h.touching = false; } });
+    raw.forEach((p, i) => { const h = this.hands[i]; if (tied(i)) { h.last = p.clone(); return; } if (!h.last || h.last.y < this.floor(h.last.x, h.last.z, h.last.y) - .12) { h.last = this.reach(head, p); h.pos.copy(h.last); h.touching = false; } });
     const start = this.offset.clone(), slid = raw.map((p, i) => this.slides(i, p, head)), soft = raw.map((p, i) => { const s = tied(i) || slid[i] || this.full[i] || this.soft(p) || this.shoved > 0 || (this.levelling && Math.abs(this.tilt.w) < .97), h = this.hands[i]; if (h.soft && !s) { h.last.copy(this.reach(head, p)); h.touching = false; } return h.soft = s; });
     // a tracking glitch must not fling the player
     raw.forEach((p, i) => { if (p.distanceTo(this.hands[i].last) > 1.2) { this.hands[i].last.copy(this.reach(head, p)); this.hands[i].touching = false; } });
