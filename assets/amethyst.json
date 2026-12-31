@@ -96,8 +96,8 @@
    "part": "HandL",
    "kind": "skin",
    "fur": true,
-   "verts": 1850,
-   "tris": 2784,
+   "verts": 1847,
+   "tris": 2780,
    "at": 620256
   },
   {
@@ -107,7 +107,7 @@
    "fur": true,
    "verts": 665,
    "tris": 1130,
-   "at": 720264
+   "at": 720108
   },
   {
    "name": "ForearmR_skin",
@@ -116,16 +116,16 @@
    "fur": true,
    "verts": 640,
    "tris": 1090,
-   "at": 757764
+   "at": 757608
   },
   {
    "name": "HandR_skin",
    "part": "HandR",
    "kind": "skin",
    "fur": true,
-   "verts": 1810,
-   "tris": 2726,
-   "at": 793884
+   "verts": 1816,
+   "tris": 2734,
+   "at": 793728
   },
   {
    "name": "pack",
@@ -134,7 +134,7 @@
    "fur": false,
    "verts": 408,
    "tris": 800,
-   "at": 891756
+   "at": 891912
   },
   {
    "name": "skull",
@@ -143,7 +143,7 @@
    "fur": false,
    "verts": 1632,
    "tris": 3240,
-   "at": 916044
+   "at": 916200
   },
   {
    "name": "skullcap",
@@ -152,7 +152,7 @@
    "fur": false,
    "verts": 451,
    "tris": 898,
-   "at": 1013676
+   "at": 1013832
   },
   {
    "name": "jaw",
@@ -161,7 +161,7 @@
    "fur": false,
    "verts": 502,
    "tris": 1000,
-   "at": 1040688
+   "at": 1040844
   },
   {
    "name": "eyeL",
@@ -170,7 +170,7 @@
    "fur": false,
    "verts": 302,
    "tris": 572,
-   "at": 1070760
+   "at": 1070916
   },
   {
    "name": "eyeR",
@@ -179,7 +179,7 @@
    "fur": false,
    "verts": 302,
    "tris": 572,
-   "at": 1088496
+   "at": 1088652
   },
   {
    "name": "handbonesL",
@@ -188,7 +188,7 @@
    "fur": false,
    "verts": 582,
    "tris": 900,
-   "at": 1106232
+   "at": 1106388
   },
   {
    "name": "handbonesR",
@@ -197,11 +197,11 @@
    "fur": false,
    "verts": 582,
    "tris": 900,
-   "at": 1137984
+   "at": 1138140
   }
  ],
  "morph": {
-  "at": 1169736,
+  "at": 1169892,
   "names": [
    "blink",
    "jaw",
@@ -209,5 +209,17 @@
    "scream"
   ],
   "mesh": "face_skin"
- }
+ },
+ "thumb": [
+  [
+   0.037,
+   -0.023,
+   -0.02
+  ],
+  [
+   0.069,
+   -0.064,
+   -0.029
+  ]
+ ]
 }

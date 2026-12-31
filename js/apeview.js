@@ -123,7 +123,7 @@ export class ApeView {
     for (const k of ['fur', 'gore']) {
       const o = P[k]; if (!o) continue; let F = o.userData.fingers; if (!F) {
         if (!P.own.includes(o.geometry)) P.own.push(o.geometry = o.geometry.clone()); told ||= unhurt(this.model, B.part, side).numbers(B.meshes); const L = B.meshes.filter(m => (k === 'fur') === !!m.fur).map(m => told.get(m)), part = new Uint8Array(L.reduce((n, a) => n + a.length, 0)); let n = 0; for (const a of L) { part.set(a, n); n += a.length; }
-        F = o.userData.fingers = new Fingers(o.geometry, side, { part, ...(this.model.shape === GIGA && GIGA_HAND) }); o.geometry.setAttribute('rest', new THREE.BufferAttribute(F.p0, 3)); // holes, wounds and blood stay where they are on a finger that bends
+        F = o.userData.fingers = new Fingers(o.geometry, side, { part, thumb: !this.model.shape && this.model.asset.thumb, ...(this.model.shape === GIGA && GIGA_HAND) }); o.geometry.setAttribute('rest', new THREE.BufferAttribute(F.p0, 3)); // holes, wounds and blood stay where they are on a finger that bends
       } F.set(curl);
     }
   }

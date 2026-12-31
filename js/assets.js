@@ -25,13 +25,13 @@ export function parseApe(meta, buf) {
     };
     g.morphs = morph.names.map(name => ({ name, pos: unpack(.035), nor: unpack(2) }));
   }
-  return { scale: meta.scale, meshes };
+  return { scale: meta.scale, meshes, thumb: meta.thumb };
 }
 
 // Models with the original UVs keep their original body. Both player and NPC
 // use the fitted surfaces and share all unchanged bones and organs.
 export function amethyst(classic, fitted) {
-  return { scale: classic.scale, classic: classic.meshes, meshes: { ...classic.meshes, ...fitted.meshes } };
+  return { scale: classic.scale, classic: classic.meshes, thumb: fitted.thumb, meshes: { ...classic.meshes, ...fitted.meshes } };
 }
 
 export async function loadApe(base = 'assets/') {

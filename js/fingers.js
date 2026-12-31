@@ -70,19 +70,31 @@ export const GIGA_HAND = { size: 1.3, bends: [[[.0486, -.030, 0], [.0980, -.083,
 
 const turn = (axis, a, at) => { const m = new Matrix4().makeRotationAxis(axis, a); const p = at.clone().applyMatrix4(m); return m.setPosition(at.x - p.x, at.y - p.y, at.z - p.z); };
 /** curl: [thumb -1 up .. 0 relaxed .. 1 folded, index 0..1, outer 0..1]. One matrix per piece. */
-export function bend([thumb, index, outer], side, [T, I, O] = APE_BENDS) {
-  const M = [new Matrix4()], up = Math.max(0, -thumb), fold = Math.max(0, thumb), [root, tip, claw] = T.map(q => point(...q, side)), along = tip.clone().sub(root).normalize();
-  // the thumb swings in the plane of the palm (up) or over the curled fingers (fold)
-  const a = turn(FWD, side * fold * 1.15, root).multiply(turn(BACK, side * (fold * .5 - up * .72), root)), hinge = along.clone().cross(BACK).normalize(); M.push(a); const b = a.clone().multiply(turn(hinge, -fold * .7, tip)); M.push(b, b.clone().multiply(turn(hinge, -fold * .3, claw)));
+export function bend([thumb, index, outer], side, [T, I, O] = APE_BENDS, pivots) {
+  const M = [new Matrix4()], up = Math.max(0, -thumb), fold = Math.max(0, thumb);
+  if (pivots) {
+    // Amethyst's thumb starts on the palm side. Swing the base around the
+    // index knuckle, then wrap the pad over the fingers from the moving joint.
+    const [root, knuckle] = pivots.map(q => point(...q, side));
+    const a = turn(FWD, side * (.66 * fold - .21 * up), root)
+      .multiply(turn(BACK, -side * (.55 * fold + .64 * up), root));
+    const b = turn(FWD, side * 1.82 * fold, knuckle.clone().applyMatrix4(a))
+      .multiply(a).multiply(turn(BACK, -side * (.83 * fold + .72 * up), knuckle));
+    M.push(a, b, b);
+  } else {
+    const [root, tip, claw] = T.map(q => point(...q, side)), along = tip.clone().sub(root).normalize();
+    // the thumb swings in the plane of the palm (up) or over the curled fingers (fold)
+    const a = turn(FWD, side * fold * 1.15, root).multiply(turn(BACK, side * (fold * .5 - up * .72), root)), hinge = along.clone().cross(BACK).normalize(); M.push(a); const b = a.clone().multiply(turn(hinge, -fold * .7, tip)); M.push(b, b.clone().multiply(turn(hinge, -fold * .3, claw)));
+  }
   for (const [c, L] of [[index, I], [outer, O]]) { const [a, b, z] = L.map(q => point(...q, side)), k = turn(BEND, c * 1.42, a), m = k.clone().multiply(turn(BEND, c * 1.62, b)); M.push(k, m, m.clone().multiply(turn(BEND, c * .5, z))); }
   return M;
 }
 
 /** Bends the points of one geometry. */
 export class Fingers {
-  constructor(geo, side, opt = {}) { this.bends = opt.bends; this.pos = geo.attributes.position; this.nor = geo.attributes.normal; this.side = side; this.p0 = opt.p0 || this.pos.array.slice(); this.n0 = opt.n0 || this.nor.array.slice(); this.part = opt.part || pieces(this.p0, geo.index.array, side, opt); this.was = [9, 9, 9]; this.on = []; this.part.forEach((k, i) => { if (k && k < 255) this.on.push(i); }); }
+  constructor(geo, side, opt = {}) { this.bends = opt.bends; this.thumb = opt.thumb; this.pos = geo.attributes.position; this.nor = geo.attributes.normal; this.side = side; this.p0 = opt.p0 || this.pos.array.slice(); this.n0 = opt.n0 || this.nor.array.slice(); this.part = opt.part || pieces(this.p0, geo.index.array, side, opt); this.was = [9, 9, 9]; this.on = []; this.part.forEach((k, i) => { if (k && k < 255) this.on.push(i); }); }
   set(curl) {
-    if (curl.every((c, i) => Math.abs(c - this.was[i]) < .004)) return false; this.was = [...curl]; const M = bend(curl, this.side, this.bends).map(m => m.elements), P = this.pos.array, N = this.nor.array, p = this.p0, n = this.n0;
+    if (curl.every((c, i) => Math.abs(c - this.was[i]) < .004)) return false; this.was = [...curl]; const M = bend(curl, this.side, this.bends, this.thumb).map(m => m.elements), P = this.pos.array, N = this.nor.array, p = this.p0, n = this.n0;
     for (const i of this.on) { const e = M[this.part[i]], o = i * 3, x = p[o], y = p[o + 1], z = p[o + 2], a = n[o], b = n[o + 1], c = n[o + 2]; for (let j = 0; j < 3; j++) { P[o + j] = e[j] * x + e[4 + j] * y + e[8 + j] * z + e[12 + j]; N[o + j] = e[j] * a + e[4 + j] * b + e[8 + j] * c; } }
     this.pos.needsUpdate = this.nor.needsUpdate = true; return true;
   }

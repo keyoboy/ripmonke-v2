@@ -14,7 +14,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Vector as V
+from mathutils import Quaternion, Vector as V
 from mathutils.bvhtree import BVHTree
 import numpy as np
 from PIL import Image
@@ -125,7 +125,7 @@ def round_ends(b, ends, fur=True):
                         boundary.remove(adj)
         loop = {v for e in ring for v in e.verts}
         centre = sum((v.co for v in loop), V()) / len(loop)
-        at, axis, radius = min(ends, key=lambda end: (centre - end[0]).length)
+        at, axis, radius, *patch_uv = min(ends, key=lambda end: (centre - end[0]).length)
         tip = at + axis * radius
         u = axis.orthogonal().normalized()
         t = axis.cross(u)
@@ -144,7 +144,9 @@ def round_ends(b, ends, fur=True):
                 # Project a patch of plush onto the joint instead of stretching
                 # one row of texels along the whole of the rounded cap.
                 for i, l in enumerate(cap.loops):
-                    if fur:
+                    if patch_uv:
+                        l[uv].uv = patch_uv[0](l.vert.co - at)
+                    elif fur:
                         q = (l.vert.co-at) * 1370
                         l[uv].uv = uv_at(335 + q.dot(u), 452 + q.dot(t))
                     else:
@@ -304,6 +306,11 @@ def arms(body, side, s):
     fingers(hand, side, s, w, wr, start)
 
 
+# The thumb emerges on the palm side (-back), with the pad facing the
+# fingers. Export the first two pivots for the rigid thumb pieces.
+THUMB = [(.037,-.023,-.020),(.069,-.064,-.029),(.097,-.077,-.039),(.127,-.075,-.040)]
+
+
 def fingers(hand, side, s, w, wr, start):
     # Resolve the continuous fingers by their Blender weights. Each phalanx
     # gets its own closed end, as required by the rigid curl and cutting code.
@@ -332,13 +339,17 @@ def fingers(hand, side, s, w, wr, start):
         b = hand.copy()
         bmesh.ops.delete(b, geom=[f for f in b.faces if f.material_index != i], context='FACES')
         if i == 0:
+            # Follow the palm's colour transition from the wrist to the thumb.
+            def palm_uv(d):
+                return uv_at(1355 + d.dot(X)*1550, 422 - d.dot(F)*3600)
             ends = [(w,-F,.036), (game_hand(.070,-.020,0),F,.023),
-                    (game_hand(.067,.021,-.005),F,.021), (game_hand(.038,-.015,-.024),-X,.022)]
+                    (game_hand(.067,.021,-.005),F,.021),
+                    (game_hand(.045,0,-.034),-B,.011,palm_uv)]
         else:
             # Put each finger along its game knuckles, retaining the section
             # and surface of the source, including its rounded fingertips.
             finger, j = divmod(i-1,3)
-            line = [[(.039,-.033,-.012),(.075,-.065,.011),(.096,-.081,.018),(.118,-.091,.020)],
+            line = [THUMB,
                     [(.069,-.021,0),(.112,-.022,.006),(.151,-.024,.009),(.177,-.026,.006)],
                     [(.066,.019,0),(.112,.018,.006),(.151,.020,.010),(.181,.024,.007)]][finger]
             u, v = [game_hand(*q) for q in line[j:j+2]]
@@ -349,6 +360,10 @@ def fingers(hand, side, s, w, wr, start):
             p, q = local(bone.head_local), local(bone.tail_local)
             axis = (v-u).normalized()
             rot = (q-p).normalized().rotation_difference(axis)
+            if finger == 0:
+                # Aligning the bone alone leaves the light pad facing out.
+                # Roll the cross section about its own axis on both hands.
+                rot = Quaternion(axis, s * 2.64) @ rot
             for pt in b.verts:
                 t = (pt.co-p).dot(q-p)/(q-p).length_squared
                 pt.co = u.lerp(v,t) + rot @ (pt.co-p.lerp(q,t))
@@ -447,16 +462,21 @@ for mesh in original['meshes']:
     else:
         moved = 0
         if part.startswith('Hand'):
-            # The thumb leaves this palm slightly lower than the old thumb.
-            # Move its metacarpal and enclose the tip in its new pad.
+            # Transfer the donor thumb to the new knuckles before fitting
+            # the bones. Preserve the thickness around its centre line.
             side = 1 if part == 'HandL' else -1
             forward = np.array([0,-.76,.65]) / np.hypot(.76,.65)
             back = np.array([0,.65,.76]) / np.hypot(.76,.65)
             f = (pos - [side*.31,-.2294,.155]) @ forward
             x = pos[:,0]*side - .31
-            thumb = np.clip((-x-.02)/.014,0,1) * np.clip((-.54*f-x+.022)/.015,0,1)
-            pos += thumb[:,None]*(.004*forward - .009*back)
-            pos[:,0] += side*.004*thumb
+            # The thumb separates from the index metacarpal at a diagonal.
+            # Keep the index fixed while blending the thumb base into the wrist.
+            thumb = np.clip((-x-.020)/.014,0,1) * np.clip((-x-.54*f-.002)/.007,0,1)
+            old = np.array([[.032,-.02,0], [.078,-.066,.012], [.092,-.083,.020]])
+            shift = np.array(THUMB[:3]) - old
+            delta = np.column_stack([np.interp(f, old[:,0], d) for d in shift.T])
+            axes = np.stack((forward, [side,0,0], back))
+            pos += thumb[:,None] * (delta @ axes)
             moved = int(np.count_nonzero(thumb))
         gap = .002
         for i, p in enumerate(pos):
@@ -478,4 +498,4 @@ for delta, normals in targets.values():
         assert np.abs(change).max() <= unit
         blob.extend(np.rint(change*32767/unit).astype('<i2').tobytes())
 (ASSETS / 'amethyst.bin').write_bytes(blob)
-(ASSETS / 'amethyst.json').write_text(json.dumps(dict(scale=original['scale'], meshes=meta, morph=morph),indent=1)+'\n')
+(ASSETS / 'amethyst.json').write_text(json.dumps(dict(scale=original['scale'], meshes=meta, morph=morph, thumb=THUMB[:2]),indent=1)+'\n')
