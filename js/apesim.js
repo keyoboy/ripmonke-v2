@@ -21,6 +21,7 @@ const RANGE = 10;                   // how far an ape strays from where it appea
 const HARM = new Set(['wound', 'dis', 'tear', 'slice', 'flap', 'item', 'smash', 'burst', 'pop', 'die']);
 export class ApeSim {
   constructor(phys, asset) { this.ward = () => false; /* is this player invincible? The moderators decide that on their website */
+    this.ice = () => false; /* is this player frozen? Then nothing hurts them either: without a head they would go limp, and move */
     this.phys = phys; this.asset = asset; this.apes = new Map(); this.selves = new Map(); this.nextId = 1; this.time = 0; this.still = false; // still: apes stand there and do nothing by themselves
    
     this.byCollider = new Map(); this.onop = () => {}; this.onfx = () => {}; this.players = () => [];
@@ -140,7 +141,7 @@ export class ApeSim {
 
   /** Applies an op to the model and the physics, and tells everyone about it. */
   op(a, op) {
-    if (a.owner !== undefined && HARM.has(op.t) && this.ward(a.owner)) return null; // nothing gets through to an invincible player, whatever it is
+    if (a.owner !== undefined && HARM.has(op.t) && (this.ward(a.owner) || this.ice(a.owner))) return null; // nothing gets through to an invincible player, whatever it is
     const m = a.model, b0 = op.b !== undefined ? m.body(op.b) : null;
     const oldC = b0 ? v3(b0.center) : null, rb0 = b0 && a.rb.get(op.b);
     const wasAlive = m.alive, r = m.apply(op); if (!r) return null;

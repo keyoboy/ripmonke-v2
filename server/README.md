@@ -1,6 +1,6 @@
 # Ripmonke server
 
-Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu or the OP menu and who is Gigamonk, Thragg or invincible, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
+Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu or the OP menu and who is Gigamonk, Thragg, invincible or frozen, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
 
 ## Put it online (about ten steps, once)
 
@@ -66,6 +66,17 @@ The **Smite** tab finds players by name: whoever is playing now, and whoever pla
 - Names under `MODERATORS` can't be smitten. Players from the Authorizer can.
 - Browser players can get round any ban by clearing their browser data. Players with the Quest app can't.
 
+## Freeze
+
+The **Freeze** tab finds players by name, like Smite. **Freeze** covers a player in frost, with icicles growing from whatever overhangs, and they can't move until somebody presses **Thaw**. It is no ban: they stay in the game.
+
+- It arrives within a second or two, and stays when they start the game again or go to another room. Players who are not playing freeze the next time they do.
+- They keep the pose they froze in. In the air they drop straight down first. In a round, a kart race or a mine cart they are taken out of it.
+- They can still look around and use the voice chat, but not the mod menu, the OP menu or the ban hammer.
+- Nobody can carry, pull, move or hurt them. Old injuries heal when it starts.
+- Whoever runs the room holds them still as well, so a changed game can't walk away.
+- Names under `MODERATORS` can't be frozen. Players from the Authorizer and invincible players can.
+
 ## Invincible mode
 
 The **Invincible mode** tab finds players by name, like Smite. **Make invincible** protects a player from everything in the game that hurts: hands, blades, spikes, bullets, slamming, the monster, the hound and the acid. That goes for moderators too, and the player can't hurt their own body either. Old injuries heal when it starts.
@@ -79,7 +90,7 @@ The **Invincible mode** tab finds players by name, like Smite. **Make invincible
 
 ## Active players
 
-A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk, Thragg, OP menu, Smite or Invincible mode tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban, a new body or invincibility arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
+A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk, Thragg, OP menu, Smite, Freeze or Invincible mode tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban, a new body, frost or invincibility arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
 
 ## Who used the mod menu
 
@@ -92,4 +103,4 @@ The website lists everybody who opened the menu in the game: name, moderator, al
 
 ## Try it here
 
-`npx wrangler@4 dev --port 8790` with a `.dev.vars` file that has the three secrets and `META_URL=http://127.0.0.1:8791`, then `node server/test/server.mjs http://localhost:8790 8791`. `server/test/op.mjs` (Thragg, the OP menu and the ban hammer) runs in the same way, on a server that was just started: one address may only log in 60 times an hour.
+`npx wrangler@4 dev --port 8790` with a `.dev.vars` file that has the three secrets and `META_URL=http://127.0.0.1:8791`, then `node server/test/server.mjs http://localhost:8790 8791`. `server/test/op.mjs` (Thragg, the OP menu and the ban hammer) and `server/test/frost.mjs` (Freeze) run in the same way, on a server that was just started: one address may only log in 60 times an hour.

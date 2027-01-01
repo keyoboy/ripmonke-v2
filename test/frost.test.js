@@ -1,0 +1,21 @@
+import test from 'node:test'; import assert from 'node:assert'; import { Vector3, Quaternion } from '../vendor/three.module.js';
+import { loadTestBodies } from './util.js'; import { Ape, GIGA } from '../js/ape.js'; import { mergeGeometry } from '../js/slice.js'; import { makeWorld } from '../js/physics.js'; import { ApeSim } from '../js/apesim.js'; import { Hands } from '../js/interact.js';
+import { drips, pin, settle, FREEZE } from '../js/frost.js'; import { packPose, readPose } from '../js/net.js';
+const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), Q = () => new Quaternion(), bodies = loadTestBodies();
+const pose = (x, y, f = {}) => Array.from(packPose({ p: V(x, y, 0), q: Q() }, [-.3, .3].map(d => ({ p: V(x + d, y - .2, -.3), q: Q() })), f));
+test('whoever runs the room holds a frozen player still, except for falling down', () => {
+  const P = { ice: true, iced: 0 }, a = pose(0, 5); assert.equal(pin(P, a, 100), a, 'a moment to get out of a round'); const t = FREEZE.grace + 1; pin(P, a, t);
+  const b = pin(P, pose(3, 6, { gripL: true }), t); assert.deepEqual(b, a); assert.ok(readPose(b) && !readPose(b).gripL); const c = pin(P, pose(2, 3), t); assert.equal(c[0], 0); assert.ok(Math.abs(c[1] - 3) < 1e-5 && Math.abs(c[8] - 2.8) < 1e-5 && Math.abs(c[15] - 2.8) < 1e-5); assert.ok(pin(P, pose(0, 5), t)[1] < 3.01, 'not up again');
+  P.ice = false; const d = pose(9, 9); assert.equal(pin(P, d, t), d); P.ice = true; P.iced = t; assert.equal(pin(P, d, t + 10), d, 'afresh'); });
+test('in the air they drop straight down and stand there', async () => {
+  const phys = await makeWorld(); phys.addBox(V(0, -1, 0), [9, 1, 9]); phys.step(1 / 72); const at = V(1, 4, 2); let v = 0; for (let i = 0; i < 72 * 3; i++) v = settle(at, v, 1 / 72, phys.cast); assert.ok(at.x === 1 && at.z === 2 && Math.abs(at.y - FREEZE.tall) < .02, String(at.y)); assert.equal(v, 0);
+  const low = V(0, .3, 0); settle(low, 0, 1 / 72, phys.cast); assert.equal(low.y, .3, 'crouching'); const w = V(0, 4, 0); v = 0; for (let i = 0; i < 300; i++) v = settle(w, v, 1 / 72, phys.cast, 2); assert.ok(w.y > 1.9 && w.y < 2.1, 'floats'); });
+test('icicles hang from undersides, with air below them, on every body', () => {
+  for (const shape of [0, 1, 2, GIGA, 4]) {
+    const a = new Ape(bodies, 5, 0, shape), P = [...a.bodies.values()].map(B => ({ part: B.part, ...(g => ({ pos: g.pos, nor: g.nor, idx: g.idx }))(mergeGeometry(B.meshes.filter(m => m.fur).map(m => m.geo))), c: B.center, p: V(...B.center), q: Q(), s: 1 })), L = drips(P, () => -.5); assert.ok(L.length > 20 && L.length < 90, `${shape}: ${L.length}`);
+    const on = new Set(L.map(o => P[o.k].part)); for (const k of ['Body', 'Head', 'HandL', 'HandR']) assert.ok(on.has(k), `${shape}: nothing on ${k}`); const level = drips(P.filter(B => /^Fore/.test(B.part)).map(B => ({ ...B, p: V(B.c[0] * 3, 1, 0), q: Q().setFromAxisAngle(V(1, 0, 0), -Math.PI / 2) })), () => 0); assert.ok(level.length >= 6, `${shape}: ${level.length} on arms held out`); assert.ok(L.every(o => o.len > .01 && o.len < .12 && o.r > 0 && o.at.every(Number.isFinite)));
+    for (const o of L) { const y = o.at[1] + P[o.k].c[1], x = o.at[0] + P[o.k].c[0], z = o.at[2] + P[o.k].c[2]; for (const B of P) for (let i = 0; i < B.pos.length; i += 3) if (Math.hypot(B.pos[i] - x, B.pos[i + 2] - z) < .008) assert.ok(B.pos[i + 1] > y - .036 || B.pos[i + 1] < y - o.len, `${shape}: through ${B.part}`); } const flat = drips(P, () => Math.min(...L.map(o => o.at[1] + P[o.k].c[1])) - .05); assert.ok(flat.length && flat.every(o => o.at[1] + P[o.k].c[1] - o.len > Math.min(...L.map(o => o.at[1] + P[o.k].c[1])) - .05), 'not into the ground');
+  } });
+test('nothing hurts or picks up a frozen player', async () => {
+  const phys = await makeWorld(), sim = new ApeSim(phys, bodies); sim.ice = id => id === 1; const H = new Hands(sim), h = H.add(0)[1], foe = sim.addSelf(1), me = sim.addSelf(0); h.take = .2; h.hurt = h.mod = true;
+  assert.equal(H.lifts(h, foe), false); assert.equal(H.can(h, [foe, 1]), false); for (const o of [{ t: 'tear', j: 1 }, { t: 'dis', j: 1 }, { t: 'smash', b: 1, id: 8 }, { t: 'wound', b: 0, p: [0, .2, 0], r: .02 }]) assert.equal(sim.op(foe, o), null, o.t); assert.ok(sim.op(me, { t: 'dis', j: 1 }), 'only them'); sim.ice = () => false; assert.equal(H.lifts(h, foe), true); });

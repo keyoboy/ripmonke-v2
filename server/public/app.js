@@ -3,7 +3,7 @@ let last = null, lastAsk = null, key = '', sure = null, all = null, tab = 'repor
 const say = t => { $('msg').textContent = t || ''; $('msg').hidden = !t; };
 const call = async (path, body) => { const r = await fetch('/mod/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }), o = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(o.error || 'Something went wrong'), { status: r.status }); return o; };
 const when = t => (t >= all?.forever ? 'a moderator lifts it' : new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })), endless = t => !!t && t >= all?.forever;
-const act = (label, path, body, cls = 'quiet', ask) => { const b = el('button', cls, label), id = path + JSON.stringify(body); b.onclick = async () => { if (ask && sure !== id) { sure = id; b.textContent = ask; return; } sure = null; try { await call(path, body); await load(); if (['smite', 'ward', 'giga', 'thragg', 'op'].includes(path)) setTimeout(load, 1200); } catch (e) { say(e.message); } }; return b; };
+const act = (label, path, body, cls = 'quiet', ask) => { const b = el('button', cls, label), id = path + JSON.stringify(body); b.onclick = async () => { if (ask && sure !== id) { sure = id; b.textContent = ask; return; } sure = null; try { await call(path, body); await load(); if (['smite', 'ward', 'giga', 'thragg', 'op', 'frost'].includes(path)) setTimeout(load, 1200); } catch (e) { say(e.message); } }; return b; };
 const fill = (ul, list, none, f) => ul.replaceChildren(...(list.length ? list.map(f) : [el('li', 'none', none)]));
 function report(r) {
   const li = el('li'); li.append(el('strong', '', r.name)); if (r.until) li.append(el('span', 'tag', 'Banned until ' + when(r.until))); li.append(el('p', '', `${r.reason[0] + r.reason.slice(1).toLowerCase()}. Reported by ${r.byName}, ${when(r.at)}`)); const a = el('div', 'acts');
@@ -34,11 +34,15 @@ function giant(p) {
 const PICKS = {
   thragg: { has: 'thragg-has', who: 'thragg-who', title: 'thragg-title', pick: 'thragg-pick', since: 'Thragg since', soon: 'Turning into Thragg now.', next: 'Turns into Thragg the next time they play.', off: 'Change back', ending: 'Changing back now.', ended: 'Is an ape again the next time they play.', on: 'Turn into Thragg', keep: 'Keep Thragg', none: 'Nobody is Thragg yet.' },
   op: { has: 'op-has', who: 'op-who', title: 'op-title', pick: 'op-pick', since: 'Has it since', soon: 'Getting it now.', next: 'Gets it the next time they play.', off: 'Take it away', ending: 'Losing it now.', ended: 'Has it no more the next time they play.', on: 'Give OP menu', keep: 'Let them keep it', none: 'Nobody has it yet.' },
+  frost: { has: 'frost-has', who: 'frost-who', title: 'frost-title', pick: 'frost-pick', since: 'Frozen since', soon: 'Freezing now.', next: 'Freezes the next time they play.', off: 'Thaw', ending: 'Thawing now.', ended: 'Can move again the next time they play.', on: 'Freeze', keep: 'Keep frozen', none: 'Nobody is frozen.', spare: "Moderators can't be frozen." },
   ward: { has: 'wards', who: 'who', title: 'pick-title', pick: 'pick', since: 'Invincible since', soon: 'Becoming invincible now.', next: 'Is invincible the next time they play.', off: 'Turn off', ending: 'Turning off now.', ended: 'Can be hurt again the next time they play.', on: 'Make invincible', keep: 'Keep invincible', none: 'Nobody is invincible.' },
 };
+/** Always a moderator, by Meta name? */
+const boss = p => !!p.meta && (all.mods || []).some(m => m.toLowerCase() === (p.name || '').toLowerCase());
 /** Somebody a moderator can choose that for, or chose it for. */
 const given = kind => p => {
   const W = PICKS[kind], li = el('li'), a = el('div', 'acts'), slow = ' That can take up to 2 minutes.'; li.append(el('strong', '', p.name || 'MONKE'), el('span', p.meta ? 'tag ok' : 'tag plain', p.meta ? 'Name confirmed by Meta' : 'Browser player')); const say = t => li.append(el('p', '', t));
+  if (W.spare && !p.want && boss(p)) { say(W.spare); return li; }
   if (p.want) { say(p.got ? `${W.since} ${when(p.at)}. ${p.here ? 'Playing now.' : 'Not playing right now.'}` : p.here ? W.soon + slow : W.next); a.append(act(W.off, kind, { pid: p.pid, on: false })); }
   else { if (p.got) say(p.here ? W.ending + slow : W.ended); else if (p.seen) say(`Last played ${when(p.seen)}`); a.append(act(p.got ? W.keep : W.on, kind, { pid: p.pid, on: true }, p.got ? 'quiet' : 'go')); }
   li.append(a); return li;
@@ -59,7 +63,7 @@ function giants() {
 }
 /** Somebody the lightning can hit. */
 function foe(p) {
-  const li = el('li'), mod = p.meta && (all.mods || []).some(m => m.toLowerCase() === (p.name || '').toLowerCase()); li.append(el('strong', '', p.name || 'MONKE'), el('span', p.meta ? 'tag ok' : 'tag plain', mod ? 'Moderator' : p.meta ? 'Name confirmed by Meta' : 'Browser player'));
+  const li = el('li'), mod = boss(p); li.append(el('strong', '', p.name || 'MONKE'), el('span', p.meta ? 'tag ok' : 'tag plain', mod ? 'Moderator' : p.meta ? 'Name confirmed by Meta' : 'Browser player'));
   li.append(el('p', '', mod ? "Moderators can't be smitten." : p.seen ? `Last played ${when(p.seen)}. The lightning hits them if they play again within a day.` : 'Playing now.')); if (mod) return li; const a = el('div', 'acts'); a.append(act('Smite', 'smite', { pid: p.pid }, 'bolt', 'Press again to smite')); li.append(a); return li;
 }
 /** Somebody it did hit, or will as soon as their game is running. */
@@ -73,7 +77,7 @@ function foes() {
   $('found-title').textContent = q ? 'Found' : 'Playing now'; fill($('found'), [...now, ...was], q ? 'Nobody with that name played in the last 7 days.' : 'Nobody is playing right now. You can still search for players from the last 7 days.', foe); fill($('smitten'), S, 'Nobody is smitten.', hit);
 }
 /** Is a change still on its way to a player who is playing? */
-const KIND = { gigamonk: 'giga', thragg: 'thragg', op: 'op', invincible: 'ward' }, underway = () => KIND[tab] ? (all?.[KIND[tab]] || []).some(p => p.here && p.want !== p.got) : tab === 'smite' && (all?.smites || []).some(p => !p.hit && Date.now() - p.at < 15e4);
+const KIND = { gigamonk: 'giga', thragg: 'thragg', op: 'op', freeze: 'frost', invincible: 'ward' }, underway = () => KIND[tab] ? (all?.[KIND[tab]] || []).some(p => p.here && p.want !== p.got) : tab === 'smite' && (all?.smites || []).some(p => !p.hit && Date.now() - p.at < 15e4);
 async function load() {
   try {
     const s = await call((KIND[tab] || tab === 'smite') && Date.now() - used < 3e5 ? 'watch' : 'state'), fresh = s.reports.filter(r => !r.done), may = s.access || [], asks = may.filter(a => a.state === 'ask'); all = s; key = s.push; $('login').hidden = true; $('desk').hidden = $('tools').hidden = $('tabs').hidden = false; for (const [id, n] of [['n', fresh.length], ['an', asks.length]]) { $(id).textContent = n; $(id).hidden = !n; } $('live').firstElementChild.textContent = s.playing ?? 0; $('live').lastElementChild.textContent = s.playing === 1 ? 'player right now' : 'players right now'; document.title = (fresh.length + asks.length ? `(${fresh.length + asks.length}) ` : '') + plain;
@@ -83,7 +87,7 @@ async function load() {
   } catch (e) { if (e.status === 401) { $('desk').hidden = $('tools').hidden = $('tabs').hidden = true; $('login').hidden = e.message === 'setup'; if (e.message === 'setup') say('Almost ready. Add a MOD_PASSWORD secret in Cloudflare, then reload this page.'); } else say('No connection. Trying again soon.'); }
 }
 // ---- the tabs
-const TABS = ['reports', 'authorizer', 'gigamonk', 'thragg', 'op', 'smite', 'invincible'], show = t => { t = TABS.includes(t) ? t : TABS[0]; tab = t; used = Date.now(); for (const k of TABS) { const on = k === t, b = $('t-' + k); $(k).hidden = !on; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on) b.scrollIntoView?.({ block: 'nearest' }); } sure = null; };
+const TABS = ['reports', 'authorizer', 'gigamonk', 'thragg', 'op', 'smite', 'freeze', 'invincible'], show = t => { t = TABS.includes(t) ? t : TABS[0]; tab = t; used = Date.now(); for (const k of TABS) { const on = k === t, b = $('t-' + k); $(k).hidden = !on; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on) b.scrollIntoView?.({ block: 'nearest' }); } sure = null; };
 for (const t of TABS) $('t-' + t).onclick = () => { history.replaceState(null, '', '#' + t); show(t); if (all) load(); };
 $('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const i = TABS.findIndex(t => $('t-' + t) === document.activeElement), b = $('t-' + TABS[(i + d + TABS.length) % TABS.length]); b.focus(); b.click(); };
 addEventListener('hashchange', () => show(location.hash.slice(1))); show(location.hash.slice(1));

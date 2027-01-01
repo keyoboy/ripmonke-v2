@@ -3,8 +3,8 @@ import { DurableObject } from 'cloudflare:workers';
 const DAY = 864e5, CARD = 2 * 36e5, TOKEN = DAY / 2, KEEP = 90 * DAY, REPORTS_A_DAY = 5, HERE = 5 * 6e4;
 const WATCHED = 45000, CROWD = 30; // while a moderator uses the Gigamonk or the Smite tab, games ask more often, as long as not too many are playing
 const LINES = 3000; // so many games can keep a line open, see fetch() in Book
-/** What moderators can choose for a player on the website: two bodies, of which a player has one at a time, that nothing can hurt them, and the OP menu. Every one is a table. want: what they chose, got: what the player's game was told last. */
-const GIFTS = ['giga', 'thragg', 'ward', 'op'], BODIES = ['giga', 'thragg'];
+/** What moderators can choose for a player on the website: two bodies, of which a player has one at a time, that nothing can hurt them, the OP menu, and frost: they are frozen and can't move. Every one is a table. want: what they chose, got: what the player's game was told last. */
+const GIFTS = ['giga', 'thragg', 'ward', 'op', 'frost'], BODIES = ['giga', 'thragg'];
 const FOREVER = Date.UTC(2100, 0); // the ban hammer: until a moderator lifts it
 const REASONS = ['BULLYING', 'HATEFUL NAME', 'CHEATING', 'OTHER'];
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -72,6 +72,7 @@ export class Book extends DurableObject {
   got(t, pid) { const on = this.has(t, pid); if (on) this.q(`UPDATE ${t} SET got = 1 WHERE pid = ? AND got = 0`, pid); else this.q(`DELETE FROM ${t} WHERE pid = ?`, pid); return on; }
   /** What a moderator chose for this player. */
   choose(t, pid, on) {
+    if (t === 'frost' && on === true && this.rank(pid) === 1) return { status: 403, body: { error: "Moderators can't be frozen" } };
     const now = Date.now(); if (on === true && BODIES.includes(t)) for (const o of BODIES) if (o !== t && this.has(o, pid)) this.choose(o, pid, false); if (on !== true) { this.q(`DELETE FROM ${t} WHERE pid = ? AND got = 0`, pid); this.q(`UPDATE ${t} SET want = 0, at = ? WHERE pid = ? AND want = 1`, now, pid); }
     else { if (!this.q('SELECT pid FROM players WHERE pid = ?', pid).length) return { status: 404, body: { error: 'That player is not there any more' } }; this.q(`INSERT INTO ${t} VALUES (?, 1, 0, ?) ON CONFLICT(pid) DO UPDATE SET want = 1, at = excluded.at WHERE want = 0`, pid, now); }
     this.tell(pid, 'news'); return { body: { ok: true } };
@@ -116,8 +117,8 @@ export class Book extends DurableObject {
     const aid = meta ? pid : typeof b.key === 'string' && /^[\w-]{20,80}$/.test(b.key) ? 'k' + (await this.hash('k' + b.key)).slice(0, 22) : old?.a || '';
     const now = Date.now(), called = meta ? name : text(b.name, 12); this.q('INSERT INTO players VALUES (?, ?, ?, ?) ON CONFLICT(pid) DO UPDATE SET name = excluded.name, seen = excluded.seen', pid, called, meta ? 1 : 0, now); this.q('UPDATE access SET seen = ?, name = ?, pid = ? WHERE aid = ?', now, called, pid, aid);
     const token = await this.sign('token', { p: pid, a: aid, m: meta ? 1 : 0, e: meta && old && !b.meta ? old.e : now + TOKEN }), ban = this.verdict(pid), mod = !!this.rank(pid, aid);
-    if (ban) return { pid, token, ban }; const G = Object.fromEntries(GIFTS.map(t => [t, this.got(t, pid)])); // on the card, g: 1 Gigamonk, 2 Thragg. i: invincible. o: has the OP menu
-    return { pid, token, name: meta ? name : '', mod, ...G, ask: this.asked(aid)?.state || '', last: this.last(aid), code: this.asked(aid)?.state === 'ask' ? this.code(aid) : '', card: await this.sign('card', { p: pid, n: meta ? name : '', m: mod ? 1 : 0, g: G.giga ? 1 : G.thragg ? 2 : 0, i: G.ward ? 1 : 0, o: G.op ? 1 : 0, pub: typeof b.pub === 'string' && /^[\w-]{87}$/.test(b.pub) ? b.pub : '', e: now + CARD }) };
+    if (ban) return { pid, token, ban }; const G = Object.fromEntries(GIFTS.map(t => [t, this.got(t, pid)])); // on the card, g: 1 Gigamonk, 2 Thragg. i: invincible. o: has the OP menu. f: frozen
+    return { pid, token, name: meta ? name : '', mod, ...G, ask: this.asked(aid)?.state || '', last: this.last(aid), code: this.asked(aid)?.state === 'ask' ? this.code(aid) : '', card: await this.sign('card', { p: pid, n: meta ? name : '', m: mod ? 1 : 0, g: G.giga ? 1 : G.thragg ? 2 : 0, i: G.ward ? 1 : 0, o: G.op ? 1 : 0, f: G.frost ? 1 : 0, pub: typeof b.pub === 'string' && /^[\w-]{87}$/.test(b.pub) ? b.pub : '', e: now + CARD }) };
   }
   // ---- the line. A game that is being played keeps it open, so that a ban, lightning or the end of either arrives at once. It costs next to nothing: Cloudflare puts this object to sleep and keeps the lines open meanwhile
   /** The first message has to be the player's token. After that only the server talks, one word at a time: free, banned or smitten, or news when a moderator changed something else. The game then asks for the details with session(). */
@@ -130,8 +131,8 @@ export class Book extends DurableObject {
   webSocketError() { /* the game calls again */ }
   fate(pid) { const b = this.ban(pid); return b?.smite ? 'smitten' : b ? 'banned' : 'free'; }
   tell(pid, word = this.fate(pid)) { for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.p === pid) try { w.send(word); } catch { /* it just closed */ } }
-  /** Am I banned, and is anybody in my room? struck: who of them because of lightning. off: which of `mods` may not use the menu any more. deop: which of `ops` not the OP menu. */
-  async check(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'log in' } }; const some = a => (Array.isArray(a) ? a : []).filter(p => typeof p === 'string' && p.length < 40).slice(0, 20); return { ban: this.verdict(me.p), ...this.gifts(me.p), gone: some(b.pids).filter(p => this.ban(p)), struck: some(b.pids).filter(p => this.ban(p)?.smite), off: some(b.mods).filter(p => !this.rank(p) && !this.q("SELECT aid FROM access WHERE pid = ? AND state = 'yes'", p).length), deop: some(b.ops).filter(p => !this.has('op', p)) }; }
+  /** Am I banned, and is anybody in my room? struck: who of them because of lightning. off: which of `mods` may not use the menu any more. deop: which of `ops` not the OP menu. cold: who of them is frozen. */
+  async check(b) { const me = await this.read('token', b.token); if (!me) return { status: 401, body: { error: 'log in' } }; const some = a => (Array.isArray(a) ? a : []).filter(p => typeof p === 'string' && p.length < 40).slice(0, 20); return { ban: this.verdict(me.p), ...this.gifts(me.p), gone: some(b.pids).filter(p => this.ban(p)), struck: some(b.pids).filter(p => this.ban(p)?.smite), off: some(b.mods).filter(p => !this.rank(p) && !this.q("SELECT aid FROM access WHERE pid = ? AND state = 'yes'", p).length), deop: some(b.ops).filter(p => !this.has('op', p)), cold: some(b.pids).filter(p => this.has('frost', p)) }; }
   /** Which row of the Authorizer belongs to this login. */
   aid(me) { return me.a || (me.m ? me.p : ''); }
   /** A game that is being played says so every two minutes, and hears how many others do and what the moderators decided about it. soon: ask again in ten seconds, because a moderator is looking. */
@@ -164,7 +165,7 @@ export class Book extends DurableObject {
   /** Somebody with the OP menu touched a player with the ban hammer. That ban has no end: a moderator has to lift it on the website. The server decides whether they may do that, not the game. */
   async hammer(b) {
     const me = await this.read('token', b.token), t = await this.read('card', b.card, DAY), no = (status, error) => ({ status, body: { error } }); if (!me) return no(401, 'START THE GAME AGAIN'); if (!t) return no(400, 'THAT PLAYER IS UNKNOWN'); if (t.p === me.p) return no(400, "YOU CAN'T BAN YOURSELF");
-    if (this.ban(me.p) || !this.has('op', me.p)) return no(403, 'YOU HAVE NO OP MENU ANY MORE'); if (this.rank(t.p) === 1) return no(403, "MODERATORS CAN'T BE BANNED"); if (this.has('ward', t.p)) return no(403, 'THEY ARE INVINCIBLE'); if (this.many('b' + me.p, 60, 36e5)) return no(429, 'TOO MANY BANS. WAIT A WHILE');
+    if (this.ban(me.p) || !this.has('op', me.p)) return no(403, 'YOU HAVE NO OP MENU ANY MORE'); if (this.has('frost', me.p)) return no(403, 'YOU ARE FROZEN'); if (this.rank(t.p) === 1) return no(403, "MODERATORS CAN'T BE BANNED"); if (this.has('ward', t.p)) return no(403, 'THEY ARE INVINCIBLE'); if (this.many('b' + me.p, 60, 36e5)) return no(429, 'TOO MANY BANS. WAIT A WHILE');
     if (!this.q('SELECT pid FROM players WHERE pid = ?', t.p).length) this.q('INSERT INTO players VALUES (?, ?, ?, ?)', t.p, t.n || text(b.name, 12), t.n ? 1 : 0, Date.now()); this.q('DELETE FROM here WHERE pid = ?', t.p); this.setBan(t.p, Infinity, 'BAN HAMMER', me.p); return { ok: true };
   }
   /** by: moderator, reports, or whoever swung the ban hammer. */

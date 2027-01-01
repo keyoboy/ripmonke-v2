@@ -256,6 +256,8 @@ The ban hammer from the OP menu bans a player until a moderator lifts it.
 
 On the moderator website, under **Smite**, a moderator can look up any player by name and hit them with a giant lightning bolt. Everybody on the same map sees it. The player's game freezes and they are banned for a day, until a moderator presses **Lift ban**. The code is in `js/storm.js`.
 
+Under **Freeze** a moderator can freeze any player: frost covers them, icicles grow from their chin, arms and hands, and they can't move until somebody presses **Thaw**. They can still look around and talk, and nobody can move or hurt them. It is no ban. The code is in `js/frost.js`; `test/e2e/frost.cjs` and, for headsets, `test/e2e/frostvr.cjs` try it out.
+
 Names from Meta, the scanner, reports and bans need the server in `server/` (see its README) and its address in `js/config.js`. Without it the game and friend codes still work, but the scanner lets nobody in.
 
 ## Store app

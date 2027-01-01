@@ -8,6 +8,7 @@
 <button role="tab" id="t-thragg" aria-controls="thragg" aria-selected="false" tabindex="-1">Thragg</button>
 <button role="tab" id="t-op" aria-controls="op" aria-selected="false" tabindex="-1">OP menu</button>
 <button role="tab" id="t-smite" aria-controls="smite" aria-selected="false" tabindex="-1">Smite</button>
+<button role="tab" id="t-freeze" aria-controls="freeze" aria-selected="false" tabindex="-1">Freeze</button>
 <button role="tab" id="t-invincible" aria-controls="invincible" aria-selected="false" tabindex="-1">Invincible mode</button>
 </div>
 <header><h1>Ripmonke <span>Moderator Notifier</span></h1><div id="tools" hidden><button id="bell">Turn on notices</button><button id="out" class="quiet">Log out</button></div></header>
@@ -54,6 +55,12 @@
 <div id="hunt"><label for="prey">Player's name</label><input id="prey" type="search" autocomplete="off" placeholder="Name"></div>
 <h2 id="found-title">Playing now</h2><ul id="found"></ul>
 <h2>Smitten</h2><ul id="smitten"></ul>
+</section>
+<section id="freeze" role="tabpanel" aria-labelledby="t-freeze" hidden>
+<div class="intro"><img src="freeze.webp" width="132" height="168" alt="An ape covered in frost, with icicles hanging from its chin and arms"><p class="hint">Pick a player and they freeze where they are. Frost covers them and icicles grow on them, and everybody in their game sees it. They can't move, and nobody can move or hurt them. They can still look around and talk. It lasts until you thaw them, even after they restart the game.</p></div>
+<h2>Frozen</h2><ul id="frost-has"></ul>
+<div class="finder"><label for="frost-who">Player's name</label><input id="frost-who" type="search" autocomplete="off" placeholder="Name"></div>
+<h2 id="frost-title">Playing now</h2><ul id="frost-pick"></ul>
 </section>
 <section id="invincible" role="tabpanel" aria-labelledby="t-invincible" hidden>
 <div class="intro"><img src="invincible.webp" width="132" height="168" alt="An ape hits an invincible ape and its hand explodes"><p class="hint">Pick a player and nothing in the game can hurt them: no players, no moderators, no monsters, no acid. Whoever hits them loses the hand they hit with. It stays on until you turn it off, even after they restart the game.</p></div>

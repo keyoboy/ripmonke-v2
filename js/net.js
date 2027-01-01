@@ -1,5 +1,6 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
 export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 31, WEAR = 0x7fffffff /* 24 bits of clothes, 4 of colour, 3 of a moderator's badge */, PLAIN = 0xfffffff, NAME = 20;
+import { pin } from './frost.js';
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
@@ -34,13 +35,15 @@ const CUBE = 150, BODY = 10;
 export function packBodies(list) { const b = new Int16Array(list.length * BODY), c = v => Math.max(-4, Math.min(3, Math.round(v / CUBE))), f = (v, k) => Math.max(-32767, Math.min(32767, Math.round(v * k))); list.forEach(({ a, b: n, p, q }, i) => { const [x, y, z] = [c(p.x), c(p.y), c(p.z)]; b.set([a, n, (x + 4) + (y + 4) * 8 + (z + 4) * 64, f(p.x - x * CUBE, 400), f(p.y - y * CUBE, 400), f(p.z - z * CUBE, 400), f(q.x, 32767), f(q.y, 32767), f(q.z, 32767), f(q.w, 32767)], i * BODY); }); return b.buffer; }
 export function readBodies(buf) { if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength); if (!(buf instanceof ArrayBuffer) || buf.byteLength % (BODY * 2)) return []; const b = new Int16Array(buf), out = []; for (let i = 0; i < b.length; i += BODY) { const k = b[i + 2] & 511, c = [k & 7, k >> 3 & 7, k >> 6].map(v => (v - 4) * CUBE); out.push({ a: b[i], b: b[i + 1], p: c.map((v, j) => v + b[i + 3 + j] / 400), q: [b[i + 6] / 32767, b[i + 7] / 32767, b[i + 8] / 32767, b[i + 9] / 32767] }); } return out; }
 
+/** What a frozen player can't ask for. */
+const THAWED = new Set(['spawn', 'heal', 'admin', 'shoot', 'pull', 'hammer', 'clear', 'go', 'noise', 'start', 'cave', 'kart']);
 const dressed = P => (P.mod ? P.worn : P.worn & PLAIN); // only moderators wear a badge
 const roomId = (code, room) => (room ? `${PREFIX}public-${PROTO}-${room}` : PREFIX + code);
 const ERR = { 'peer-unavailable': 'NO ROOM WITH THAT CODE', network: "CAN'T REACH THE CODE SERVER", 'server-error': "CAN'T REACH THE CODE SERVER", 'browser-incompatible': "THIS BROWSER CAN'T DO MULTIPLAYER" };
 
 export class Net {
   /** gate(card): what a player's card says, or null; leave it out to let everybody in. blocked(): why you can't play online. hooks: changed(), joined(id,name), left(id), pose(id,pose), spawn(id), clear(id), welcome(), msg(m), state() */
-  constructor(hooks, { name, device, bans, Peer, options = {} }) { Object.assign(this, { hooks, name, device, bans, Peer, options, role: 'solo', code: '', message: '', bad: false, peers: new Map(), roster: new Map(), me: 0, nextId: 1, room: 0, worn: 0, card: '', pid: '', gate: null, prove: null, patience: 6000, blocked: () => '' }); }
+  constructor(hooks, { name, device, bans, Peer, options = {} }) { Object.assign(this, { hooks, name, device, bans, Peer, options, role: 'solo', code: '', message: '', bad: false, peers: new Map(), roster: new Map(), me: 0, nextId: 1, room: 0, worn: 0, ice: false /* you are frozen */, card: '', pid: '', gate: null, prove: null, patience: 6000, blocked: () => '' }); }
   get limit() { return this.room ? MAX_PUBLIC : MAX_PLAYERS; }
   /** What you wear, as bits, and your colour from bit 24 on. */
   wear(w) { this.worn = w & WEAR; if (this.role === 'host') this.sendRoster(); else this.send({ t: 'wear', w: this.worn }); }
@@ -53,7 +56,7 @@ export class Net {
   }
   say(m, bad = false) { this.message = m; this.bad = bad; this.hooks.changed?.(); }
   others() { return [...(this.role === 'host' ? this.peers : this.roster).values()].filter(p => p.id !== this.me).map(p => ({ id: p.id, name: p.name })); }
-  everyone() { if (this.role === 'client') return [...this.roster.values()].map(p => ({ ...p, host: p.id === 0 })); return [{ id: 0, name: this.name, worn: this.worn, card: this.card, host: this.role === 'host', peer: this.role === 'host' ? this.peer?.id : '' }, ...[...this.peers.values()].map(p => ({ id: p.id, name: p.name, worn: dressed(p), card: p.card, peer: p.c.peer }))]; }
+  everyone() { if (this.role === 'client') return [...this.roster.values()].map(p => ({ ...p, host: p.id === 0 })); return [{ id: 0, name: this.name, worn: this.worn, ice: this.ice, card: this.card, host: this.role === 'host', peer: this.role === 'host' ? this.peer?.id : '' }, ...[...this.peers.values()].map(p => ({ id: p.id, name: p.name, worn: dressed(p), ice: !!p.ice, card: p.card, peer: p.c.peer }))]; }
 
   refused() { const why = this.blocked(); if (why) this.say(why, true); return !!why; }
   /** Goes into the first public lobby with space. The first player there runs it for the others. */
@@ -81,10 +84,10 @@ export class Net {
         if (m.v !== PROTO) return refuse('full', { why: 'DIFFERENT VERSION. BOTH RELOAD THE PAGE' }); const ban = this.bans.check(m.dev); if (ban) return refuse('banned', { days: ban.days, reason: ban.reason });
         asked = true; const id = this.gate ? await this.gate(m.card, ask) : {}; if (!c.open || this.role !== 'host') return; if (!id) return refuse('barred');
         if (this.peers.size >= this.limit - 1) return refuse('full', { why: 'ROOM IS FULL' });
-        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, suit: id.g | 0 /* 1: the moderators turned them into Gigamonk, 2: Thragg */, ward: !!id.i /* invincible */, op: !!id.o /* has the OP menu */, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
+        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, suit: id.g | 0 /* 1: the moderators turned them into Gigamonk, 2: Thragg */, ward: !!id.i /* invincible */, op: !!id.o /* has the OP menu */, ice: !!id.f /* frozen */, iced: now, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
         c.send({ t: 'welcome', id: P.id, ...this.hooks.state() }); this.sendRoster(); this.hooks.joined?.(P.id, P.name); this.say(`${P.name} JOINED`); return;
       }
-      if (!this.peers.has(P.id)) return; P.heard = now;
+      if (!this.peers.has(P.id)) return; P.heard = now; if (P.ice && THAWED.has(m.t)) return; if (m.t === 'pose' && readPose(m.d)) m.d = pin(P, m.d, now);
       if (m.t === 'pose') { const p = readPose(m.d); if (p) { if (p.bar && !P.mod) { p.bar = false; m.d[22] &= ~BAR; } /* only moderators wear it */ if (!P.mod && (p.gunL || p.gunR)) { p.gunL = p.gunR = false; m.d[22] &= ~1536; } if (!P.op) for (const i of [0, 1]) if ((p.held[i] & 15) === HAMMER) p.held[i] = m.d[26 + i] = 0; P.pose = m.d; this.hooks.pose?.(P.id, p); } }
       else if (m.t === 'spawn') { if (now - (P.spawned || 0) > 700) { P.spawned = now; this.hooks.spawn?.(P.id); } }
       else if (m.t === 'heal') { if (now - (P.healed || 0) > 400) { P.healed = now; this.hooks.heal?.(P.id); } }
@@ -97,7 +100,7 @@ export class Net {
         if (!this.gate || typeof m.card !== 'string' || m.card.length > 700) return; P.fresh = m.card; if (P.reading) return; P.reading = true;
         while (P.fresh && this.peers.has(P.id)) {
           const card = P.fresh; P.fresh = ''; const o = await this.gate(card, ask); if (!this.peers.has(P.id)) return;
-          if (o && o.p === P.pid) { const { mod, suit, ward, op } = P; P.card = card; P.mod = !!o.m; P.suit = o.g | 0; P.ward = !!o.i; P.op = !!o.o; this.sendRoster(); if (mod && !P.mod) this.hooks.demoted?.(P.id); if (suit !== P.suit) this.hooks.suited?.(P.id); if (P.ward && !ward) this.hooks.warded?.(P.id); if (op && !P.op) this.hooks.deopped?.(P.id); }
+          if (o && o.p === P.pid) { const { mod, suit, ward, op } = P; P.card = card; P.mod = !!o.m; P.suit = o.g | 0; P.ward = !!o.i; P.op = !!o.o; this.sendRoster(); if (mod && !P.mod) this.hooks.demoted?.(P.id); if (suit !== P.suit) this.hooks.suited?.(P.id); if (P.ward && !ward) this.hooks.warded?.(P.id); if (op && !P.op) this.hooks.deopped?.(P.id); this.freeze(P, !!o.f); }
           await new Promise(r => setTimeout(r, 2000));
         } P.reading = false;
       }
@@ -109,7 +112,7 @@ export class Net {
     const gone = () => { clearTimeout(timer); if (P && this.peers.delete(P.id)) { this.hooks.left?.(P.id); this.sendRoster(); this.say(`${P.name} LEFT`); } };
     c.on('close', gone); c.on('error', gone);
   }
-  sendRoster() { this.cast({ t: 'roster', list: this.everyone().map(p => [p.id, p.name, p.worn, p.card || '', p.peer || '']) }); for (const P of this.peers.values()) this.hooks.wear?.(P.id, dressed(P)); }
+  sendRoster() { this.cast({ t: 'roster', list: this.everyone().map(p => [p.id, p.name, p.worn, p.card || '', p.peer || '', p.ice ? 1 : 0]) }); for (const P of this.peers.values()) this.hooks.wear?.(P.id, dressed(P)); }
   kick(id, reason, days) { const P = this.role === 'host' && this.peers.get(id); if (!P) return false; reason = cleanText(reason, 40); if (days) this.bans.add(P.dev, days, reason); try { P.c.send({ t: days ? 'banned' : 'kicked', days, reason }); } catch { /* gone */ } this.peers.delete(id); setTimeout(() => P.c.close(), 400); this.hooks.left?.(id); this.sendRoster(); return true; }
   /** Players the server has banned have to go. */
   expel(pids) { for (const P of [...this.peers.values()]) if (P.pid && pids.includes(P.pid)) { try { P.c.send({ t: 'barred' }); } catch { /* gone */ } this.peers.delete(P.id); setTimeout(() => P.c.close(), 400); this.hooks.left?.(P.id); this.sendRoster(); } }
@@ -117,6 +120,9 @@ export class Net {
   demote(pids) { for (const P of this.peers.values()) if (P.mod && pids.includes(P.pid)) { P.mod = false; this.sendRoster(); this.hooks.demoted?.(P.id); } }
   /** Players who may not use the OP menu any more. */
   deop(pids) { for (const P of this.peers.values()) if (P.op && pids.includes(P.pid)) { P.op = false; this.hooks.deopped?.(P.id); } }
+  freeze(P, on) { if (!!P.ice === on) return; P.ice = on; P.iced = Date.now(); P.still = null; this.sendRoster(); this.hooks.iced?.(P.id, on); }
+  /** Host only. pids: who of the players here is frozen, as the server says. */
+  chill(pids) { for (const P of this.peers.values()) if (P.pid) this.freeze(P, pids.includes(P.pid)); }
   /** Host only: a message for one player. */
   tell(id, m) { try { this.peers.get(id)?.c.send(m); } catch { /* closing */ } }
   cast(m, lossy) { for (const P of this.peers.values()) { if (lossy && (P.c.dataChannel?.bufferedAmount || 0) > 60000) continue; try { P.c.send(m); } catch { /* closing */ } } }
@@ -136,7 +142,7 @@ export class Net {
         if (m.t === 'barred') { end('THIS ROOM COULD NOT CONFIRM YOUR ACCOUNT', true, this.role === 'busy' && 'barred'); this.hooks.barred?.(); return; }
         if (m.t === 'welcome') { clearTimeout(timer); this.role = 'client'; this.code = code; this.me = m.id; this.say('JOINED!'); this.hooks.welcome?.(m); if (this.card !== shown) this.send({ t: 'card', card: this.card }); }
         else if (m.t === 'kicked') end('YOU WERE KICKED' + (why ? ': ' + why : '')); else if (m.t === 'banned') end(`BANNED FOR ${m.days | 0} DAY${m.days === 1 ? '' : 'S'}` + (why ? ': ' + why : ''), true, this.role === 'busy' && 'banned'); else if (m.t === 'full') end(cleanText(m.why, 40) || 'ROOM IS FULL', true, 'full');
-        else if (m.t === 'roster' && Array.isArray(m.list)) { const was = this.roster; this.roster = new Map(m.list.slice(0, MAX_PUBLIC).map(([id, n, w, k, at]) => [id | 0, { id: id | 0, name: cleanText(n, NAME), worn: w & WEAR, card: typeof k === 'string' && k.length < 700 ? k : '', peer: typeof at === 'string' && /^[\w-]{1,64}$/.test(at) ? at : '' }])); for (const [id, o] of this.roster) if (id !== this.me && !was.has(id)) this.hooks.joined?.(id, o.name); for (const id of was.keys()) if (!this.roster.has(id)) this.hooks.left?.(id); for (const o of this.roster.values()) if (o.id !== this.me) this.hooks.wear?.(o.id, o.worn); this.hooks.changed?.(); }
+        else if (m.t === 'roster' && Array.isArray(m.list)) { const was = this.roster; this.roster = new Map(m.list.slice(0, MAX_PUBLIC).map(([id, n, w, k, at, f]) => [id | 0, { id: id | 0, name: cleanText(n, NAME), worn: w & WEAR, ice: f === 1, card: typeof k === 'string' && k.length < 700 ? k : '', peer: typeof at === 'string' && /^[\w-]{1,64}$/.test(at) ? at : '' }])); for (const [id, o] of this.roster) if (id !== this.me && !was.has(id)) this.hooks.joined?.(id, o.name); for (const id of was.keys()) if (!this.roster.has(id)) this.hooks.left?.(id); for (const o of this.roster.values()) if (o.id !== this.me) this.hooks.wear?.(o.id, o.worn); this.hooks.changed?.(); }
         else if (this.role === 'client') { try { this.hooks.msg?.(m); } catch (e) { console.warn('bad message', e); } } }); };
     peer.on('call', c => { if (this.peer === peer && this.role === 'client') this.hooks.call?.(c); else c.close(); });
     peer.on('disconnected', () => { setTimeout(() => { if (this.peer === peer && this.role === 'client' && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000); }); // voices are set up through the code server
