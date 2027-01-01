@@ -1,6 +1,6 @@
 # Ripmonke server
 
-Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu or the OP menu and who is Gigamonk, Thragg, Hello Hello, invincible or frozen, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
+Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu, the OP menu or the community manager menu and who is Gigamonk, Thragg, Hello Hello, invincible or frozen, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
 
 ## Put it online (about ten steps, once)
 
@@ -45,6 +45,14 @@ The **Thragg** tab works like Gigamonk's: find a player, press **Turn into Thrag
 ## Hello Hello
 
 The **Hello Hello** tab works the same way. Whoever you choose becomes him, with his music, until you press **Change back**. The games of players he touches freeze, whisper and crash. They can start again right away, and nobody is banned.
+
+## Community manager menu
+
+The **Community manager** tab gives a player a green menu in the game. **Make community manager** turns it on within a second or two, **Take it away** turns it off again. With it they can kick players out of their room, ban them from the whole game (1 day, 1 week, 5 weeks, 1, 2, 3 or 5 months, or permanently), show a typed message at the top of the screens in their room, and turn into Hello Hello and back.
+
+- They can't ban or kick moderators. They can do nothing with the menu while they are frozen or banned, and ban at most 60 players an hour.
+- Everybody they ban is listed under **Banned by community managers** in the same tab, with who did it. **Lift ban** lets the player back in at once.
+- Whoever turned themselves into Hello Hello changes back when they lose the menu. Whoever you turned into him can't change back in the game.
 
 ## OP menu
 
@@ -95,7 +103,7 @@ The **Invincible mode** tab finds players by name, like Smite. **Make invincible
 
 ## Active players
 
-A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk, Thragg, Hello Hello, OP menu, Smite, Freeze or Invincible mode tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban, a new body, frost or invincibility arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
+A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk, Thragg, Hello Hello, OP menu, Community manager, Smite, Freeze or Invincible mode tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban, a new body, a menu, frost or invincibility arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
 
 ## Who used the mod menu
 
@@ -108,4 +116,4 @@ The website lists everybody who opened the menu in the game: name, moderator, al
 
 ## Try it here
 
-`npx wrangler@4 dev --port 8790` with a `.dev.vars` file that has the three secrets and `META_URL=http://127.0.0.1:8791`, then `node server/test/server.mjs http://localhost:8790 8791`. `server/test/op.mjs` (Thragg, the OP menu and the ban hammer) and `server/test/frost.mjs` (Freeze) run in the same way, on a server that was just started: one address may only log in 60 times an hour.
+`npx wrangler@4 dev --port 8790` with a `.dev.vars` file that has the three secrets and `META_URL=http://127.0.0.1:8791`, then `node server/test/server.mjs http://localhost:8790 8791`. `server/test/op.mjs` (Thragg, the OP menu and the ban hammer) `server/test/manager.mjs` (the community manager menu) and `server/test/frost.mjs` (Freeze) run in the same way, on a server that was just started: one address may only log in 60 times an hour.

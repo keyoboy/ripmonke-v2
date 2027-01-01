@@ -8,6 +8,7 @@
 <button role="tab" id="t-thragg" aria-controls="thragg" aria-selected="false" tabindex="-1">Thragg</button>
 <button role="tab" id="t-hello" aria-controls="hello" aria-selected="false" tabindex="-1">Hello Hello</button>
 <button role="tab" id="t-op" aria-controls="op" aria-selected="false" tabindex="-1">OP menu</button>
+<button role="tab" id="t-manager" aria-controls="manager" aria-selected="false" tabindex="-1">Community manager</button>
 <button role="tab" id="t-smite" aria-controls="smite" aria-selected="false" tabindex="-1">Smite</button>
 <button role="tab" id="t-freeze" aria-controls="freeze" aria-selected="false" tabindex="-1">Freeze</button>
 <button role="tab" id="t-invincible" aria-controls="invincible" aria-selected="false" tabindex="-1">Invincible mode</button>
@@ -56,6 +57,13 @@
 <div class="finder"><label for="op-who">Player's name</label><input id="op-who" type="search" autocomplete="off" placeholder="Name"></div>
 <h2 id="op-title">Playing now</h2><ul id="op-pick"></ul>
 <h2>Banned with the hammer</h2><ul id="hammered"></ul>
+</section>
+<section id="manager" role="tabpanel" aria-labelledby="t-manager" hidden>
+<div class="intro"><img src="manager.webp" width="198" height="120" alt="The green community manager menu: kick, ban, announce, entities"><p class="hint">Pick a player and they get the community manager menu in the game. With it they can kick players out of their room, ban them from the whole game for a day up to for good, show a message at the top of everybody's screen in their room, and turn into Hello Hello and back. They can't kick or ban moderators. Only give it to people you trust.</p></div>
+<h2>Community managers</h2><ul id="manager-has"></ul>
+<div class="finder"><label for="manager-who">Player's name</label><input id="manager-who" type="search" autocomplete="off" placeholder="Name"></div>
+<h2 id="manager-title">Playing now</h2><ul id="manager-pick"></ul>
+<h2>Banned by community managers</h2><ul id="exiled"></ul>
 </section>
 <section id="smite" role="tabpanel" aria-labelledby="t-smite" hidden>
 <div class="intro"><img src="smite.webp" width="132" height="168" alt="A giant lightning bolt hits an ape"><p class="hint">Search for a player and smite them. A giant lightning bolt hits them, their game freezes, and they are banned for one day. Everybody in their room sees it happen.</p></div>

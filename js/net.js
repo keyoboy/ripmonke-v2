@@ -37,7 +37,7 @@ export function packBodies(list) { const b = new Int16Array(list.length * BODY),
 export function readBodies(buf) { if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength); if (!(buf instanceof ArrayBuffer) || buf.byteLength % (BODY * 2)) return []; const b = new Int16Array(buf), out = []; for (let i = 0; i < b.length; i += BODY) { const k = b[i + 2] & 511, c = [k & 7, k >> 3 & 7, k >> 6].map(v => (v - 4) * CUBE); out.push({ a: b[i], b: b[i + 1], p: c.map((v, j) => v + b[i + 3 + j] / 400), q: [b[i + 6] / 32767, b[i + 7] / 32767, b[i + 8] / 32767, b[i + 9] / 32767] }); } return out; }
 
 /** What a frozen player can't ask for. */
-const THAWED = new Set(['spawn', 'heal', 'admin', 'kick', 'shoot', 'pull', 'hammer', 'clear', 'go', 'noise', 'start', 'cave', 'kart', 'boo']);
+const THAWED = new Set(['spawn', 'heal', 'admin', 'kick', 'announce', 'shoot', 'pull', 'hammer', 'clear', 'go', 'noise', 'start', 'cave', 'kart', 'boo']);
 const dressed = P => (P.mod ? P.worn : P.worn & PLAIN); // only moderators wear a badge
 const roomId = (code, room) => (room ? `${PREFIX}public-${PROTO}-${room}` : PREFIX + code);
 const ERR = { 'peer-unavailable': 'NO ROOM WITH THAT CODE', network: "CAN'T REACH THE CODE SERVER", 'server-error': "CAN'T REACH THE CODE SERVER", 'browser-incompatible': "THIS BROWSER CAN'T DO MULTIPLAYER" };
@@ -85,7 +85,7 @@ export class Net {
         if (m.v !== PROTO) return refuse('full', { why: 'DIFFERENT VERSION. BOTH RELOAD THE PAGE' }); const ban = this.bans.check(m.dev); if (ban) return refuse('banned', { days: ban.days, reason: ban.reason });
         asked = true; const id = this.gate ? await this.gate(m.card, ask) : {}; if (!c.open || this.role !== 'host') return; if (!id) return refuse('barred');
         if (this.peers.size >= this.limit - 1) return refuse('full', { why: 'ROOM IS FULL' });
-        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, more: m.x & MORE, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, suit: id.g | 0 /* 1: the moderators turned them into Gigamonk, 2: Thragg, 3: HELLO HELLO */, ward: !!id.i /* invincible */, op: !!id.o /* has the OP menu */, ice: !!id.f /* frozen */, iced: now, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
+        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, more: m.x & MORE, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, suit: id.g | 0 /* 1: the moderators turned them into Gigamonk, 2: Thragg, 3: HELLO HELLO */, ward: !!id.i /* invincible */, op: !!id.o /* has the OP menu */, cm: !!id.c /* and the community manager menu */, ice: !!id.f /* frozen */, iced: now, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
         c.send({ t: 'welcome', id: P.id, ...this.hooks.state() }); this.sendRoster(); this.hooks.joined?.(P.id, P.name); this.say(`${P.name} JOINED`); return;
       }
       if (!this.peers.has(P.id)) return; P.heard = now; if (P.ice && THAWED.has(m.t)) return; if (m.t === 'pose' && readPose(m.d)) m.d = pin(P, m.d, now);
@@ -94,7 +94,8 @@ export class Net {
       else if (m.t === 'heal') { if (now - (P.healed || 0) > 400) { P.healed = now; this.hooks.heal?.(P.id); } }
       else if (m.t === 'wear') { if (now - (P.dressed || 0) > 250) { P.dressed = now; P.worn = m.w & WEAR; P.more = m.x & MORE; this.sendRoster(); } }
       else if (m.t === 'admin') { if (!P.mod) this.tell(P.id, { t: 'no' }); else if (now - (P.ruled || 0) > 150) { P.ruled = now; this.hooks.admin?.(P.id, m); } }
-      else if (m.t === 'kick') { if (!P.mod) this.tell(P.id, { t: 'no' }); else if (now - (P.ousted || 0) > 500) { P.ousted = now; this.oust(P, m); } }
+      else if (m.t === 'kick') { if (!P.mod && !P.cm) this.tell(P.id, { t: 'no' }); else if (now - (P.ousted || 0) > 200) { P.ousted = now; this.oust(P, m); } }
+      else if (m.t === 'announce') { if (!P.cm) this.tell(P.id, { t: 'no' }); else if (now - (P.spoke || 0) > 2000) { P.spoke = now; this.hooks.announce?.(P.id, m); } }
       else if (m.t === 'shoot') { const h = m.h ? 1 : 0, S = P.shots ||= [0, 0]; if (P.mod && now - S[h] > 110) { S[h] = now; this.hooks.shoot?.(P.id, m); } } // moderators have guns
       else if (m.t === 'pull') { if (P.op) this.hooks.pull?.(P.id, m); } // from the OP menu, and letting go always counts
       else if (m.t === 'hammer') { if (P.op && now - (P.hit || 0) > 250) { P.hit = now; this.hooks.hammer?.(P.id, m); } }
@@ -103,7 +104,7 @@ export class Net {
         if (!this.gate || typeof m.card !== 'string' || m.card.length > 700) return; P.fresh = m.card; if (P.reading) return; P.reading = true;
         while (P.fresh && this.peers.has(P.id)) {
           const card = P.fresh; P.fresh = ''; const o = await this.gate(card, ask); if (!this.peers.has(P.id)) return;
-          if (o && o.p === P.pid) { const { mod, suit, ward, op } = P; P.card = card; P.mod = !!o.m; P.suit = o.g | 0; P.ward = !!o.i; P.op = !!o.o; this.sendRoster(); if (mod && !P.mod) this.hooks.demoted?.(P.id); if (suit !== P.suit) this.hooks.suited?.(P.id); if (P.ward && !ward) this.hooks.warded?.(P.id); if (op && !P.op) this.hooks.deopped?.(P.id); this.freeze(P, !!o.f); }
+          if (o && o.p === P.pid) { const { mod, suit, ward, op } = P; P.card = card; P.mod = !!o.m; P.suit = o.g | 0; P.ward = !!o.i; P.op = !!o.o; P.cm = !!o.c; this.sendRoster(); if (mod && !P.mod) this.hooks.demoted?.(P.id); if (suit !== P.suit) this.hooks.suited?.(P.id); if (P.ward && !ward) this.hooks.warded?.(P.id); if (op && !P.op) this.hooks.deopped?.(P.id); this.freeze(P, !!o.f); }
           await new Promise(r => setTimeout(r, 2000));
         } P.reading = false;
       }
@@ -116,9 +117,9 @@ export class Net {
     c.on('close', gone); c.on('error', gone);
   }
   sendRoster() { this.cast({ t: 'roster', list: this.everyone().map(p => [p.id, p.name, p.worn, p.card || '', p.peer || '', p.ice ? 1 : 0, p.more || 0]) }); for (const P of this.peers.values()) this.hooks.wear?.(P.id, dressed(P), P.more); }
-  /** Host only: moderator P wants somebody out, as in kick(). They hear in { t: 'out' } whether it worked, before that player is gone. Moderators can't throw each other out. */
+  /** Host only: P, a moderator or community manager, wants somebody out, as in kick(). They hear in { t: 'out' } whether it worked, before that player is gone. Moderators can't throw each other out, community managers neither, and they no moderator. */
   oust(P, m) {
-    const id = Number.isInteger(m.id) ? m.id : -1, days = Math.max(0, Math.min(5, m.days | 0)), Q = this.peers.get(id), why = id === P.id || (id && !Q) ? 'gone' : (id ? Q.mod : this.hooks.boss?.()) ? 'mod' : !id && days ? 'host' : ''; this.tell(P.id, { t: 'out', id, days, why }); if (why) return;
+    const id = Number.isInteger(m.id) ? m.id : -1, days = Math.max(0, Math.min(5, m.days | 0)), Q = this.peers.get(id), why = id === P.id || (id && !Q) ? 'gone' : (id ? Q.mod || Q.cm && !P.mod : this.hooks.boss?.(P)) ? 'mod' : !id && days ? 'host' : ''; this.tell(P.id, { t: 'out', id, days, why }); if (why) return;
     if (id) return void this.kick(id, m.reason, days); const r = cleanText(m.reason, 40), peer = this.peer; setTimeout(() => { if (this.peer !== peer) return; this.leave(); this.say('A MODERATOR KICKED YOU' + (r ? ': ' + r : ''), true); }, 300); // you run the room, so it closes
   }
   /** A moderator who doesn't run the room asks whoever does. */
@@ -130,6 +131,8 @@ export class Net {
   demote(pids) { for (const P of this.peers.values()) if (P.mod && pids.includes(P.pid)) { P.mod = false; this.sendRoster(); this.hooks.demoted?.(P.id); } }
   /** Players who may not use the OP menu any more. */
   deop(pids) { for (const P of this.peers.values()) if (P.op && pids.includes(P.pid)) { P.op = false; this.hooks.deopped?.(P.id); } }
+  /** Players who may not use the community manager menu any more. */
+  decm(pids) { for (const P of this.peers.values()) if (P.cm && pids.includes(P.pid)) P.cm = false; }
   freeze(P, on) { if (!!P.ice === on) return; P.ice = on; P.iced = Date.now(); P.still = null; this.sendRoster(); this.hooks.iced?.(P.id, on); }
   /** Host only. pids: who of the players here is frozen, as the server says. */
   chill(pids) { for (const P of this.peers.values()) if (P.pid) this.freeze(P, pids.includes(P.pid)); }

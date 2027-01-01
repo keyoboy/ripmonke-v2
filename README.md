@@ -91,6 +91,11 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
   - **FREEZE TOUCH**: whoever your hands touch freezes, like with **Freeze** on the website, and thaws when you touch them again. The server decides. Moderators can't be frozen, and what a moderator froze on the website only thaws there.
   - **FREEZE YOURSELF**: the same for you. The OP menu still opens then, so that you can thaw. `test/e2e/frosttouch.cjs` tries out both.
   - **BAN HAMMER**: spawns in the hand you choose. Whoever its head touches is banned until a moderator lifts it on the website. The server decides, so a changed game can't ban anyone. Moderators can't be banned, and an invincible player makes the hand that holds it explode. On apes it is just a very heavy hammer. The code is in `js/hammer.js`.
+- **COMMUNITY MANAGER MENU**: another menu that moderators can give to any player, on the moderator website under **Community manager**. It opens with the same button, next to the other menus or alone. The code is in `js/manager.js`, its letters are Caprasimo; `test/e2e/manager.cjs` and, for headsets, `managervr.cjs` try it out.
+  - **KICK**: throws a player out of the room, also without hosting. Kicking the host closes the room, so that takes two presses.
+  - **BAN**: from the whole game, for 1 day, 1 week, 5 weeks, 1, 2, 3 or 5 months, or permanently. The server decides. Moderators can't be banned, and the website shows every ban with a button to lift it.
+  - **ANNOUNCE**: a typed message at the top of the screen of everybody in the room, or of one player.
+  - **ENTITIES**: become **HELLO HELLO**, and change back. Whoever a moderator turned into him on the website only changes back there.
 - **The menu** is behind the door in the hollow tree at the clearing. Hold your hand on the scanner beside it (or click it). The door opens for Meta names listed under `MODERATORS` in `wrangler.toml`; the name comes from Meta through the Store app, so typing it doesn't help. For everybody else the scan asks the moderators: the scanner shows a code, and on the moderator website they allow or deny it under **Authorizer**. After a yes the door opens by itself. Shutting it locks it again.
 
 ## PC VR
@@ -262,7 +267,7 @@ Browsers record MP4 as a chain of one-second clips, and many galleries only play
 
 The **REPORT A PLAYER** board in the giant tree lists everyone you played with in the last hour. A report bans that player from playing online for a day and shows up on the moderator website. Moderators can't be banned this way.
 
-The ban hammer from the OP menu bans a player until a moderator lifts it.
+The ban hammer from the OP menu bans a player until a moderator lifts it. Community managers ban for a day up to for good.
 
 On the moderator website, under **Smite**, a moderator can look up any player by name and hit them with a giant lightning bolt. Everybody on the same map sees it. The player's game freezes and they are banned for a day, until a moderator presses **Lift ban**. The code is in `js/storm.js`.
 

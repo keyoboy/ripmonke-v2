@@ -11,11 +11,11 @@ export function launchInfo(loc = location, hist = history, pwa = typeof window !
   const m = /^(\d{1,30})\.(.+)$/.exec(get('meta')), app = get('app') === '1' || !!m, why = get('why'); if (m && !/^0+$/.test(m[1])) return { app, login: { id: m[1], nonce: m[2], key: get('key') }, why: '' };
   return { app: app || pwa, login: null, why: m || why === 'id' ? 'META GAVE NO USER ID. ALLOW USER ID IN DATA USE CHECKUP' : why === 'slow' ? 'META LOGIN TOOK TOO LONG. CLOSE THE APP AND OPEN IT AGAIN' : why ? 'META LOGIN FAILED: ' + why.slice(0, 70).toUpperCase() : app ? 'THE APP GOT NO META LOGIN. UPDATE THE APP' : pwa ? 'THE META LOGIN GOT LOST. CLOSE THE APP AND OPEN IT AGAIN' : 'THIS IS THE BROWSER VERSION. OPEN RIPMONKE FROM YOUR LIBRARY' };
 }
-/** What the moderators chose for you on their website. suit: 1 Gigamonk, 2 Thragg, 3 HELLO HELLO. ward: invincible. op: you have the OP menu. ice: you are frozen. froze: by whom, self, touch or '' for a moderator. */
-const gifts = o => ({ suit: o.giga ? 1 : o.thragg ? 2 : o.hello ? 3 : 0, ward: !!o.ward, op: !!o.op, ice: !!o.frost, froze: (o.frost && o.froze) || '' });
+/** What the moderators chose for you on their website. suit: 1 Gigamonk, 2 Thragg, 3 HELLO HELLO. ward: invincible. op: you have the OP menu. manager: you have the community manager menu. turned: you made yourself HELLO HELLO with it. ice: you are frozen. froze: by whom, self, touch or '' for a moderator. */
+const gifts = o => ({ suit: o.giga ? 1 : o.thragg ? 2 : o.hello ? 3 : 0, ward: !!o.ward, op: !!o.op, manager: !!o.manager, turned: !!o.mine, ice: !!o.frost, froze: (o.frost && o.froze) || '' });
 export class Account {
   /** changed(): something about you is different now. secret: a key that only the server ever gets to see, see session() in server/worker.js. */
-  constructor({ url, store, device, secret = '', name = '', login = null, why = '', changed = () => {}, fetch: f = (...a) => fetch(...a), Socket = globalThis.WebSocket }) { Object.assign(this, { url, store, device, secret, login, why, changed, f, Socket, line: null, drops: 0, typed: name, asked: '', last: false, /* they said no, and you can't ask again */ code: '', askedAt: 0, state: url ? 'busy' : 'off', name: '', mod: false, suit: 0, ward: false, op: false, ice: false, froze: '', card: '', pid: '', token: '', until: 0, forever: false, smite: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
+  constructor({ url, store, device, secret = '', name = '', login = null, why = '', changed = () => {}, fetch: f = (...a) => fetch(...a), Socket = globalThis.WebSocket }) { Object.assign(this, { url, store, device, secret, login, why, changed, f, Socket, line: null, drops: 0, typed: name, asked: '', last: false, /* they said no, and you can't ask again */ code: '', askedAt: 0, state: url ? 'busy' : 'off', name: '', mod: false, suit: 0, ward: false, op: false, manager: false, turned: false, ice: false, froze: '', card: '', pid: '', token: '', until: 0, forever: false, smite: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
   get on() { return !!this.url; }
   async call(path, body) { const r = await this.f(this.url + '/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined), o = await r.json(); if (!r.ok) throw Object.assign(new Error(o.error || 'SERVER PROBLEM'), { told: true, status: r.status }); return o; }
   async start() {
@@ -35,7 +35,7 @@ export class Account {
   }
   /** smite: until when the moderators' lightning keeps the game frozen, or 0. forever: until a moderator lifts the ban. All times by the clock of this device, which may be wrong. */
   banned(b) {
-    const now = Date.now(), off = b.left ? now + b.left - b.until : 0, until = b.until + off, smite = b.smite ? b.smite + off : 0; Object.assign(this, { state: 'banned', until, smite, forever: !!b.forever, reason: b.reason || '', mod: false, op: false, asked: '', card: '' });
+    const now = Date.now(), off = b.left ? now + b.left - b.until : 0, until = b.until + off, smite = b.smite ? b.smite + off : 0; Object.assign(this, { state: 'banned', until, smite, forever: !!b.forever, reason: b.reason || '', mod: false, op: false, manager: false, asked: '', card: '' });
     clearTimeout(this.timer); this.timer = setTimeout(() => this.start(), Math.min(6e5, Math.max(5000, Math.min(until, smite || Infinity) - now + 2000))); this.changed();
   }
   /** How the server calls the state you are in. */
@@ -50,7 +50,7 @@ export class Account {
   /** The server said over the line how you stand. Bad news is fetched with here(), because that is never refused for asking too often. */
   async news(fate) { if (fate !== this.fate && fate !== 'free' && this.state === 'ok') { this.beat = 0; await this.here(); } if (fate !== this.fate) this.start(); }
   /** Why you can't play online right now, or ''. */
-  get stop() { return { off: '', ok: '', busy: 'CHECKING YOUR ACCOUNT. TRY AGAIN', fail: this.reason, banned: this.forever ? `BANNED UNTIL A MODERATOR LIFTS IT: ${this.reason}` : `BANNED UNTIL ${new Date(this.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }).toUpperCase()}: ${this.reason}` }[this.state]; }
+  get stop() { return { off: '', ok: '', busy: 'CHECKING YOUR ACCOUNT. TRY AGAIN', fail: this.reason, banned: this.forever ? `BANNED UNTIL A MODERATOR LIFTS IT: ${this.reason}` : `BANNED UNTIL ${new Date(this.until).toLocaleString([], this.until - Date.now() > 6 * 864e5 ? { year: 'numeric', month: 'short', day: 'numeric' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' }).toUpperCase()}: ${this.reason}` }[this.state]; }
   /** What a card says, or null when the server never signed it. */
   async read(card) { try { const [p, g, x] = String(card).split('.'); if (x !== undefined || !await crypto.subtle.verify(SIGN, this.key, raw(g), bytes(p))) return null; const o = JSON.parse(new TextDecoder().decode(raw(p))); return o.k === 'card' && o.e > Date.now() ? o : null; } catch { return null; } }
   /** Everybody in a room gets to see your card and could copy it. So the server writes a key on it whose other half never leaves this page, and rooms ask for a signature made with that. */
@@ -65,6 +65,10 @@ export class Account {
   hammer(o) { return this.call('hammer', { token: this.token, card: o.card, name: o.name }); }
   /** Freezes or thaws a player you touched, or you yourself without o. The server says whether you may. */
   frost(o, on) { return this.call('frost', { token: this.token, on, ...(o && { card: o.card }) }); }
+  /** From the community manager menu: bans a player from the whole game for so many days, 0 for good. */
+  exile(o, days) { return this.call('ban', { token: this.token, card: o.card, name: o.name, days }); }
+  /** And this turns you into HELLO HELLO, or back. */
+  entity(on) { return this.call('entity', { token: this.token, on }); }
   report(o, reason) { return this.call('report', { token: this.token, card: o.card, name: o.name, reason }); }
   /** Did the moderators choose something else for you by now? */
   differs(o) { return Object.entries(gifts(o)).some(([k, x]) => x !== this[k]); }
@@ -81,6 +85,6 @@ export class Account {
   }
   /** Tells the server that you opened the mod menu; the moderator website lists who did. Without an account yet, it is told as soon as there is one. */
   async opened() { if (!this.on) return; const again = this.owed; this.owed = false; if (this.state !== 'ok') { this.owed = true; return; } try { await this.call('menu', { token: this.token }); } catch (e) { if (e.status === 401 && !again) { this.owed = true; this.start(); } } }
-  /** Asks about yourself and the people in your room. gone: who is banned. struck: who of them because of lightning. off: who of `mods` may not use the menu any more, and who of `ops` not the OP menu. cold: who of them is frozen, left out when the server did not say. */
-  async check(pids, mods = [], ops = []) { const none = { gone: [], struck: [], off: [], deop: [] }; if (this.state !== 'ok') return none; try { const o = await this.call('check', { token: this.token, pids, mods, ops }); if (o.ban) this.banned(o.ban); else if (typeof o.giga === 'boolean' && this.differs(o)) this.start(); return { gone: o.gone || [], struck: o.struck || [], off: o.off || [], deop: o.deop || [], ...(o.cold && { cold: o.cold }) }; } catch (e) { if (e.status === 401) this.start(); return none; } }
+  /** Asks about yourself and the people in your room. gone: who is banned. struck: who of them because of lightning. off: who of `mods` may not use the menu any more, and who of `ops` not the OP menu, and of `cms` not the community manager menu. cold: who of them is frozen, left out when the server did not say. */
+  async check(pids, mods = [], ops = [], cms = []) { const none = { gone: [], struck: [], off: [], deop: [], decm: [] }; if (this.state !== 'ok') return none; try { const o = await this.call('check', { token: this.token, pids, mods, ops, cms }); if (o.ban) this.banned(o.ban); else if (typeof o.giga === 'boolean' && this.differs(o)) this.start(); return { gone: o.gone || [], struck: o.struck || [], off: o.off || [], deop: o.deop || [], decm: o.decm || [], ...(o.cold && { cold: o.cold }) }; } catch (e) { if (e.status === 401) this.start(); return none; } }
 }

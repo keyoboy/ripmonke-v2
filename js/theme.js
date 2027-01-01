@@ -2,9 +2,10 @@
 // The fonts are declared in index.html. Everything here is drawn once per size and kept.
 export const C = { bg: '#0a0403', panel: '#210e0b', line: '#8a1a14', blood: '#ff3a26', text: '#f1e6cc', dim: '#b89d84', off: '#120706', bad: '#ff8142', good: '#aede52', gold: '#f5bf3f', main: '#74110c', pick: '#a8170f', kill: '#b81810', hole: '#050101' };
 export const FONT = 'RipText, "Arial Narrow", Roboto, system-ui, sans-serif', BLOOD = 'RipBlood, Impact, "Arial Black", Roboto, system-ui, sans-serif';
+export const CURL = 'RipCurl, Georgia, serif'; // the community manager menu
 const web = typeof document !== 'undefined'; let here = !web || !document.fonts, waiting = [];
 /** Both fonts have arrived, or never will. */
-export const inked = here ? Promise.resolve() : Promise.allSettled(['700 40px RipText', '400 40px RipBlood'].map(f => document.fonts.load(f))).then(() => { here = true; tall.clear(); const w = waiting; waiting = []; for (const f of w) f(); });
+export const inked = here ? Promise.resolve() : Promise.allSettled(['700 40px RipText', '400 40px RipBlood', '400 40px RipCurl'].map(f => document.fonts.load(f))).then(() => { here = true; tall.clear(); const w = waiting; waiting = []; for (const f of w) f(); });
 /** Draws now, and once more if the fonts were still on their way. */
 export function ink(draw) { draw(); if (!here) waiting.push(draw); }
 
