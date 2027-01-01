@@ -25,7 +25,7 @@ test('blades go through every part of every body', () => {
 });
 test('faces come off, heads burst without leaving a face, chests open', () => {
   for (const s of all) {
-    const a = new Ape(asset, 7, 0, s); assert.ok(a.apply({ t: 'flap', b: 1, id: 100 })); assert.ok(!a.body(1).meshes.some(m => m.name === 'face_skin' || m.name === 'Head_face')); assert.equal(a.body(100).meshes.some(m => m.name === 'Head_face'), s === FLESHY || s === THRAGG); assert.ok(a.apply({ t: 'flap', b: 0, id: 101 })); assert.ok(a.apply({ t: 'item', b: 0, name: 'heart', id: 102 })); sane(a);
+    const a = new Ape(asset, 7, 0, s); assert.ok(a.apply({ t: 'flap', b: 1, id: 100 })); assert.ok(!a.body(1).meshes.some(m => m.name === 'face_skin' || m.name === 'Head_face')); assert.equal(a.body(100).meshes.some(m => m.name === 'Head_face'), s === FLESHY || s === ROBOT || s === THRAGG); assert.ok(a.apply({ t: 'flap', b: 0, id: 101 })); assert.ok(a.apply({ t: 'item', b: 0, name: 'heart', id: 102 })); sane(a);
     const b = new Ape(asset, 7, 0, s); assert.ok(b.apply({ t: 'smash', b: 1, d: [0, 0, 1], id: 100 })); assert.ok(!b.alive); for (const B of b.bodies.values()) assert.ok(!B.meshes.some(m => m.name === 'Head_face'), 'a face is left'); sane(b);
   }
 });

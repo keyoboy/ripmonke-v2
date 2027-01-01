@@ -2,7 +2,7 @@
 // deep under the skin it lies (see meat.js). The graphics chip paints fibres, fat, veins, marrow and
 // old blood from that and one small block of noise, so a cut face always matches what was cut.
 import * as T from '../vendor/three.module.js';
-import { COLORS, FLESHY } from './ape.js';
+import { COLORS, FLESHY, ROBOT } from './ape.js';
 import { tissueTexture } from './tissue.js';
 import { MADE } from './meat.js';
 import { plain, plainFur, RAW } from './meanwhile.js';
@@ -239,20 +239,66 @@ const COAT = ['', `
      slick = made == 3. ? .12 : .04;
    }
  }`, `
- { float made = floor(vMade.x + .5); vec4 a = texture(uN, vRest*7. + .19), b = texture(uN, vRest*26.); hard = made > 2.; // the same recipe as the materials in Robot.blend: rust, black flakes, bare metal, worn edges
-  if (hard) {
-   float x = .505 + (a.r*.66 + b.a*.34 - .488)*.43, t = made == 3. ? .34 : made == 5. ? .47 : .415; vec3 m = made == 3. ? vec3(.028,.019,.015) : made == 4. ? vec3(.42,.30,.145) : made == 5. ? vec3(.083,.115,.105) : vec3(.29,.105,.033);
-   vec3 c = mix(vec3(.038,.009,.003), vec3(.36,.083,.016), smoothstep(.23,t-.06,x)); c = mix(c, vec3(.105,.029,.009), smoothstep(t-.06,t-.018,x)); c = mix(c, vec3(.019,.013,.009), smoothstep(t-.018,t,x));
-   c = mix(c, m, smoothstep(t,t+.015,x)); c = mix(c, m*1.38, smoothstep(t+.015,.605,x)); c = mix(c, vec3(.57,.48,.32), smoothstep(.605,.65,x));
-   float sky = .16 + .84*vMade.y; sheen = c*smoothstep(t,t+.025,x)*sky; diffuseColor.rgb = c*sky*(1. - .3*smoothstep(t,t+.025,x)); glow = vec3(.95,.22,.013)*vMade.z*(.05 + c)*3.2;
-   if (made == 7.) { diffuseColor.rgb = vec3(.30,.05,.004); glow = vec3(1.,.30,.035)*1.7; sheen = vec3(0.); }
-   if (!gl_FrontFacing) { diffuseColor.rgb = vec3(.030,.026,.023)*(.5 + a.r); sheen *= .1; glow = vec3(0.); }
-  } }`, '', ''];
+ { float made = floor(vMade.x + .5);
+   hard = made > 2.;
+   if (!hard) {
+     // Graphite and silver on the Amethyst fur. Leave the eyes, mouth and
+     // nostrils in the atlas palette alone.
+     if (vMapUv.x < .75 || vMapUv.y > .375) {
+       vec3 a = diffuseColor.rgb;
+       float fur = smoothstep(.10,.88,(a.b - a.g) / max(.01, a.b));
+       vec3 ash = mix(vec3(.044,.048,.09),vec3(.21,.234,.31),smoothstep(-.29,.50,vRest.y));
+       diffuseColor.rgb = mix(a * vec3(.86,.90,.93), ash * a.b * 1.20, fur);
+     }
+   } else if (made == 8.) {
+     // Red glass lens, with two shutter blades driven by the same blink as
+     // the natural eye. Its centre and radius come from tools/robot_eye.py.
+     vec2 p = (vRest.xy - vec2(.040,.487))/.021;
+     float r = length(p);
+     float ring = 1. - smoothstep(.032,.086,abs(r-.65));
+     vec3 ruby = mix(vec3(.12,.001,.014),vec3(.93,.01,.025),1. - smoothstep(-.8,.82,p.y));
+     ruby = mix(ruby, vec3(.022,.003,.023),smoothstep(.68,1.,r));
+     ruby += ring*vec3(.96,.044,.018);
+     ruby = mix(vec3(.028,.001,.013),ruby,smoothstep(.37,.44,r));
+     ruby += vec3(1.8,.075,.055)*(1. - smoothstep(.14,.28,r));
+     float shutter = abs(p.y) - (1.05 - 1.08*vMade.w);
+     vec3 blind = mix(vec3(.044,.048,.083),vec3(.18,.21,.29),abs(p.y));
+     blind *= .23 + .77*smoothstep(.01,.09,abs(p.y));
+     vec3 glass = mix(ruby, blind, smoothstep(-.02,.02,shutter));
+     glass += vec3(1.,.76,.68)*(1. - smoothstep(.119,.16,length(p-vec2(-.32,.39))));
+     glass += vec3(.94,.24,.20)*(1. - smoothstep(.04,.09,length(p-vec2(.43,-.31))));
+     diffuseColor.rgb = glass*.41;
+     glow = glass*mix(.70,.075,smoothstep(-.02,.02,shutter));
+     sheen = vec3(.09,.05,.08);
+   } else {
+     // Brushed graphite, brass, blued steel, copper and the warm arc lamps.
+     vec3 metal = made == 3. ? vec3(.032,.029,.048) : made == 4. ? vec3(.91,.535,.18)
+                : made == 5. ? vec3(.112,.151,.243) : vec3(.62,.17,.043);
+     float sky = .17 + .83*vMade.y;
+     float grain = texture(uN, vRest * vec3(6.,34.,6.)).r;
+     vec3 c = metal * sky * (.91 + .18*grain);
+     sheen = c * .88;
+     diffuseColor.rgb = c * .73;
+     glow = vec3(.99,.23,.023)*vMade.z*(.12+c)*2.6;
+     if (made == 7.) {
+       diffuseColor.rgb = vec3(.45,.096,.006);
+       // Bright centres inside the hub lamps and a warmer amber perimeter.
+       float hub = min(distance(vRest, vec3(-.1933,.3099,.0814)) / .019,
+                       distance(vRest, vec3(-.3693,.0805,-.036)) / .013);
+       hub = min(hub, distance(vec3(abs(vRest.x),vRest.yz), vec3(.3072,-.2383,.2136)) / .011);
+       glow = mix(vec3(2.3,1.48,.64), vec3(1.4,.20,.012), smoothstep(.48,1.,hub));
+       sheen = vec3(0.);
+     }
+   }
+   if (hard && !gl_FrontFacing) { diffuseColor.rgb = vec3(.027,.024,.04); sheen *= .1; glow *= .08; }
+ }`, '', ''];
 // light on bare metal: the sky above, the dark ground below and the sun
 const METAL = `
  if (hard) { vec3 e = normalize(vViewPosition), u = inverseTransformDirection(reflect(-e, normal), viewMatrix), s = sheen*(1. - min(1., wet)); float fr = .5 + .5*pow(1. - min(abs(dot(e, normal)), 1.), 3.);
  #if NUM_HEMI_LIGHTS > 0
-  totalEmissiveRadiance += s*hemisphereLights[0].skyColor*smoothstep(-.2, .9, u.y)*fr*.34;
+  float strip = 1. - smoothstep(.03,.26,abs(u.y-.42));
+  float rimLight = smoothstep(.29,.97,fr);
+  totalEmissiveRadiance += s*hemisphereLights[0].skyColor*(.1 + .27*smoothstep(-.42,.52,u.y) + .53*strip + .42*rimLight);
  #endif
  #if NUM_DIR_LIGHTS > 0
   totalEmissiveRadiance += s*directionalLights[0].color*pow(max(dot(normal, normalize(directionalLights[0].direction + e)), 0.), 38.)*.45;
@@ -261,7 +307,7 @@ const METAL = `
 
 /** Fur that shows bruises, blood and split skin around wound points, and raw flesh when seen from inside. shape: see SHAPES in ape.js. */
 export function furMaterial(map, wounds, color = 0, shape = 0) {
-  const m = new T.MeshLambertMaterial({ map: map ?? null, side: T.DoubleSide }); noise(); const coat = COAT[shape]; m.meanwhile = plainFur(map, color, shape);
+  const m = new T.MeshLambertMaterial({ map: map ?? null, side: T.DoubleSide }); noise(); const coat = COAT[shape] ?? ''; m.meanwhile = plainFur(map, color, shape);
   const w = Array.from({ length: MAXW }, () => new T.Vector4(0, -99, 0, 0)), ways = Array.from({ length: MAXW }, () => new T.Vector4(0, 1, 0, 0)), n = { value: 0 }, soak = { value: new T.Vector4(0, -99, 0, 0) }, raw = { value: new T.Vector4(0, 0, 0, 0) };
   const dye = new T.Vector4(0, 0, 0, 0); if (COLORS[color]) { const c = new T.Color(COLORS[color]); dye.set(c.r, c.g, c.b, 1); }
   Object.assign(m.userData, { w, ways, n, soak, raw }); // ways: which way the skin splits, and when it happened setWounds(m, wounds);
@@ -270,6 +316,10 @@ export function furMaterial(map, wounds, color = 0, shape = 0) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uT; attribute vec4 color; attribute vec3 rest;' + (coat && 'varying vec4 vMade;')).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = ${UNBENT};` + (coat && 'vMade = vec4(uv.y, color.rgb);')) // rags of skin hang down, see meat.js
       .replace('#include <project_vertex>', '#include <project_vertex>\n if (color.a < .999) { float sag = (1. - color.a)*.06375; mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.1 + position.x*50.)*sag*.14, -sag, cos(uT*1.8 + position.z*50.)*sag*.14, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }');
     if (shape === FLESHY) s.vertexShader = s.vertexShader.replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\n if (uv.y == 5.) vMade.yz = transformed.xy;');
+    if (shape === ROBOT) s.vertexShader = s.vertexShader.replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>
+#ifdef USE_MORPHTARGETS
+ if (uv.y == 8.) vMade.w = morphTargetInfluences[0]; // Amethyst's first target is blink
+#endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int many; uniform vec4 soak, raw, dye; uniform float uT; uniform sampler3D uN;${coat && ' varying vec4 vMade;'}
 // how far this spot is from wound i, and how big that is. What a bullet bored counts from the line it took. Its true width is in t.x, 0 elsewhere

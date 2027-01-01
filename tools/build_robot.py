@@ -1,13 +1,20 @@
-"""Turns source/Robot.blend into assets/robot.json + robot.bin + robot.webp. Run: python -I tools/build_robot.py (needs bpy, numpy, pillow).
-The robot is the ape with another fur texture, a metal right arm and metal hands. Only the metal is saved here; the rest is the ape's own body.
+"""Fit the original mechanical arm and claws to Amethyst's joints.
+Run blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/build_robot.py
+with NumPy and Pillow available to Blender. The game uses Amethyst's fur
+atlas. The original webp remains available for offline artwork.
+
 In the file the robot is taller than the ape. Its hands are moved to where the ape has them and its arm is fitted between the ape's joints,
 so that joints, wounds, hats and everything inside stay where the game expects them.
 Every point has a place, and four bytes: finger piece, material, how much sky it sees, how much light it gets from the glowing rings."""
-import bpy, io, json, math, os, random, numpy as np
+import bpy, io, math, os, random, sys, numpy as np
+from pathlib import Path
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); S = .62
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+from robot_eye import export
+
 bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, 'source', 'Robot.blend'), use_scripts=False)
 LOOK = {'Carbon': 3, 'Titanium': 4, 'Steel': 5, 'Copper': 6, 'Arc': 7}                                  # the same numbers as in js/gore.js
 FINGER = {'Hand': 0, 'Thumb': 1, 'Index': 4, 'IndexTip': 5, 'Middle': 7, 'MiddleTip': 8}               # see js/fingers.js
@@ -58,5 +65,5 @@ for part, P in sorted(parts.items()):
     meta.append({'part': part, 'verts': len(P['pos']), 'tris': len(P['idx']), 'at': out.tell()})
     for k, t in (('pos', '<f4'), ('code', 'u1'), ('idx', '<u2')): out.write(np.array(P[k], t).tobytes())
     a, c = np.array(P['pos']), np.array(P['code']); print(part, len(a), 'verts', len(P['idx']), 'tris', a.min(0).round(3), a.max(0).round(3), 'sky', c[:, 2].mean().round(), 'glow', c[:, 3].mean().round(1), c[:, 3].max())
-open(os.path.join(ROOT, 'assets', 'robot.bin'), 'wb').write(out.getvalue()); json.dump({'meshes': meta}, open(os.path.join(ROOT, 'assets', 'robot.json'), 'w'), separators=(',', ':'))
+export(Path(ROOT)/'assets', out.getvalue(), meta)
 Image.open(io.BytesIO(bpy.data.images['EmberPixel Fur'].packed_file.data)).convert('RGB').save(os.path.join(ROOT, 'assets', 'robot.webp'), quality=88, method=6)

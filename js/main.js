@@ -21,7 +21,7 @@ import { Pull } from './pull.js'; import { HAMMER, Stamp, headAt, headOf, touche
 import { bullet, GUN, MUZZLE } from './gun.js';
 import { Shots } from './eagle.js';
 import { CLIPS, Soundboard } from './soundboard.js';
-import { Ape, COLORS, FLESHY, GIGA, THRAGG, HELLO, cleanColor, cleanShape, isHull, headless, carried } from './ape.js';
+import { Ape, COLORS, FLESHY, ROBOT, GIGA, THRAGG, HELLO, cleanColor, cleanShape, isHull, headless, carried } from './ape.js';
 import { shapes, cloak, loadRobot, loadGiga, loadThragg } from './models.js';
 import { initApeView, ApeView, Avatar, nameTag, looks, sane } from './apeview.js';
 import { meanwhile } from './meanwhile.js';
@@ -700,7 +700,7 @@ function frame(now, xr, spare) {
   { const L = []; if (ghost(net.me) && input.playing && !input.away) L.push({ id: net.me, head: stand().head, hands: me.hands }); for (const p of players.values()) if (p.ready && ghost(p.id) && near(p.cur.head.p.y)) L.push({ id: p.id, head: p.cur.head, hands: p.cur.hands }); hellos.tick(dt, L); tune.tick(L.map(o => ({ id: o.id, p: o.id === net.me ? null : o.head.p, vol: o.id === net.me ? .45 : clips.muted(o.id) ? 0 : 1 }))); }
   frost.tick(dt, views, id => id >= SELF && sim.ice(id - SELF));
   for (const v of views.values()) if (v.root.visible) for (const P of v.parts.values()) P.spine?.update(dt, P.g, floorAt);
-  for (const [id, v] of views) if (v.root.visible && (!v.model.shape || v.model.shape === FLESHY)) {
+  for (const [id, v] of views) if (v.root.visible && (!v.model.shape || v.model.shape === FLESHY || v.model.shape === ROBOT)) {
     if (id < SELF) setMood(v, dt, 0, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
     else setMood(v, dt, voice.speech(id - SELF));
   }

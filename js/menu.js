@@ -13,9 +13,8 @@ import { pads } from './pads.js';
 const LOOKS = ['AMETHYST', 'THE MONSTER FROM BE THE MONSTER', 'METAL ARM AND CLAWS. IT SPARKS WHEN IT BREAKS'];
 const OTHER = [['plat', 'PLATFORMS', 'platforms', 'SQUEEZE GRIP IN MID-AIR'], ['fly', 'FLY', 'fly', 'HOVER IN THE AIR. LEFT STICK FLIES, TRIGGER UP, GRIP DOWN'], ['speed', 'SPEED BOOST', 'speed', 'RUN, JUMP AND FLY FASTER'], ['arms', 'LONG ARMS', 'longArms', 'REACH TWICE AS FAR'], ['punch', 'SUPER PUNCH', 'superPunch', 'SEND EVERYTHING FLYING'], ['smash', 'HEAD SMASH FIST', 'headSmash', 'BURST HEADS, TORSOS, ARMS AND HANDS'], ['bar', 'MOD CENSOR BAR', 'bar', 'OTHERS AND YOUR CAMERA SEE IT OVER YOUR EYES'],
   ['light', 'EFFORTLESS PICK UP', 'effortless', 'NOTHING WEIGHS ANYTHING IN YOUR HANDS'], ['take', 'PICK UP PLAYERS', 'takePlayers', 'SQUEEZE GRIP ON A PLAYER. LET GO TO THROW THEM']]; // id, label, what it switches in the state, what it does
-// The robot is in the last 220px of the original three-body sheet.
-const portraits = ['amethyst-portrait', 'fleshy-portrait', 'models'].map(name =>
-  typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: 'assets/' + name + '.webp' }));
+const portraits = ['amethyst', 'fleshy', 'robot'].map(name =>
+  typeof Image === 'undefined' ? null : Object.assign(new Image(), { src: 'assets/' + name + '-portrait.webp' }));
 const PLACES = ['forest', 'hub', 'acid', 'blackout', 'hex', 'monster', 'parkour', 'caves', 'lab', 'abyss', 'saucer', 'rift', 'lounge', 'school'].map(k => [k, NAMES[k]]);
 
 /** admin: { area(), touring(), where(player id) -> which place that player is in, visit(place), send(player id or -1 for everybody, place) -> what happened, shape() and become(shape): see SHAPES in ape.js, spawn(colour or -1), clear(), still(), setStill(on), purse(), coins(player id, {n} or {inf}) -> what happened, play(which sound, or -1 for silence), playing() -> { i: which one, k: how far, 0 to 1 } or null, arm(hand): gives that hand a gun or takes it away } */
@@ -64,7 +63,7 @@ export function coolskiMenu(state, net, round, admin) {
     p.button('clear', 'CLEAR ALL APES', 50, 712, 660, 88, admin.clear, { size: 34, fill: C.kill }); p.text('IT WORKS IN EVERY MAP. UP TO 8 AT ONCE.', 380, 832, 24, C.dim, 'center', 660);
   };
   const models = () => {
-    SHAPES.slice(0, 3).forEach((s, i) => { const y = 148 + i * 222, on = admin.shape() === i; p.button('model' + i, '', 50, y, 660, 208, () => admin.become(i), { stroke: on ? C.good : undefined }); hole(p.x, 60, y + 10, 220, 188, on ? C.good : C.line); const portrait = portraits[i]; if (portrait?.naturalWidth) p.x.drawImage(portrait, portrait.naturalWidth - 220, 6, 220, 188, 60, y + 10, 220, 188); p.text(s + (on ? ' ✓' : ''), 306, y + 84, 58, on ? C.good : C.text, 'left', 390); p.text(LOOKS[i], 306, y + 142, 23, C.dim, 'left', 390); });
+    SHAPES.slice(0, 3).forEach((s, i) => { const y = 148 + i * 222, on = admin.shape() === i; p.button('model' + i, '', 50, y, 660, 208, () => admin.become(i), { stroke: on ? C.good : undefined }); hole(p.x, 60, y + 10, 220, 188, on ? C.good : C.line); const portrait = portraits[i]; if (portrait?.naturalWidth) p.x.drawImage(portrait, 0, 6, 220, 188, 60, y + 10, 220, 188); p.text(s + (on ? ' ✓' : ''), 306, y + 84, 58, on ? C.good : C.text, 'left', 390); p.text(LOOKS[i], 306, y + 142, 23, C.dim, 'left', 390); });
     p.text('EVERYBODY SEES IT. IT STAYS WHEN YOU HEAL.', 320, 906, 23, C.dim, 'left', 390);
   };
   const sounds = () => {

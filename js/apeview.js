@@ -1,7 +1,7 @@
 // Draws apes (whole, open and in pieces) and player avatars.
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometry } from './slice.js';
-import { PARTS, SHAPES, jointsFor, S, COLORS, FLESHY, ROBOT, GIGA, THRAGG } from './ape.js';
+import { PARTS, SHAPES, jointsFor, S, COLORS, FLESHY, GIGA, THRAGG } from './ape.js';
 import { basis } from './anim.js';
 import { Lean } from './lean.js';
 import { Spine } from './spine.js';
@@ -18,10 +18,10 @@ import { holes } from './gun.js';
 // The arms reach into the chest and the shoulders into the head: [middle z, half width, half depth, from this height up]
 const IN_CHEST = [.010, .158, .127, -1], IN_HEAD = [.026, .097, .092, .374], GIGA_CHEST = [.012, .170, .124, -2], GIGA_HEAD = [.030, .104, .096, .370];
 
-let tex, classic, tin, chad, royal, goreMat; const cache = new Map(), furs = new Map(), wornFurs = [];
+let tex, chad, royal, goreMat; const cache = new Map(), furs = new Map(), wornFurs = [];
 const dyed = shape => !shape || shape === GIGA; // the others have no purple fur to dye
 /** The picture a body is painted with. */
-export const coat = shape => (shape === ROBOT ? tin : shape === GIGA ? chad : shape === THRAGG ? royal : tex);
+export const coat = shape => (shape === GIGA ? chad : shape === THRAGG ? royal : tex);
 const hide = (wounds, color, shape) => furMaterial(coat(shape), wounds, dyed(shape) ? color : 0, shape);
 /** The fur of everybody who looks like that. worn: on a player, who must not look out through their own skin. */
 const shared = (color, shape, worn) => { const k = [dyed(shape) ? color : 0, shape, +worn].join(); if (!furs.has(k)) { const m = hide([], color, shape); if (worn) m.side = THREE.FrontSide; furs.set(k, m); } return furs.get(k); };
@@ -32,7 +32,8 @@ export const furOf = (color, shape) => shared(color, shape, false);
 export async function initApeView(base = 'assets/') {
   const load = async f => { const t = await new THREE.TextureLoader().loadAsync(base + f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.magFilter = THREE.LinearFilter; return t; };
   const soft = f => load(f).catch(e => { console.warn(f, e); return null; });
-  [tex, classic, tin, chad, royal] = await Promise.all([load('amethyst.webp'), load('ape.png'), soft('robot.webp'), soft('giga.webp'), soft('thragg.webp')]); if (royal) royal.magFilter = THREE.NearestFilter; /* painted in big squares */ tin ||= classic; chad ||= classic; royal ||= classic;
+  let classic;
+  [tex, classic, chad, royal] = await Promise.all([load('amethyst.webp'), load('ape.png'), soft('giga.webp'), soft('thragg.webp')]); if (royal) royal.magFilter = THREE.NearestFilter; /* painted in big squares */ chad ||= classic; royal ||= classic;
   COLORS.forEach((_, i) => { shared(i, 0, false); wornFurs[i] = shared(i, 0, true); });
   goreMat = goreMaterial();
 }
