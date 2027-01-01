@@ -1,5 +1,5 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
-export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 29, WEAR = 0x7fffffff /* 24 bits of clothes, 4 of colour, 3 of a moderator's badge */, PLAIN = 0xfffffff, NAME = 20;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 30, WEAR = 0x7fffffff /* 24 bits of clothes, 4 of colour, 3 of a moderator's badge */, PLAIN = 0xfffffff, NAME = 20;
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'ripmonke-v2-';
@@ -104,7 +104,7 @@ export class Net {
       else if (m.t === 'cam') { if (now - (P.filmed || 0) > 60) { P.filmed = now; this.hooks.cam?.(P.id, m); } } // where they left their camera
       else if (m.t === 'clear') this.hooks.clear?.(P.id);
       else if (m.t === 'smitten') { if (now - (P.struck || 0) > 3000) { P.struck = now; this.hooks.smitten?.(P.id); } } // the moderators' lightning is hitting them
-      else if (m.t === 'go' || m.t === 'quit' || m.t === 'noise' || m.t === 'start' || m.t === 'cave') this.hooks.game?.(P.id, m);
+      else if (m.t === 'go' || m.t === 'quit' || m.t === 'noise' || m.t === 'start' || m.t === 'cave' || m.t === 'kart') this.hooks.game?.(P.id, m);
     });
     const gone = () => { clearTimeout(timer); if (P && this.peers.delete(P.id)) { this.hooks.left?.(P.id); this.sendRoster(); this.say(`${P.name} LEFT`); } };
     c.on('close', gone); c.on('error', gone);

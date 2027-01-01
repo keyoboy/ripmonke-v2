@@ -7,7 +7,7 @@ A gory VR ape sandbox that runs in the Quest browser. Swing your arms to move, s
 Amethyst is the default **APE** for players and NPCs. The other selectable forms keep their own bodies. The rig uses the game's original joints, collision shapes, skeleton, removable organs and damage system. Its new coat, chest and face fit around that anatomy.
 
 1. [Play Ripmonke](https://keyoboy.github.io/ripmonke-v2/) on Quest or in a WebGL 2 browser. Press **F** to spawn an NPC on desktop.
-2. Everyone in a room needs this version. It uses network protocol 29 so everyone can replay impact damage. Reload the page before joining friends after an update.
+2. Everyone in a room needs this version. It uses network protocol 30 for shared kart races and impact damage. Reload the page before joining friends after an update.
 3. Join or host a room. Press **T** or click the right stick, turn on **MY MIC** and grant microphone access. Use the in-game camera (**C**, then **X** to flip) to check your face. A headset or another device accessing the game over the network needs HTTPS for voice and WebXR.
 4. Each living Amethyst blinks independently. The jaw follows local and incoming voice volume. Muting a player stops their voice animation for you. The game uses the existing voice stream and sends no face tracking data. NPCs retain their pain reactions.
 
@@ -150,12 +150,33 @@ The rules are in `js/caverules.js`, the train in `js/train.js`, and `js/caves.js
 
 The portal in the giant tree leads to a room with more. Walking in starts a 10 second countdown; friends can join until it ends. The last one left wins. Alone you play for time. Y (or M) opens the admin menu there too, with a button to leave the round; players who have not unlocked it press Y twice to leave. Mods work in rounds: Super Punch shoves harder and Blades reach further, and both take more health.
 
+- **Go Karting** has three circuits, free driving and races with friends. Look for the yellow and red portal on the right.
 - **Parkour:** no rounds, just three levels of crates, logs, ledges and beams over a void. Falling puts you back at the last flag; your best times are kept on your device. `LEVELS` in `parkour.js` lists every stop, and a test walks and jumps through all of them.
 - **Floor is acid mode:** a desert canyon where the acid never stops rising. Run up the spiral paths, cross the bridges, and punch the others: punches shove and take health.
 - **Blackout:** a pitch-black facility, 129 m across. Hold the right trigger (or left click) to paint dots with your lidar. A or B (or right click) does a big scan, which the hound can hear. It also sees you, and gets faster.
 - **Hexagon fall:** four floors of tiles that drop half a second after you touch them. Punches shove.
 
 The rules are in `js/rounds.js`. `tools/build_hound.py` makes the hound from `source/Hound.blend`, which is not in the repository.
+
+## Go Karting
+
+Go through **GAME MODES** in the giant tree, then **GO KARTING** on the right. Choose **Sunbay Circuit** (easy), **Copper Canyon** (medium) or **Neon Heights** (hard) on the garage board.
+
+- **Free Drive** puts you in a kart immediately. You can also walk up to a kart and press **E** or squeeze a grip. Practise for a best lap, or press **Enter** or the right controller's **A** button to join the grid.
+- **Race with friends** by joining the same room with a friend code first. Pick **Enter Grid** on the same circuit. Friends will see **Join Race** and the number waiting. Once everyone is seated, any driver can start the four-second countdown. Up to six drivers can race for three laps. A single driver can race the clock.
+- **Drift** by steering at speed and holding the drift control. Release when the gauge says **RELEASE!** for a boost. The turquoise arrows on the road give you a boost too. The minimap marks your kart in yellow.
+- Drivers who miss the start can free drive or race another circuit. When the leader finishes, the other drivers have up to 45 seconds to finish. The results show finishing order and times, then everyone returns to the garage.
+
+| Action | Desktop | Quest |
+| --- | --- | --- |
+| Accelerate | W or up arrow | Right trigger |
+| Brake and reverse | S or down arrow | Left trigger |
+| Steer | A / D or left / right arrows | Left stick |
+| Drift | Hold Space | Hold either grip |
+| Join grid or start | Enter | A or B |
+| Reset kart | R | Push right stick up |
+| Change view | V toggles chase and cockpit | Seated view with head tracking |
+| Return to garage | X | Y |
 
 ## Friends
 
