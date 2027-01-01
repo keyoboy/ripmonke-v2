@@ -30,7 +30,7 @@ test('Amethyst uses all original body slots, severable flaps and anatomical item
   }
   assert.equal(asset.meshes.heart, asset.classic.heart);
   assert.notEqual(asset.meshes.skull, asset.classic.skull);
-  assert.equal(asset.shapes[2].face_skin, asset.classic.face_skin);
+  assert.equal(asset.shapes[2].face_skin, asset.meshes.face_skin);
 });
 
 test('blinks close both lids and speech responds per player without altering physics or other heads', () => {

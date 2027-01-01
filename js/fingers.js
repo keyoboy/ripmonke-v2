@@ -35,10 +35,11 @@ function rims(g, part, L) {
 const off = (x, y, z, { a, b, p }) => { const X = p[b] - p[a], Y = p[b + 1] - p[a + 1], Z = p[b + 2] - p[a + 2], t = Math.max(0, Math.min(1, ((x - p[a]) * X + (y - p[a + 1]) * Y + (z - p[a + 2]) * Z) / (X * X + Y * Y + Z * Z || 1))); return Math.hypot(x - p[a] - X * t, y - p[a + 1] - Y * t, z - p[a + 2] - Z * t); };
 /** Remembers which finger every point of an unhurt hand belongs to. A cut makes new points and leaves less of a finger, and from what is left alone nobody could tell. */
 export class Whole {
-  /** meshes: everything the hand is made of. shape: see SHAPES in ape.js; the last two come with the numbers of their fingers. */
+  /** meshes: everything the hand is made of. Robot stores its joint ID in UV.x and material in UV.y.
+   * Gigamonk stores the joint in the red channel. */
   constructor(meshes, side, shape = 0) {
     this.side = side; this.size = shape === GIGA ? GIGA_HAND.size : 1; this.at = new Map(); this.known = new Map(); const skin = meshes.filter(m => m.fur);
-    for (const { geo: g } of skin) { const n = g.pos.length / 3, k = shape === ROBOT ? Uint8Array.from({ length: n }, (_, i) => g.uv[i * 2 + 1]) : shape === GIGA ? Uint8Array.from({ length: n }, (_, i) => g.col[i * 4]) : pieces(g.pos, g.idx, side); this.known.set(g, k); for (let i = 0; i < n; i++) this.at.set(spot(g.pos, i), k[i]); }
+    for (const { geo: g } of skin) { const n = g.pos.length / 3, k = shape === ROBOT ? Uint8Array.from({ length: n }, (_, i) => g.uv[i * 2]) : shape === GIGA ? Uint8Array.from({ length: n }, (_, i) => g.col[i * 4]) : pieces(g.pos, g.idx, side); this.known.set(g, k); for (let i = 0; i < n; i++) this.at.set(spot(g.pos, i), k[i]); }
   }
   /** Skin: a point that was always there is known. A new one goes with the points it hangs on to. */
   skin(g) {

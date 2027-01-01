@@ -5,15 +5,17 @@
 
 const outside = (name, part, kind, geo, more) => ({ name, part, kind, fur: true, geo, ...more });
 
-/** The ape in another fur, with metal instead of its right arm and its hands. There is no meat in there: hull parts are full of cables. */
+/** Amethyst with a removable lens. Only the right arm and both hands
+ * replace whole limbs with shells full of cables. The head keeps its anatomy. */
 export function robot(base, { meta, buf }) {
   const out = { ...base };
-  for (const { part, verts: n, tris, at } of meta.meshes) {
-    for (const k of Object.keys(out)) if (out[k].part === part) delete out[k];
+  for (const { part, verts: n, tris, at, name, kind } of meta.meshes) {
+    if (!kind) for (const k of Object.keys(out)) if (out[k].part === part) delete out[k];
     const pos = new Float32Array(buf.slice(at, at + n * 12)), code = new Uint8Array(buf, at + n * 12, n * 4), idx = Uint32Array.from(new Uint16Array(buf.slice(at + n * 16, at + n * 16 + tris * 6))), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Uint8Array(n * 4);
     for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], e = [0, 1, 2].map(k => pos[b + k] - pos[a + k]), f = [0, 1, 2].map(k => pos[c + k] - pos[a + k]), x = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; for (const o of [a, b, c]) for (let k = 0; k < 3; k++) nor[o + k] += x[k]; }
     for (let i = 0; i < n; i++) { const l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; for (let k = 0; k < 3; k++) nor[i * 3 + k] /= l; uv.set([code[i * 4], code[i * 4 + 1]], i * 2); col.set([code[i * 4 + 2], code[i * 4 + 3], 0, 255], i * 4); }
-    out[part + '_skin'] = outside(part + '_skin', part, 'skin', { pos, nor, uv, col, idx }, { hull: true });
+    const key = name || part + '_skin';
+    out[key] = outside(key, part, kind || 'skin', { pos, nor, uv, col, idx }, { hull: !kind });
   }
   return out;
 }
@@ -40,4 +42,4 @@ const fetched = (name, end) => async (base = 'assets/') => {
 };
 export const loadRobot = fetched('robot', robotEnd), loadGiga = fetched('giga', gigaEnd), loadThragg = fetched('thragg', gigaEnd);
 /** Everything a body can be made of, by shape: see SHAPES in ape.js. What did not load stays an ape. */
-export const shapes = ({ meshes, classic: base }, monster, metal, giga, royal) => [meshes, monster && { ...meshes, ...monster.meshes }, metal && robot(base, metal), giga && gigamonk(giga), royal && thragg(base, royal), meshes /* HELLO HELLO: an ape that nobody sees, see hello.js */];
+export const shapes = ({ meshes, classic: base }, monster, metal, giga, royal) => [meshes, monster && { ...meshes, ...monster.meshes }, metal && robot(meshes, metal), giga && gigamonk(giga), royal && thragg(base, royal), meshes /* HELLO HELLO: an ape that nobody sees, see hello.js */];
