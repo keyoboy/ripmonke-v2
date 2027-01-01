@@ -12,7 +12,7 @@ const solid = B => B && !B.gib && !B.item && !B.flags.flap && !B.flags.smashed;
 
 export class Slam {
   constructor(sim, safe, killed) { this.sim = sim; this.safe = safe; this.killed = killed; this.on = new Map(); }
-  protected(a) { return a.owner !== undefined && (a.owner === this.safe() || this.sim.ward(a.owner) || this.sim.ice(a.owner)); }
+  protected(a) { return a.owner !== undefined && (a.owner === this.safe() || this.sim.ward(a.owner) || this.sim.safe(a.owner)); }
   mark(a, who, h, secs, held = 0, boost = true, hurt = false) {
     if (!solid(a.model.body(held))) return;
     const prev = this.on.get(a);

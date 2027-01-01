@@ -15,7 +15,7 @@ export const COLORS = [null, '#d81e1e', '#ff7a12', '#ffd21c', '#2fbf3a', '#1450e
 export const cleanColor = c => (Number.isInteger(c) && c > 0 && c < COLORS.length ? c : 0);
 
 /** The bodies a player can have. What each is made of comes from models.js. */
-export const SHAPES = ['APE', 'FLESHY', 'ROBOT', 'GIGAMONK', 'THRAGG'], FLESHY = 1, ROBOT = 2, GIGA = 3, THRAGG = 4;
+export const SHAPES = ['APE', 'FLESHY', 'ROBOT', 'GIGAMONK', 'THRAGG', 'HELLO HELLO'], FLESHY = 1, ROBOT = 2, GIGA = 3, THRAGG = 4, HELLO = 5;
 export const cleanShape = s => (Number.isInteger(s) && s > 0 && s < SHAPES.length ? s : 0);
 
 export const PARTS = ['Body', 'Head', 'UpperArmL', 'UpperArmR', 'ForearmL', 'ForearmR', 'HandL', 'HandR'];

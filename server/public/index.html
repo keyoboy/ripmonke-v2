@@ -6,6 +6,7 @@
 <button role="tab" id="t-authorizer" aria-controls="authorizer" aria-selected="false" tabindex="-1">Authorizer <b id="an" hidden>0</b></button>
 <button role="tab" id="t-gigamonk" aria-controls="gigamonk" aria-selected="false" tabindex="-1">Gigamonk</button>
 <button role="tab" id="t-thragg" aria-controls="thragg" aria-selected="false" tabindex="-1">Thragg</button>
+<button role="tab" id="t-hello" aria-controls="hello" aria-selected="false" tabindex="-1">Hello Hello</button>
 <button role="tab" id="t-op" aria-controls="op" aria-selected="false" tabindex="-1">OP menu</button>
 <button role="tab" id="t-smite" aria-controls="smite" aria-selected="false" tabindex="-1">Smite</button>
 <button role="tab" id="t-freeze" aria-controls="freeze" aria-selected="false" tabindex="-1">Freeze</button>
@@ -42,6 +43,12 @@
 <h2>Thraggs</h2><ul id="thragg-has"></ul>
 <div class="finder"><label for="thragg-who">Player's name</label><input id="thragg-who" type="search" autocomplete="off" placeholder="Name"></div>
 <h2 id="thragg-title">Playing now</h2><ul id="thragg-pick"></ul>
+</section>
+<section id="hello" role="tabpanel" aria-labelledby="t-hello" hidden>
+<div class="intro"><img src="hello.webp" width="132" height="168" alt="A red figure with one staring eye in a cloud of black smoke"><p class="hint">Pick a player and they turn into him. His music never stops, and everybody near him hears it. Whoever he touches with a hand: their game freezes, whispers for 27 seconds and then crashes. They can start it again right away. It lasts until you change the player back, even after they restart the game. A player has one body at a time.</p></div>
+<h2>Is Hello Hello</h2><ul id="hello-has"></ul>
+<div class="finder"><label for="hello-who">Player's name</label><input id="hello-who" type="search" autocomplete="off" placeholder="Name"></div>
+<h2 id="hello-title">Playing now</h2><ul id="hello-pick"></ul>
 </section>
 <section id="op" role="tabpanel" aria-labelledby="t-op" hidden>
 <div class="intro"><img src="op.webp" width="132" height="168" alt="The ban hammer in an ape's hand"><p class="hint">Pick a player and they get the OP menu in the game, next to the mod menu. With it they can stop any player and pull them over, freeze players by touching them, freeze themselves, and take out the ban hammer. Whoever the hammer touches is banned until you lift the ban, so only give it to people you trust.</p></div>

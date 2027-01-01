@@ -36,7 +36,7 @@ export function packBodies(list) { const b = new Int16Array(list.length * BODY),
 export function readBodies(buf) { if (ArrayBuffer.isView(buf)) buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength); if (!(buf instanceof ArrayBuffer) || buf.byteLength % (BODY * 2)) return []; const b = new Int16Array(buf), out = []; for (let i = 0; i < b.length; i += BODY) { const k = b[i + 2] & 511, c = [k & 7, k >> 3 & 7, k >> 6].map(v => (v - 4) * CUBE); out.push({ a: b[i], b: b[i + 1], p: c.map((v, j) => v + b[i + 3 + j] / 400), q: [b[i + 6] / 32767, b[i + 7] / 32767, b[i + 8] / 32767, b[i + 9] / 32767] }); } return out; }
 
 /** What a frozen player can't ask for. */
-const THAWED = new Set(['spawn', 'heal', 'admin', 'shoot', 'pull', 'hammer', 'clear', 'go', 'noise', 'start', 'cave', 'kart']);
+const THAWED = new Set(['spawn', 'heal', 'admin', 'shoot', 'pull', 'hammer', 'clear', 'go', 'noise', 'start', 'cave', 'kart', 'boo']);
 const dressed = P => (P.mod ? P.worn : P.worn & PLAIN); // only moderators wear a badge
 const roomId = (code, room) => (room ? `${PREFIX}public-${PROTO}-${room}` : PREFIX + code);
 const ERR = { 'peer-unavailable': 'NO ROOM WITH THAT CODE', network: "CAN'T REACH THE CODE SERVER", 'server-error': "CAN'T REACH THE CODE SERVER", 'browser-incompatible': "THIS BROWSER CAN'T DO MULTIPLAYER" };
@@ -84,7 +84,7 @@ export class Net {
         if (m.v !== PROTO) return refuse('full', { why: 'DIFFERENT VERSION. BOTH RELOAD THE PAGE' }); const ban = this.bans.check(m.dev); if (ban) return refuse('banned', { days: ban.days, reason: ban.reason });
         asked = true; const id = this.gate ? await this.gate(m.card, ask) : {}; if (!c.open || this.role !== 'host') return; if (!id) return refuse('barred');
         if (this.peers.size >= this.limit - 1) return refuse('full', { why: 'ROOM IS FULL' });
-        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, suit: id.g | 0 /* 1: the moderators turned them into Gigamonk, 2: Thragg */, ward: !!id.i /* invincible */, op: !!id.o /* has the OP menu */, ice: !!id.f /* frozen */, iced: now, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
+        P = { id: this.nextId++, name: cleanText(id.n, NAME) || cleanText(m.name, 12) || 'MONKE', worn: m.w & WEAR, card: this.gate ? m.card : '', pid: id.p || '', mod: !!id.m, suit: id.g | 0 /* 1: the moderators turned them into Gigamonk, 2: Thragg, 3: HELLO HELLO */, ward: !!id.i /* invincible */, op: !!id.o /* has the OP menu */, ice: !!id.f /* frozen */, iced: now, c, dev: m.dev, heard: now, gone: () => { gone(); c.close(); } }; this.peers.set(P.id, P);
         c.send({ t: 'welcome', id: P.id, ...this.hooks.state() }); this.sendRoster(); this.hooks.joined?.(P.id, P.name); this.say(`${P.name} JOINED`); return;
       }
       if (!this.peers.has(P.id)) return; P.heard = now; if (P.ice && THAWED.has(m.t)) return; if (m.t === 'pose' && readPose(m.d)) m.d = pin(P, m.d, now);
@@ -96,6 +96,7 @@ export class Net {
       else if (m.t === 'shoot') { const h = m.h ? 1 : 0, S = P.shots ||= [0, 0]; if (P.mod && now - S[h] > 110) { S[h] = now; this.hooks.shoot?.(P.id, m); } } // moderators have guns
       else if (m.t === 'pull') { if (P.op) this.hooks.pull?.(P.id, m); } // from the OP menu, and letting go always counts
       else if (m.t === 'hammer') { if (P.op && now - (P.hit || 0) > 250) { P.hit = now; this.hooks.hammer?.(P.id, m); } }
+      else if (m.t === 'boo') { if (P.suit === 3 && now - (P.booed || 0) > 250) { P.booed = now; this.hooks.boo?.(P.id, m); } } // HELLO HELLO touched somebody
       else if (m.t === 'card') { // a newer card: the moderators decided something, or the old one ran out. One at a time, and always the last one
         if (!this.gate || typeof m.card !== 'string' || m.card.length > 700) return; P.fresh = m.card; if (P.reading) return; P.reading = true;
         while (P.fresh && this.peers.has(P.id)) {

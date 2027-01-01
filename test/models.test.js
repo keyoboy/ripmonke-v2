@@ -4,8 +4,8 @@ const asset = loadTestBodies(), all = SHAPES.map((_, i) => i), box = B => { cons
 const sane = a => { for (const B of a.bodies.values()) for (const m of B.meshes) { const { pos, nor, uv, col, idx } = m.geo, n = pos.length / 3; assert.equal(nor.length, n * 3); assert.equal(uv.length, n * 2); assert.equal(col.length, n * 4); assert.ok(idx.length % 3 === 0 && idx.every(i => i < n), m.name); assert.ok(pos.every(Number.isFinite) && nor.every(Number.isFinite) && uv.every(Number.isFinite), m.name); } };
 const same = (a, b) => { assert.deepEqual([...a.bodies.keys()], [...b.bodies.keys()]); for (const [k, B] of a.bodies) { const C = b.bodies.get(k); assert.deepEqual(B.meshes.map(m => [m.name, m.kind, m.geo.idx.length]), C.meshes.map(m => [m.name, m.kind, m.geo.idx.length])); } };
 
-test('five bodies, and anything else is an ape', () => {
-  assert.deepEqual(SHAPES, ['APE', 'FLESHY', 'ROBOT', 'GIGAMONK', 'THRAGG']); for (const x of [-1, 5, 1.5, '1', null, undefined, NaN, {}, 1e9]) assert.equal(cleanShape(x), 0); assert.equal(cleanShape(2), 2);
+test('six bodies, and anything else is an ape', () => {
+  assert.deepEqual(SHAPES, ['APE', 'FLESHY', 'ROBOT', 'GIGAMONK', 'THRAGG', 'HELLO HELLO']); for (const x of [-1, 6, 1.5, '1', null, undefined, NaN, {}, 1e9]) assert.equal(cleanShape(x), 0); assert.equal(cleanShape(2), 2);
   for (const s of all) { const a = new Ape(asset, 1, 0, s); assert.equal(a.shape, s); assert.equal(a.bodies.size, PARTS.length); sane(a); } assert.equal(new Ape({ ...asset, shapes: [asset.meshes, null, undefined] }, 1, 0, 1).shape, 0, 'did not load'); assert.equal(new Ape({ ...asset, shapes: undefined }, 1, 0, 2).shape, 0);
 });
 test('Fleshy is the ape with more on it, the robot has metal where the ape had an arm and hands', () => {

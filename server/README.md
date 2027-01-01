@@ -1,6 +1,6 @@
 # Ripmonke server
 
-Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu or the OP menu and who is Gigamonk, Thragg, invincible or frozen, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
+Knows who is who, keeps reports and one-day bans, remembers who may use the mod menu or the OP menu and who is Gigamonk, Thragg, Hello Hello, invincible or frozen, lets moderators smite players, and shows the **Ripmonke Moderator Notifier** website. It runs on Cloudflare's free plan.
 
 ## Put it online (about ten steps, once)
 
@@ -41,6 +41,10 @@ The **Gigamonk** tab lists who is playing now and who played in the last 7 days.
 ## Thragg
 
 The **Thragg** tab works like Gigamonk's: find a player, press **Turn into Thragg**, and **Change back** to undo it. Whoever you choose stops being Gigamonk, and the other way round.
+
+## Hello Hello
+
+The **Hello Hello** tab works the same way. Whoever you choose becomes him, with his music, until you press **Change back**. The games of players he touches freeze, whisper and crash. They can start again right away, and nobody is banned.
 
 ## OP menu
 
@@ -91,7 +95,7 @@ The **Invincible mode** tab finds players by name, like Smite. **Make invincible
 
 ## Active players
 
-A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk, Thragg, OP menu, Smite, Freeze or Invincible mode tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban, a new body, frost or invincibility arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
+A game that is being played reports in every two minutes, and every ten seconds while somebody uses the Gigamonk, Thragg, Hello Hello, OP menu, Smite, Freeze or Invincible mode tab and no more than 30 are playing. It also keeps one line to the server open, so that lightning, a ban, a new body, frost or invincibility arrives at once. Whoever was heard from in the last five minutes counts. The number is on the website and on the sign above the board in the forest. Cloudflare's free plan has room for about 1,500 player hours a day.
 
 ## Who used the mod menu
 

@@ -3,8 +3,8 @@ import { DurableObject } from 'cloudflare:workers';
 const DAY = 864e5, CARD = 2 * 36e5, TOKEN = DAY / 2, KEEP = 90 * DAY, REPORTS_A_DAY = 5, HERE = 5 * 6e4;
 const WATCHED = 45000, CROWD = 30; // while a moderator uses the Gigamonk or the Smite tab, games ask more often, as long as not too many are playing
 const LINES = 3000; // so many games can keep a line open, see fetch() in Book
-/** What moderators can choose for a player on the website: two bodies, of which a player has one at a time, that nothing can hurt them, the OP menu, and frost: they are frozen and can't move. Every one is a table. want: what they chose, got: what the player's game was told last. */
-const GIFTS = ['giga', 'thragg', 'ward', 'op', 'frost'], BODIES = ['giga', 'thragg'];
+/** What moderators can choose for a player on the website: three bodies, of which a player has one at a time, that nothing can hurt them, the OP menu, and frost: they are frozen and can't move. Every one is a table. want: what they chose, got: what the player's game was told last. */
+const GIFTS = ['giga', 'thragg', 'hello', 'ward', 'op', 'frost'], BODIES = ['giga', 'thragg', 'hello'];
 const FOREVER = Date.UTC(2100, 0); // the ban hammer: until a moderator lifts it
 const REASONS = ['BULLYING', 'HATEFUL NAME', 'CHEATING', 'OTHER'];
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -122,8 +122,8 @@ export class Book extends DurableObject {
     const aid = meta ? pid : typeof b.key === 'string' && /^[\w-]{20,80}$/.test(b.key) ? 'k' + (await this.hash('k' + b.key)).slice(0, 22) : old?.a || '';
     const now = Date.now(), called = meta ? name : text(b.name, 12); this.q('INSERT INTO players VALUES (?, ?, ?, ?) ON CONFLICT(pid) DO UPDATE SET name = excluded.name, seen = excluded.seen', pid, called, meta ? 1 : 0, now); this.q('UPDATE access SET seen = ?, name = ?, pid = ? WHERE aid = ?', now, called, pid, aid);
     const token = await this.sign('token', { p: pid, a: aid, m: meta ? 1 : 0, e: meta && old && !b.meta ? old.e : now + TOKEN }), ban = this.verdict(pid), mod = !!this.rank(pid, aid);
-    if (ban) return { pid, token, ban }; const G = Object.fromEntries(GIFTS.map(t => [t, this.got(t, pid)])); // on the card, g: 1 Gigamonk, 2 Thragg. i: invincible. o: has the OP menu. f: frozen
-    return { pid, token, name: meta ? name : '', mod, ...G, froze: this.froze(pid), ask: this.asked(aid)?.state || '', last: this.last(aid), code: this.asked(aid)?.state === 'ask' ? this.code(aid) : '', card: await this.sign('card', { p: pid, n: meta ? name : '', m: mod ? 1 : 0, g: G.giga ? 1 : G.thragg ? 2 : 0, i: G.ward ? 1 : 0, o: G.op ? 1 : 0, f: G.frost ? 1 : 0, pub: typeof b.pub === 'string' && /^[\w-]{87}$/.test(b.pub) ? b.pub : '', e: now + CARD }) };
+    if (ban) return { pid, token, ban }; const G = Object.fromEntries(GIFTS.map(t => [t, this.got(t, pid)])); // on the card, g: 1 Gigamonk, 2 Thragg, 3 HELLO HELLO. i: invincible. o: has the OP menu. f: frozen
+    return { pid, token, name: meta ? name : '', mod, ...G, froze: this.froze(pid), ask: this.asked(aid)?.state || '', last: this.last(aid), code: this.asked(aid)?.state === 'ask' ? this.code(aid) : '', card: await this.sign('card', { p: pid, n: meta ? name : '', m: mod ? 1 : 0, g: G.giga ? 1 : G.thragg ? 2 : G.hello ? 3 : 0, i: G.ward ? 1 : 0, o: G.op ? 1 : 0, f: G.frost ? 1 : 0, pub: typeof b.pub === 'string' && /^[\w-]{87}$/.test(b.pub) ? b.pub : '', e: now + CARD }) };
   }
   // ---- the line. A game that is being played keeps it open, so that a ban, lightning or the end of either arrives at once. It costs next to nothing: Cloudflare puts this object to sleep and keeps the lines open meanwhile
   /** The first message has to be the player's token. After that only the server talks, one word at a time: free, banned or smitten, or news when a moderator changed something else. The game then asks for the details with session(). */

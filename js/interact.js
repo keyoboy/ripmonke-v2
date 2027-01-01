@@ -20,7 +20,7 @@ export class Hands {
   /** May this hand touch that body? A living player's body can only be hurt by that player, and not by the arm doing it, or by a moderator who switched that on. */
   can(h, o, why) {
     if (!o) return false; const [a, id] = o; if (a.owner === undefined) return true;
-    if (!a.rb.get(id)?.isKinematic()) return true; if (a.owner === this.safe() || this.sim.ward(a.owner) || this.sim.ice(a.owner)) return false;
+    if (!a.rb.get(id)?.isKinematic()) return true; if (a.owner === this.safe() || this.sim.ward(a.owner) || this.sim.safe(a.owner)) return false;
     if (a.owner !== h.player) return why === 'stab' ? !!h.mod : !!h.hurt; if (why === 'stab') return false;
     if ((why === 'cut' && !h.trig)) return false;
     return a.model.body(id).part.slice(-1) !== (h.i ? 'R' : 'L');
@@ -90,13 +90,13 @@ export class Hands {
 
   // ---- players in the hand
   /** May this hand pick up that player? Not the monster, and nobody who already hangs in a hand. */
-  lifts(h, a) { return h.take > 0 && a.owner !== undefined && a.owner !== h.player && a.owner !== this.safe() && !this.sim.ward(a.owner) && !this.sim.ice(a.owner) && !a.limp && !this.carry.of(a.owner); }
+  lifts(h, a) { return h.take > 0 && a.owner !== undefined && a.owner !== h.player && a.owner !== this.safe() && !this.sim.ward(a.owner) && !this.sim.safe(a.owner) && !a.limp && !this.carry.of(a.owner); }
   lift(h, a, point) { const c = this.carry.take(a.owner, h.player, h.i, point); if (!c) return; h.man = { id: a.owner, c }; this.sim.onfx({ k: 'grab', p: arr(h.p), who: h.player, h: h.i }); }
   letGo(h, vel) { const m = h.man; if (!m) return; h.man = null; h.since = Infinity; /* the next one takes a new squeeze */ if (this.carry.of(m.id) === m.c) this.carry.drop(m.id, vel); }
   /** Is that player still in this hand? Without a head they hang there like a dead ape. */
   keep(h, leap) {
     const { id, c } = h.man, a = this.sim.get(SELF + id); if (!a || this.carry.of(id) !== c) { h.man = null; h.since = Infinity; return; }
-    if (a.limp) { this.letGo(h); this.hang(h, a); } else if (!h.take || id === this.safe() || this.sim.ward(id) || this.sim.ice(id) || leap > CARRY.leap) this.letGo(h);
+    if (a.limp) { this.letGo(h); this.hang(h, a); } else if (!h.take || id === this.safe() || this.sim.ward(id) || this.sim.safe(id) || leap > CARRY.leap) this.letGo(h);
   }
   /** Takes hold of a body wherever it is closest. */
   hang(h, a) {
