@@ -2,7 +2,7 @@
 // deep under the skin it lies (see meat.js). The graphics chip paints fibres, fat, veins, marrow and
 // old blood from that and one small block of noise, so a cut face always matches what was cut.
 import * as T from '../vendor/three.module.js';
-import { COLORS } from './ape.js';
+import { COLORS, FLESHY } from './ape.js';
 import { tissueTexture } from './tissue.js';
 import { MADE } from './meat.js';
 import { plain, plainFur, RAW } from './meanwhile.js';
@@ -200,8 +200,45 @@ export function bloodied(m) {
 
 // What covers the other bodies (see models.js). The second picture coordinate says what a point is made of; the ape's own skin stays below 2.
 const COAT = ['', `
- { float made = floor(vMade.x + .5); bool plain = made == 3. || made == 5.; vec3 c = made < 2. ? vec3(.592,.104,.092) : pow(vMade.yzw, vec3(2.2)); // 3 bone, horn and dark holes, 4 flesh, 5 glows
-  vec4 a = texture(uN, vRest*5.5), b = texture(uN, vRest*29.); if (!plain) c = mix(c*vec3(.13,.03,.18), c, smoothstep(.10,.88, a.r + (b.a-.5)*.24)); diffuseColor.rgb = c; slick = plain ? 0. : .34 + .3*b.r; if (made == 5.) glow = c*.9; }`, `
+ { float made = floor(vMade.x + .5);
+   if (made < 2.) {
+     // Amethyst's dark purple fibres and lighter muzzle share one atlas.
+     vec3 a = diffuseColor.rgb;
+     float fur = smoothstep(.10,.88,(a.b - a.g) / max(.01, a.b));
+     float shade = smoothstep(-.255,.285, vRest.y);
+     vec3 cherry = mix(vec3(.215,.016,.074),vec3(.97,.051,.098),shade) * a.b * 1.24;
+     vec3 peach = a * vec3(1.10,.69,.61);
+     if (vMapUv.x < .75 || vMapUv.y > .375) {
+       diffuseColor.rgb = mix(peach, cherry, fur);
+       if (vRest.z > .084 && vRest.y > .42 && vRest.y < .48) {
+         vec2 q = vec2(abs(vRest.x), vRest.y);
+         float freckles = min(length(q-vec2(.049,.444))/.0038,
+            min(length(q-vec2(.060,.450))/.0031, length(q-vec2(.055,.435))/.0025));
+         diffuseColor.rgb *= mix(vec3(.67,.27,.35),vec3(1.),smoothstep(.64,1.45,freckles));
+       }
+     }
+   } else if (made == 5.) {
+     // The lid moves over this pattern. Draw the iris in metres so a blink
+     // never stretches the pupil, or leaves an amber glow through the lid.
+     vec2 p = (vMade.yz - vec2(0.,.498)) / .036;
+     float r = length(p), edge = length(p * vec2(.59,1.125));
+     vec3 wine = vec3(.038,.006,.025);
+     vec3 white = mix(vec3(.99,.73,.43), vec3(.6,.16,.09), smoothstep(.70,1.,edge));
+     vec3 amber = mix(vec3(1.,.76,.08), vec3(.93,.13,.006), smoothstep(-.78,.75,p.y));
+     amber *= 1. - .64*smoothstep(.81,.98,r);
+     vec3 iris = mix(amber, wine, smoothstep(.91,.98,r));
+     vec3 c = mix(iris, white, smoothstep(1.03,1.07,r));
+     c = mix(vec3(.009,.002,.019), c, smoothstep(.92,1.,length(p*vec2(2.32,1.35))));
+     c = mix(c, wine,.55*smoothstep(.45,.92,p.y));
+     c = mix(c, vec3(1.), 1. - smoothstep(.145,.17,length(p-vec2(-.3,.41))));
+     c += vec3(.87,.60,.42)*(1. - smoothstep(.065,.087,length(p-vec2(.34,-.39))));
+     diffuseColor.rgb = c * .58;
+     glow = c * .57;
+   } else {
+     diffuseColor.rgb = pow(vMade.yzw, vec3(2.2)); // 3 ivory, 4 eyelid
+     slick = made == 3. ? .12 : .04;
+   }
+ }`, `
  { float made = floor(vMade.x + .5); vec4 a = texture(uN, vRest*7. + .19), b = texture(uN, vRest*26.); hard = made > 2.; // the same recipe as the materials in Robot.blend: rust, black flakes, bare metal, worn edges
   if (hard) {
    float x = .505 + (a.r*.66 + b.a*.34 - .488)*.43, t = made == 3. ? .34 : made == 5. ? .47 : .415; vec3 m = made == 3. ? vec3(.028,.019,.015) : made == 4. ? vec3(.42,.30,.145) : made == 5. ? vec3(.083,.115,.105) : vec3(.29,.105,.033);
@@ -224,7 +261,7 @@ const METAL = `
 
 /** Fur that shows bruises, blood and split skin around wound points, and raw flesh when seen from inside. shape: see SHAPES in ape.js. */
 export function furMaterial(map, wounds, color = 0, shape = 0) {
-  const m = new T.MeshLambertMaterial({ map: shape === 1 ? null : map, side: T.DoubleSide }); noise(); const coat = COAT[shape]; m.meanwhile = plainFur(map, color, shape);
+  const m = new T.MeshLambertMaterial({ map: map ?? null, side: T.DoubleSide }); noise(); const coat = COAT[shape]; m.meanwhile = plainFur(map, color, shape);
   const w = Array.from({ length: MAXW }, () => new T.Vector4(0, -99, 0, 0)), ways = Array.from({ length: MAXW }, () => new T.Vector4(0, 1, 0, 0)), n = { value: 0 }, soak = { value: new T.Vector4(0, -99, 0, 0) }, raw = { value: new T.Vector4(0, 0, 0, 0) };
   const dye = new T.Vector4(0, 0, 0, 0); if (COLORS[color]) { const c = new T.Color(COLORS[color]); dye.set(c.r, c.g, c.b, 1); }
   Object.assign(m.userData, { w, ways, n, soak, raw }); // ways: which way the skin splits, and when it happened setWounds(m, wounds);
@@ -232,6 +269,7 @@ export function furMaterial(map, wounds, color = 0, shape = 0) {
     Object.assign(s.uniforms, { wounds: { value: w }, ways: { value: ways }, many: n, soak, raw, dye: { value: dye }, uN, uT });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uT; attribute vec4 color; attribute vec3 rest;' + (coat && 'varying vec4 vMade;')).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = ${UNBENT};` + (coat && 'vMade = vec4(uv.y, color.rgb);')) // rags of skin hang down, see meat.js
       .replace('#include <project_vertex>', '#include <project_vertex>\n if (color.a < .999) { float sag = (1. - color.a)*.06375; mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.1 + position.x*50.)*sag*.14, -sag, cos(uT*1.8 + position.z*50.)*sag*.14, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }');
+    if (shape === FLESHY) s.vertexShader = s.vertexShader.replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\n if (uv.y == 5.) vMade.yz = transformed.xy;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int many; uniform vec4 soak, raw, dye; uniform float uT; uniform sampler3D uN;${coat && ' varying vec4 vMade;'}
 // how far this spot is from wound i, and how big that is. What a bullet bored counts from the line it took. Its true width is in t.x, 0 elsewhere

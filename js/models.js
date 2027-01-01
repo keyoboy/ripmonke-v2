@@ -2,26 +2,8 @@
 // with parts added or swapped, Gigamonk has a whole body of its own, Thragg is the ape in another skin with armour and hair on top. All are made of the same named pieces, so they come
 // apart, bleed, heal and get sewn back together the same way.
 // On these parts the second picture coordinate says what a point is made of (see furMaterial in gore.js).
-import { PARTS } from './ape.js';
 
 const outside = (name, part, kind, geo, more) => ({ name, part, kind, fur: true, geo, ...more });
-
-/** The monster's flesh on the ape's body. Its spikes, mouths, horns, claws and eye are shells on top; what is on the face comes off with the face. */
-export function fleshy(base, M) {
-  const out = {}, lists = new Map(), bone = v => PARTS[M.I[v * 4 + (M.W[v * 4] >= M.W[v * 4 + 1] ? 0 : 1)]];
-  for (const [n, m] of Object.entries(base)) if (!/^Hand[LR]_skin$/.test(n)) out[n] = m; // the monster's fingertips are turned, so its hands are its own
-  for (let t = 0; t < M.idx.length; t += 3) {
-    const own = t < M.own, part = bone(M.idx[t]), hand = part[0] === 'H' && part !== 'Head'; if (own && !hand) continue;
-    const front = part === 'Head' && (M.pos[M.idx[t] * 3 + 2] + M.pos[M.idx[t + 1] * 3 + 2] + M.pos[M.idx[t + 2] * 3 + 2]) / 3 > .05, key = own ? '_skin' : front ? '_face' : '_shell';
-    if (!lists.has(part + key)) lists.set(part + key, { part, key, tris: [] }); lists.get(part + key).tris.push(M.idx[t], M.idx[t + 1], M.idx[t + 2]);
-  }
-  for (const [name, { part, key, tris }] of lists) {
-    const at = new Map(), idx = Uint32Array.from(tris, v => { if (!at.has(v)) at.set(v, at.size); return at.get(v); }), n = at.size, geo = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), uv: new Float32Array(n * 2), col: new Uint8Array(n * 4).fill(255), idx };
-    for (const [v, i] of at) { for (let k = 0; k < 3; k++) { geo.pos[i * 3 + k] = M.pos[v * 3 + k]; geo.nor[i * 3 + k] = M.nor[v * 3 + k]; if (key !== '_skin') geo.col[i * 4 + k] = Math.round(255 * M.col[v * 3 + k] ** (1 / 2.2)); } if (key !== '_skin') geo.uv[i * 2 + 1] = 3 + M.kind[v]; }
-    out[name] = outside(name, part, key === '_skin' ? 'skin' : key === '_face' ? 'flap_inner' : 'shell', geo);
-  }
-  return out;
-}
 
 /** The ape in another fur, with metal instead of its right arm and its hands. There is no meat in there: hull parts are full of cables. */
 export function robot(base, { meta, buf }) {
@@ -58,4 +40,4 @@ const fetched = (name, end) => async (base = 'assets/') => {
 };
 export const loadRobot = fetched('robot', robotEnd), loadGiga = fetched('giga', gigaEnd), loadThragg = fetched('thragg', gigaEnd);
 /** Everything a body can be made of, by shape: see SHAPES in ape.js. What did not load stays an ape. */
-export const shapes = ({ meshes, classic: base }, monster, metal, giga, royal) => [meshes, monster && fleshy(base, monster), metal && robot(base, metal), giga && gigamonk(giga), royal && thragg(base, royal)];
+export const shapes = ({ meshes, classic: base }, monster, metal, giga, royal) => [meshes, monster && { ...meshes, ...monster.meshes }, metal && robot(base, metal), giga && gigamonk(giga), royal && thragg(base, royal)];

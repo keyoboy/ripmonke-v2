@@ -1,7 +1,7 @@
 // Bodies for the lab: the game's own ape, monster and robot. Dead apes fall over like they do in the game, the rest is posed by hand.
 // Everything is thinned out and goes into the kit as plain triangles.
 import { readFileSync } from 'node:fs'; import { Matrix4, Quaternion, Vector3, Euler } from '../../vendor/three.module.js';
-import { JOINTS, PARTS } from '../../js/ape.js'; import { parseApe } from '../../js/assets.js'; import { parseMonster } from '../../js/monster.js'; import { MADE, madeOf } from '../../js/meat.js'; import { ApeSim } from '../../js/apesim.js'; import { makeWorld } from '../../js/physics.js';
+import { JOINTS, PARTS } from '../../js/ape.js'; import { parseApe } from '../../js/assets.js'; import { parseMonster } from './legacy-monster.mjs'; import { MADE, madeOf } from '../../js/meat.js'; import { ApeSim } from '../../js/apesim.js'; import { makeWorld } from '../../js/physics.js';
 import { mat, hex } from './kit.mjs'; import { perlin, fbm, clamp, smooth, mix, random } from './noise.mjs';
 const { MeshoptSimplifier: S } = await import(process.env.MESHOPT || 'meshoptimizer'); await S.ready; S.useExperimentalFeatures = true;
 const read = (n, text) => { const b = readFileSync(new URL('../../assets/' + n, import.meta.url)); return text ? JSON.parse(b) : b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, V = (x, y, z) => new Vector3(x, y, z);

@@ -4,21 +4,22 @@ A gory VR ape sandbox that runs in the Quest browser. Swing your arms to move, s
 
 ## Amethyst edition
 
-Amethyst is the default **APE** for players and NPCs. The other selectable forms keep their own bodies. The rig uses the game's original joints, collision shapes, skeleton, removable organs and damage system. Its new coat, chest and face fit around that anatomy.
+Amethyst is the default **APE** for players and NPCs. The **FLESHY** player model and the hunter in **Be the Monster** use Amethyst’s body with crimson fur, banded horns, sharp claws, fangs and a blinking golden eye. The rig uses the game's original joints, collision shapes, skeleton, removable organs and damage system. Its new coat, chest and face fit around that anatomy.
 
 1. [Play Ripmonke](https://keyoboy.github.io/ripmonke-v2/) on Quest or in a WebGL 2 browser. Press **F** to spawn an NPC on desktop.
-2. Everyone in a room needs this version. It uses network protocol 30 for shared kart races and impact damage. Reload the page before joining friends after an update.
+2. Everyone in a room needs this version. It uses network protocol 31 so everyone uses the same Fleshy geometry when replaying damage. Reload the page before joining friends after an update.
 3. Join or host a room. Press **T** or click the right stick, turn on **MY MIC** and grant microphone access. Use the in-game camera (**C**, then **X** to flip) to check your face. A headset or another device accessing the game over the network needs HTTPS for voice and WebXR.
-4. Each living Amethyst blinks independently. The jaw follows local and incoming voice volume. Muting a player stops their voice animation for you. The game uses the existing voice stream and sends no face tracking data. NPCs retain their pain reactions.
+4. Each living Amethyst and Fleshy blinks independently. The jaw follows local and incoming voice volume. Muting a player stops their voice animation for you. The game uses the existing voice stream and sends no face tracking data. NPCs retain their pain reactions.
 
 The game uses prebuilt assets. To rebuild them, place the original model at `source/Amethyst.blend` locally. The Blender source is excluded from Git. Run these commands from the project root with Blender 4.3, NumPy and Pillow available to Blender.
 
 ```sh
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/build_amethyst.py
+python3 tools/build_fleshy.py  # requires NumPy
 npm test
 ```
 
-Keep `assets/amethyst.json`, `assets/amethyst.bin` and `assets/amethyst.webp` together with the original `ape` assets. The latter supply the shared anatomy and the base for other forms.
+Keep `assets/amethyst.json`, `assets/amethyst.bin`, `assets/amethyst.webp`, `assets/fleshy.json` and `assets/fleshy.bin` together with the original `ape` assets. The latter supply the shared anatomy and the base for other forms.
 
 ## Play it
 

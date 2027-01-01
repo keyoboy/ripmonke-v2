@@ -1,0 +1,84 @@
+{
+ "scale": 0.62,
+ "meshes": [
+  {
+   "name": "UpperArmL_shell",
+   "part": "UpperArmL",
+   "kind": "shell",
+   "fur": true,
+   "verts": 432,
+   "tris": 848,
+   "at": 0
+  },
+  {
+   "name": "ForearmL_shell",
+   "part": "ForearmL",
+   "kind": "shell",
+   "fur": true,
+   "verts": 324,
+   "tris": 636,
+   "at": 25728
+  },
+  {
+   "name": "HandL_shell",
+   "part": "HandL",
+   "kind": "shell",
+   "fur": true,
+   "verts": 180,
+   "tris": 348,
+   "at": 45024
+  },
+  {
+   "name": "UpperArmR_shell",
+   "part": "UpperArmR",
+   "kind": "shell",
+   "fur": true,
+   "verts": 432,
+   "tris": 848,
+   "at": 55680
+  },
+  {
+   "name": "ForearmR_shell",
+   "part": "ForearmR",
+   "kind": "shell",
+   "fur": true,
+   "verts": 324,
+   "tris": 636,
+   "at": 81408
+  },
+  {
+   "name": "HandR_shell",
+   "part": "HandR",
+   "kind": "shell",
+   "fur": true,
+   "verts": 180,
+   "tris": 348,
+   "at": 100704
+  },
+  {
+   "name": "Head_shell",
+   "part": "Head",
+   "kind": "shell",
+   "fur": true,
+   "verts": 800,
+   "tris": 1592,
+   "at": 111360
+  },
+  {
+   "name": "Head_face",
+   "part": "Head",
+   "kind": "flap_inner",
+   "fur": true,
+   "verts": 1184,
+   "tris": 2136,
+   "at": 159264
+  }
+ ],
+ "morph": {
+  "at": 227520,
+  "names": [
+   "blink"
+  ],
+  "mesh": "Head_face"
+ }
+}

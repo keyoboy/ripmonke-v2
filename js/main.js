@@ -1,7 +1,7 @@
 // Ripmonke: ties the forest, apes, hands, menus and friends together.
 import { findHeadset, headsetHelp, onQuest, onPC, vrTrouble } from './headset.js'; import { pads } from './pads.js';
 import * as T from '../vendor/three.module.js';
-import { loadApe } from './assets.js';
+import { loadApe, loadParts } from './assets.js';
 import { makeWorld } from './physics.js';
 import { bleedOn, goreClock } from './gore.js';
 import { Flesh } from './flesh.js';
@@ -23,7 +23,6 @@ import { Shots } from './eagle.js';
 import { CLIPS, Soundboard } from './soundboard.js';
 import { Ape, COLORS, FLESHY, GIGA, THRAGG, cleanColor, cleanShape, isHull, headless, carried } from './ape.js';
 import { shapes, cloak, loadRobot, loadGiga, loadThragg } from './models.js';
-import { loadMonster } from './monster.js';
 import { initApeView, ApeView, Avatar, nameTag, looks, sane } from './apeview.js';
 import { meanwhile } from './meanwhile.js';
 import { buildForest, height } from './forest.js';
@@ -58,7 +57,7 @@ const size = () => { if (renderer.xr.isPresenting) return; renderer.setSize(inne
 const pace = new Pace(r => { if (!renderer.xr.isPresenting) renderer.setPixelRatio(r); }, 1), lighten = () => { const P = power.now; pace.ratio = Math.min(devicePixelRatio, P.ratio); renderer.setPixelRatio(pace.ratio); size(); }; lighten();
 
 const soft = p => p.catch(e => { console.warn(e); return null; }); // the game goes on without it
-const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadMonster()), soft(loadRobot()), soft(loadGiga()), soft(loadThragg())]); asset.shapes = shapes(asset, monster, ...bodies); asset.cloak = bodies[2] && cloak(bodies[2]);
+const [asset, phys, , monster, ...bodies] = await Promise.all([loadApe(), makeWorld(), initApeView(), soft(loadParts('fleshy')), soft(loadRobot()), soft(loadGiga()), soft(loadThragg())]); asset.shapes = shapes(asset, monster, ...bodies); asset.cloak = bodies[2] && cloak(bodies[2]);
 const lobby = new T.Group(); scene.add(lobby); // everything that belongs to the forest
 const forest = buildForest(scene, phys, lobby, asset); let arena = null; const floorAt = (x, z, y, exact) => arena ? arena.floor(x, z, y, exact) : height(x, z);
 const shadows = () => { const n = power.now.shadow; renderer.shadowMap.enabled = n > 0; scene.traverse(o => { if (o.isDirectionalLight && o.castShadow && n && o.shadow.mapSize.x > n) { o.shadow.mapSize.setScalar(n); o.shadow.map?.dispose(); o.shadow.map = null; } }); renderer.shadowMap.needsUpdate = true; };
@@ -334,14 +333,14 @@ const warm = (W, skip) => {
   if (wait.length < 4 && W.list.length) { const had = new Set(P), n = P.length; renderer.compile({ traverse: f => { while (W.list.length && P.length === n) f(W.list.pop()); }, traverseVisible: () => { /* the lights come from the scene */ } }, camera, scene); for (const p of P) if (!had.has(p)) wait.push(p); }
   return !W.list.length && !wait.length;
 };
-arena = new Arena({ whole: fresh => { if (fresh) { patience.quiet = 0; Object.assign(rest, { done: false, list: null, since: performance.now(), skip: new Set([lobby, ...Object.values(arena.places).map(P => P.g)].filter(g => !g.visible)) }); } /* another map has other lights, and every shader is made for its lights */ return patience.calm && (isPC || rest.done || patience.on && performance.now() - rest.since > 3000); /* each one costs a headset a picture, so there it stays dark a little longer for those you don't see yet. Without patience the game stands still for every one, so then it waits for all of them */ }, inView: v => inView(v), avatar: id => avatarOf(id), scene, asset, monster, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, pockets: () => pockets, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, ward: id => sim.ward(id), renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (...a) => sim.flood(...a), bathe: (...a) => sim.bathe(...a), haul: (...a) => sim.haul(...a), pass: (...a) => sim.pass(...a), warm, apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; if (op) op.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
+arena = new Arena({ whole: fresh => { if (fresh) { patience.quiet = 0; Object.assign(rest, { done: false, list: null, since: performance.now(), skip: new Set([lobby, ...Object.values(arena.places).map(P => P.g)].filter(g => !g.visible)) }); } /* another map has other lights, and every shader is made for its lights */ return patience.calm && (isPC || rest.done || patience.on && performance.now() - rest.since > 3000); /* each one costs a headset a picture, so there it stays dark a little longer for those you don't see yet. Without patience the game stands still for every one, so then it waits for all of them */ }, inView: v => inView(v), avatar: id => avatarOf(id), scene, asset, lobby, carry, gate: forest.home.gate, sight: forest.look, phys, loco, net, me, local, input, state, players, sound, fx, say, buzz, hands, height, wallet, pockets: () => pockets, limp: () => limp(net.me), turnTo: yawTo, smash: (id, d, by) => { const a = sim.selves.get(SELF + id); return sim.smash(a, 1, d, by, 1); }, ward: id => sim.ward(id), renew: id => { if (sim.selves.has(SELF + id)) sim.addSelf(id); }, flood: (...a) => sim.flood(...a), bathe: (...a) => sim.bathe(...a), haul: (...a) => sim.haul(...a), pass: (...a) => sim.pass(...a), warm, apes: () => [...views].flatMap(([id, v]) => id < SELF && v.root.visible ? v.blobs() : []), moved: () => { if (!input.vr) { film?.hide(); if (talk) talk.mesh.visible = false; if (op) op.mesh.visible = false; } if (!menu.mesh.visible) return; if (input.vr) menu.refresh(); else menu.mesh.visible = false; }, yaw: () => yawOf(me.head.q) });
 function yawOf(q) { const f = V(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
 // the camera sees your whole body, hats and all, but not the things that only float in front of you
 film = new Camera({ renderer, scene, me, sound, say, vr: () => input.vr, cast: phys.cast, here: p => areaAt(p.y) === arena.area, tell: m => { if (net.role === 'client') net.send(m); else if (net.role === 'host') net.cast({ ...m, id: 0 }); }, hand: () => (loco.off[0] ? (loco.off[1] ? -1 : 1) : 0), up: () => UP.clone().applyQuaternion(loco.tilt), cam: () => (myAvatar.cam?.g.visible ? myAvatar.cam : null), dress: view => {
   const undo = [], set = (o, v) => { if (o && o.visible !== v) { undo.push([o, o.visible]); o.visible = v; } }, own = views.get(SELF + net.me), monster = arena.info.monster.ph === 'play' && arena.info.monster.who === net.me && arena.area === 'monster';
   for (const o of [hint, arena.hud, arena.karts.dash?.panel, arena.veil, storm.veil, storm.sign?.mesh, menu.mesh, op.mesh, talk.mesh, myAvatar.cam?.g]) set(o, false);
-  if (view !== 'first' && input.playing) { if (myAvatar.bar?.userData.on) set(myAvatar.bar, true); if (monster) arena.suit?.wear(myAvatar.root.visible ? myAvatar : null, false); else if (own) { const on = carried(own.model); for (const [b, P] of own.parts) if (on.has(b) && own.model.body(b).part === 'Head' && !own.model.body(b).flags.smashed) { set(P.g, true); if (own.model.shape !== FLESHY) for (const o of myAvatar.outfit || []) if (o.userData.mine && !o.userData.under) set(o, true); } } }
-  return () => { for (const [o, v] of undo) o.visible = v; if (monster) arena.suit?.wear(myAvatar.root.visible ? myAvatar : null, true); };
+  if (view !== 'first' && input.playing) { if (myAvatar.bar?.userData.on) set(myAvatar.bar, true); if (monster) set(arena.suit.view.parts.get(1).g, true); else if (own) { const on = carried(own.model); for (const [b, P] of own.parts) if (on.has(b) && own.model.body(b).part === 'Head' && !own.model.body(b).flags.smashed) { set(P.g, true); if (own.model.shape !== FLESHY) for (const o of myAvatar.outfit || []) if (o.userData.mine && !o.userData.under) set(o, true); } } }
+  return () => { for (const [o, v] of undo) o.visible = v; };
 } });
 myAvatar.lens = film.lens.screen; videoList($('videos'), film.shelf);
 /** The hand with the camera in it does nothing else. */
@@ -607,8 +606,11 @@ function frame(now, xr, spare) {
   below(me.head.p, .6);
   for (const p of players.values()) if (p.ready) { p.avatar.pose(p.cur.head, p.cur.hands, { ...p.flags, gun: [p.flags.gunL, p.flags.gunR], full: p.flags.held.map(n => kindOf(n) === HELD.hammer), ...broken(p.id) }, dt); drawHeld(p.avatar, p.flags.held, p.cur.hands, dt, { asset, gone: broken(p.id).gone, dark: arena.area === 'blackout', seen: goesOff(p.cur) }); pick.wear(p.avatar, p.flags.pack); p.avatar.curl = p.avatar.curl.map((c, i) => ease(c, gesture({ squeeze: +(i ? p.flags.fistR : p.flags.fistL), trigger: +(i ? p.flags.trigR : p.flags.trigL), point: i ? p.flags.pointR : p.flags.pointL, thumb: i ? p.flags.thumbR : p.flags.thumbL }), dt)); const here = near(p.cur.head.p.y); p.avatar.root.visible = here; if (p.avatar.tag) { p.avatar.tag.visible = arena.area !== 'blackout'; p.avatar.tag.material.color.set(voice.talking(p.id) ? 0x8dff5a : 0xffffff); } if (here) below(p.cur.head.p, .7); [p.flags.platL, p.flags.platR].forEach((on, i) => { const m = p.avatar.plat[i]; if (on && !m.visible) m.position.copy(p.cur.hands[i].p).add(V(0, -.075, 0)); m.visible = !!on; }); }
   // whoever is the monster wears its body instead of their own
-  const beast = monsterNow(); { const av = beast >= 0 && arena.area === 'monster' ? avatarOf(beast) : null; arena.suit?.wear(av?.root.visible ? av : null, beast === net.me, beast >= 0 ? broken(beast).gone : []); }
+  const beast = monsterNow();
   for (const [id, v] of views) { const av = id >= SELF && avatarOf(id - SELF); if (av && av.fit(beast === id - SELF ? 0 : v.model.shape)) dress(av, av.mask, asset); } // the monster's suit was made for the ape's arms
+  const hunter = beast >= 0 && arena.area === 'monster' ? avatarOf(beast) : null;
+  arena.suit.wear(hunter?.root.visible ? hunter : null, beast === net.me, beast >= 0 ? broken(beast).gone : []);
+  if (arena.suit.mesh.visible) setMood(arena.suit.view, dt, voice.speech(beast));
   const hatted = id => { const m = model(SELF + id); return !m || !headless(m); };
   const plain = id => beast !== id && shapeOf(id) !== FLESHY; // horns and hats do not go together
   const sleeves = id => { const m = model(SELF + id), on = m?.connected(0); return m ? [on.has(4), on.has(5)] : [true, true]; };
@@ -623,7 +625,7 @@ function frame(now, xr, spare) {
   }
   glue.draw(dt, views, (id, i) => (id === net.me ? (input.grip[i] && !input.away ? me.hands[i] : null) : players.get(id)?.ready ? players.get(id).cur.hands[i] : null), hosting ? GLUE.near : GLUE.far);
   for (const v of views.values()) if (v.root.visible) for (const P of v.parts.values()) P.spine?.update(dt, P.g, floorAt);
-  for (const [id, v] of views) if (v.root.visible && !v.model.shape) {
+  for (const [id, v] of views) if (v.root.visible && (!v.model.shape || v.model.shape === FLESHY)) {
     if (id < SELF) setMood(v, dt, 0, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
     else setMood(v, dt, voice.speech(id - SELF));
   }

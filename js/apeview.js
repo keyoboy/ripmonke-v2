@@ -1,7 +1,7 @@
 // Draws apes (whole, open and in pieces) and player avatars.
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometry } from './slice.js';
-import { PARTS, SHAPES, jointsFor, S, COLORS, ROBOT, GIGA, THRAGG } from './ape.js';
+import { PARTS, SHAPES, jointsFor, S, COLORS, FLESHY, ROBOT, GIGA, THRAGG } from './ape.js';
 import { basis } from './anim.js';
 import { Lean } from './lean.js';
 import { Spine } from './spine.js';
@@ -21,7 +21,7 @@ const IN_CHEST = [.010, .158, .127, -1], IN_HEAD = [.026, .097, .092, .374], GIG
 let tex, classic, tin, chad, royal, goreMat; const cache = new Map(), furs = new Map(), wornFurs = [];
 const dyed = shape => !shape || shape === GIGA; // the others have no purple fur to dye
 /** The picture a body is painted with. */
-export const coat = shape => (shape === ROBOT ? tin : shape === GIGA ? chad : shape === THRAGG ? royal : shape ? classic : tex);
+export const coat = shape => (shape === ROBOT ? tin : shape === GIGA ? chad : shape === THRAGG ? royal : tex);
 const hide = (wounds, color, shape) => furMaterial(coat(shape), wounds, dyed(shape) ? color : 0, shape);
 /** The fur of everybody who looks like that. worn: on a player, who must not look out through their own skin. */
 const shared = (color, shape, worn) => { const k = [dyed(shape) ? color : 0, shape, +worn].join(); if (!furs.has(k)) { const m = hide([], color, shape); if (worn) m.side = THREE.FrontSide; furs.set(k, m); } return furs.get(k); };
@@ -128,7 +128,7 @@ export class ApeView {
     for (const k of ['fur', 'gore']) {
       const o = P[k]; if (!o) continue; let F = o.userData.fingers; if (!F) {
         if (!P.own.includes(o.geometry)) P.own.push(o.geometry = o.geometry.clone()); told ||= unhurt(this.model, B.part, side).numbers(B.meshes); const L = B.meshes.filter(m => (k === 'fur') === !!m.fur).map(m => told.get(m)), part = new Uint8Array(L.reduce((n, a) => n + a.length, 0)); let n = 0; for (const a of L) { part.set(a, n); n += a.length; }
-        F = o.userData.fingers = new Fingers(o.geometry, side, { part, thumb: !this.model.shape && this.model.asset.thumb, ...(this.model.shape === GIGA && GIGA_HAND) }); o.geometry.setAttribute('rest', new THREE.BufferAttribute(F.p0, 3)); // holes, wounds and blood stay where they are on a finger that bends
+        F = o.userData.fingers = new Fingers(o.geometry, side, { part, thumb: (!this.model.shape || this.model.shape === FLESHY) && this.model.asset.thumb, ...(this.model.shape === GIGA && GIGA_HAND) }); o.geometry.setAttribute('rest', new THREE.BufferAttribute(F.p0, 3)); // holes, wounds and blood stay where they are on a finger that bends
       } F.set(curl);
     }
   }

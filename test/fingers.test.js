@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 as V3 } from '../vendor/three.module.js';
 import { loadTestApe, loadTestBodies } from './util.js';
-import { Ape, PARTS, SHAPES, GIGA } from '../js/ape.js';
+import { Ape, PARTS, SHAPES, FLESHY, GIGA } from '../js/ape.js';
 import { Whole, GIGA_HAND, pieces, bend, gesture, nameOf, local, turnClaws, THUMB, INDEX, OUTER } from '../js/fingers.js';
 import { packPose, readPose, packPoses, readPoses } from '../js/net.js';
 
@@ -62,7 +62,7 @@ test('whatever is cut off a hand, the rest of every finger stays in one piece wh
     const W = new Whole(Object.values(s ? all.shapes[s] : all.meshes).filter(m => m.part === part), side, s), size = s === GIGA ? GIGA_HAND.size : 1; for (const [dir, f, b, x] of [[F, .05, 0, 0], [F, .11, 0, 0], [F, .13, 0, 0], [[side * .45, F[1] * .89, F[2] * .89], .09, 0, 0], [B, 0, .01, 0], [[1, 0, 0], 0, 0, .01]]) {
       const a = new Ape(all, 1, 0, s), id = PARTS.indexOf(part), o = [side * (.31 + x), -.2294, .155].map((q, k) => q + F[k] * f * size + B[k] * b), d = dir.reduce((q, w, k) => q + w * o[k], 0); if (!a.apply({ t: 'slice', b: id, n: dir, d, id: 90 })) continue;
       const K = a.body(id).meshes, N = W.numbers(K), name = `${SHAPES[s]} ${part} ${f} ${b} ${x}`; for (const m of K) { const k = N.get(m), g = m.geo; assert.equal(k.length, g.pos.length / 3); assert.ok(k.every(q => q < 10), name); if (m.fur) for (let i = 0; i < k.length; i++) { const was = W.at.get(at(g, i)); if (was !== undefined) assert.equal(k[i], was, name + ': the same finger as before'); } }
-      for (const c of CURLS) { const M = bend(c, side, s === GIGA ? GIGA_HAND.bends : undefined, !s && all.thumb); for (const m of K) { const k = N.get(m), g = m.geo; if (!m.fur && m.kind !== 'gore') continue; for (let t = 0; t < g.idx.length; t += 3) for (let e = 0; e < 3; e++) { const i = g.idx[t + e], j = g.idx[t + (e + 1) % 3], was = gap([...g.pos.slice(i * 3, i * 3 + 3)], [...g.pos.slice(j * 3, j * 3 + 3)]); assert.ok(Math.abs(gap(put(g, i, M, k[i]), put(g, j, M, k[j])) - was) < 2e-4, `${name}: ${m.name} is not torn apart`); } } }
+      for (const c of CURLS) { const M = bend(c, side, s === GIGA ? GIGA_HAND.bends : undefined, (!s || s === FLESHY) && all.thumb); for (const m of K) { const k = N.get(m), g = m.geo; if (!m.fur && m.kind !== 'gore') continue; for (let t = 0; t < g.idx.length; t += 3) for (let e = 0; e < 3; e++) { const i = g.idx[t + e], j = g.idx[t + (e + 1) % 3], was = gap([...g.pos.slice(i * 3, i * 3 + 3)], [...g.pos.slice(j * 3, j * 3 + 3)]); assert.ok(Math.abs(gap(put(g, i, M, k[i]), put(g, j, M, k[j])) - was) < 2e-4, `${name}: ${m.name} is not torn apart`); } } }
       // where a finger ends, something closes it
       const cut = K.filter(m => m.name === 'cut' && m.geo.uv[1] !== 14), ends = new Set(cut.flatMap(m => [...N.get(m)])); if (s < 2 && f === .11) assert.ok(ends.size >= 2, `${name}: every finger has its own end, ${[...ends]}`);
     }

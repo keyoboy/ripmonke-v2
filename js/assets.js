@@ -34,11 +34,12 @@ export function amethyst(classic, fitted) {
   return { scale: classic.scale, classic: classic.meshes, thumb: fitted.thumb, meshes: { ...classic.meshes, ...fitted.meshes } };
 }
 
-export async function loadApe(base = 'assets/') {
+export async function loadParts(name, base = 'assets/') {
   const get = async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${base + f} did not load (error ${r.status})`); return r; };
-  const load = async name => {
-    const [meta, buf] = await Promise.all([get(name + '.json').then(r => r.json()), get(name + '.bin').then(r => r.arrayBuffer())]);
-    return parseApe(meta, buf);
-  };
-  return amethyst(...await Promise.all([load('ape'), load('amethyst')]));
+  const [meta, buf] = await Promise.all([get(name + '.json').then(r => r.json()), get(name + '.bin').then(r => r.arrayBuffer())]);
+  return parseApe(meta, buf);
+}
+
+export async function loadApe(base = 'assets/') {
+  return amethyst(...await Promise.all([loadParts('ape', base), loadParts('amethyst', base)]));
 }
