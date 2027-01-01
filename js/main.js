@@ -249,7 +249,7 @@ const net = new Net({
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
   cam: (id, m) => { tripods.hear(id, m); net.cast(tripods.all.has(id) ? { t: 'cam', d: m.d, s: m.s, f: m.f, r: m.r, id } : { t: 'cam', id }); },
   smitten: async id => { const P = net.peers.get(id); if (P?.pid && (await acct.check([P.pid])).struck.includes(P.pid)) smite(id); }, // they say so, but the server knows
-  admin, boo, pull: drag, hammer: hammered, deopped: id => { for (const o of carry.load(id)) if (carry.of(o).pull) carry.drop(o); }, demoted: id => { reshape(id, born(id)); admin(id, { do: 'sound', n: -1 }); }, suited: id => reshape(id, born(id)), warded: id => shield(id), iced: (id, on) => { if (on) stiffen(id); }, state: () => ({ still: sim.still, held: carry.snapshot(), holds: [...glue.holds.values()].filter(H => H.on).map(({ who, i, a, b, r, q }) => [who, i, { a, b, r, q }]), games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
+  admin, boss: () => acct.mod, boo, pull: drag, hammer: hammered, deopped: id => { for (const o of carry.load(id)) if (carry.of(o).pull) carry.drop(o); }, demoted: id => { reshape(id, born(id)); admin(id, { do: 'sound', n: -1 }); }, suited: id => reshape(id, born(id)), warded: id => shield(id), iced: (id, on) => { if (on) stiffen(id); }, state: () => ({ still: sim.still, held: carry.snapshot(), holds: [...glue.holds.values()].filter(H => H.on).map(({ who, i, a, b, r, q }) => [who, i, { a, b, r, q }]), games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
   welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); for (const h of m.held || []) carry.news(h); furs.clear(); for (const [who, i, H] of m.holds || []) glue.set(who, i, H); look(net.me, outfit()); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
   ended: () => { if (ice) ice.owed = true; else over(); },
   msg: m => {
@@ -262,7 +262,7 @@ const net = new Net({
     else if (m.t === 'hold') glue.set(m.id, m.h, m.H);
     else if (m.t === 'clip') { if (Number.isInteger(m.n)) heard(m); }
     else if (m.t === 'warded') unmoved(m.ice === true);
-    else if (m.t === 'no') say('THE ROOM COULD NOT CONFIRM YOU ARE A MODERATOR', 4);
+    else if (m.t === 'out') menu.answer(m); else if (m.t === 'no') menu.answer({ why: 'no' }), say('THE ROOM COULD NOT CONFIRM YOU ARE A MODERATOR', 4);
     else if (m.t === 'coins') acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) gift(m); }); // only from someone the server calls a moderator
     else if (m.t === 'warp') { if (m.by === net.me) warp(m.a, true); else acct.read(net.roster.get(m.by)?.card).then(o => { if (o?.m) warp(m.a); }); }
     else if (['g', 'out', 'won', 'tiles', 'hit', 'hound', 'roar', 'cave', 'mine', 'rift', 'kart'].includes(m.t)) arena.on(m);

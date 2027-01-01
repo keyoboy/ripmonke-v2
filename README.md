@@ -222,7 +222,7 @@ Grip a torn-off piece, hold it where it came from, and it goes back on. Works fo
 
 Codes go through the free public PeerJS service, and players then connect to each other directly, which means players' devices can see each other's internet address. Only play with people you trust. Some strict school or work networks block this.
 
-Kick and Ban only work for the host. A ban sticks to that friend's browser for 1-5 days, so clearing browser data gets round it.
+**KICK** and **BAN** in the mod menu work for the host and for every moderator in the room. When a moderator isn't the host, the host's game checks with the server's signature that they are one, and then does it. They can kick the host too (press twice), which closes the room, but not ban the host, and moderators can't throw each other out. A ban counts for the rooms of that host. It sticks to that friend's browser for 1-5 days, so clearing browser data gets round it.
 
 ## The look
 
