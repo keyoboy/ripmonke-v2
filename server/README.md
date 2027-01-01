@@ -73,6 +73,7 @@ The **Freeze** tab finds players by name, like Smite. **Freeze** covers a player
 - It arrives within a second or two, and stays when they start the game again or go to another room. Players who are not playing freeze the next time they do.
 - They keep the pose they froze in. In the air they drop straight down first. In a round, a kart race or a mine cart they are taken out of it.
 - They can still look around and use the voice chat, but not the mod menu, the OP menu or the ban hammer.
+- Players with the OP menu can freeze others by touching them (**FREEZE TOUCH**), and themselves. Those show up in this tab too, and **Thaw** works on them. What you freeze here can't be thawed in the game. Whoever froze themselves thaws when they lose the OP menu.
 - Nobody can carry, pull, move or hurt them. Old injuries heal when it starts.
 - Whoever runs the room holds them still as well, so a changed game can't walk away.
 - Names under `MODERATORS` can't be frozen. Players from the Authorizer and invincible players can.

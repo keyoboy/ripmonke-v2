@@ -34,9 +34,9 @@ KINDS.set(HELD.hammer, { make: (_, i) => makeHammer(i) });
 // ---- what it touches
 const SIZE = { Body: [.13, .175], Head: [.04, .15], UpperArm: [.05, .075], Forearm: [.05, .075], Hand: [.02, .06] };
 const near = (p, a, b) => { const d = b.clone().sub(a), l = d.lengthSq(); return p.distanceTo(l ? d.multiplyScalar(T.MathUtils.clamp(p.clone().sub(a).dot(d) / l, 0, 1)).add(a) : a); };
-/** Does the head of the hammer touch that body on its way? was, now: see headOf. body: [{ part, p, q }], every piece that is still on it. */
-export function touches(was, now, body) {
-  for (let k = 0; k <= 4; k++) { const a = was[0].clone().lerp(now[0], k / 4), b = was[1].clone().lerp(now[1], k / 4); for (const { part, p, q } of body) { const S = SIZE[part.replace(/[LR]$/, '')]; if (!S) continue; const up = V(0, S[0], 0).applyQuaternion(q), c = p.clone().add(up), d = p.clone().sub(up); for (let i = 0; i <= 4; i++) if (near(c.clone().lerp(d, i / 4), a, b) < S[1] + HAMMER.r) return true; } } return false;
+/** Does the head of the hammer, or something else that is r thick, touch that body on its way? was, now: see headOf. body: [{ part, p, q }], every piece that is still on it. */
+export function touches(was, now, body, r = HAMMER.r) {
+  for (let k = 0; k <= 4; k++) { const a = was[0].clone().lerp(now[0], k / 4), b = was[1].clone().lerp(now[1], k / 4); for (const { part, p, q } of body) { const S = SIZE[part.replace(/[LR]$/, '')]; if (!S) continue; const up = V(0, S[0], 0).applyQuaternion(q), c = p.clone().add(up), d = p.clone().sub(up); for (let i = 0; i <= 4; i++) if (near(c.clone().lerp(d, i / 4), a, b) < S[1] + r) return true; } } return false;
 }
 
 // ---- what everybody sees

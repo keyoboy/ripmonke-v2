@@ -11,11 +11,11 @@ export function launchInfo(loc = location, hist = history, pwa = typeof window !
   const m = /^(\d{1,30})\.(.+)$/.exec(get('meta')), app = get('app') === '1' || !!m, why = get('why'); if (m && !/^0+$/.test(m[1])) return { app, login: { id: m[1], nonce: m[2], key: get('key') }, why: '' };
   return { app: app || pwa, login: null, why: m || why === 'id' ? 'META GAVE NO USER ID. ALLOW USER ID IN DATA USE CHECKUP' : why === 'slow' ? 'META LOGIN TOOK TOO LONG. CLOSE THE APP AND OPEN IT AGAIN' : why ? 'META LOGIN FAILED: ' + why.slice(0, 70).toUpperCase() : app ? 'THE APP GOT NO META LOGIN. UPDATE THE APP' : pwa ? 'THE META LOGIN GOT LOST. CLOSE THE APP AND OPEN IT AGAIN' : 'THIS IS THE BROWSER VERSION. OPEN RIPMONKE FROM YOUR LIBRARY' };
 }
-/** What the moderators chose for you on their website. suit: 1 Gigamonk, 2 Thragg. ward: invincible. op: you have the OP menu. ice: you are frozen. */
-const gifts = o => ({ suit: o.giga ? 1 : o.thragg ? 2 : 0, ward: !!o.ward, op: !!o.op, ice: !!o.frost });
+/** What the moderators chose for you on their website. suit: 1 Gigamonk, 2 Thragg. ward: invincible. op: you have the OP menu. ice: you are frozen. froze: by whom, self, touch or '' for a moderator. */
+const gifts = o => ({ suit: o.giga ? 1 : o.thragg ? 2 : 0, ward: !!o.ward, op: !!o.op, ice: !!o.frost, froze: (o.frost && o.froze) || '' });
 export class Account {
   /** changed(): something about you is different now. secret: a key that only the server ever gets to see, see session() in server/worker.js. */
-  constructor({ url, store, device, secret = '', name = '', login = null, why = '', changed = () => {}, fetch: f = (...a) => fetch(...a), Socket = globalThis.WebSocket }) { Object.assign(this, { url, store, device, secret, login, why, changed, f, Socket, line: null, drops: 0, typed: name, asked: '', last: false, /* they said no, and you can't ask again */ code: '', askedAt: 0, state: url ? 'busy' : 'off', name: '', mod: false, suit: 0, ward: false, op: false, ice: false, card: '', pid: '', token: '', until: 0, forever: false, smite: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
+  constructor({ url, store, device, secret = '', name = '', login = null, why = '', changed = () => {}, fetch: f = (...a) => fetch(...a), Socket = globalThis.WebSocket }) { Object.assign(this, { url, store, device, secret, login, why, changed, f, Socket, line: null, drops: 0, typed: name, asked: '', last: false, /* they said no, and you can't ask again */ code: '', askedAt: 0, state: url ? 'busy' : 'off', name: '', mod: false, suit: 0, ward: false, op: false, ice: false, froze: '', card: '', pid: '', token: '', until: 0, forever: false, smite: 0, reason: '', recent: new Map(), tries: 0, timer: 0 }); try { this.token = store?.getItem('rm2-token') || ''; } catch { /* private mode */ } }
   get on() { return !!this.url; }
   async call(path, body) { const r = await this.f(this.url + '/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined), o = await r.json(); if (!r.ok) throw Object.assign(new Error(o.error || 'SERVER PROBLEM'), { told: true, status: r.status }); return o; }
   async start() {
@@ -63,6 +63,8 @@ export class Account {
   people() { return [...this.recent.values()].filter(o => Date.now() - o.at < 36e5).reverse(); }
   /** You touched them with the ban hammer: the server bans them until a moderator lifts it, if it says that you may. */
   hammer(o) { return this.call('hammer', { token: this.token, card: o.card, name: o.name }); }
+  /** Freezes or thaws a player you touched, or you yourself without o. The server says whether you may. */
+  frost(o, on) { return this.call('frost', { token: this.token, on, ...(o && { card: o.card }) }); }
   report(o, reason) { return this.call('report', { token: this.token, card: o.card, name: o.name, reason }); }
   /** Did the moderators choose something else for you by now? */
   differs(o) { return Object.entries(gifts(o)).some(([k, x]) => x !== this[k]); }

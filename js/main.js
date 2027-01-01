@@ -158,7 +158,7 @@ const wantSpawn = () => { net.role === 'client' ? net.send({ t: 'spawn' }) : spa
 
 // ---------------------------------------------------------------- players
 const pose0 = () => ({ p: V(0, 1, 0), q: new T.Quaternion() });
-const me = { head: pose0(), hands: [pose0(), pose0()] }, state = { platforms: false, fly: false, speed: false, longArms: false, superPunch: false, headSmash: false, blades: false, spear: false, hurt: false, bar: false, effortless: false, takePlayers: false, slam: false, gunL: false, gunR: false, unlocked: false, shape: null /* the body picked in the mod menu */, pull: false, hammer: -1 /* from the OP menu, hammer: the hand it is in */ };
+const me = { head: pose0(), hands: [pose0(), pose0()] }, state = { platforms: false, fly: false, speed: false, longArms: false, superPunch: false, headSmash: false, blades: false, spear: false, hurt: false, bar: false, effortless: false, takePlayers: false, slam: false, gunL: false, gunR: false, unlocked: false, shape: null /* the body picked in the mod menu */, pull: false, frost: false /* your hands freeze whom they touch */, hammer: -1 /* from the OP menu, hammer: the hand it is in */ };
 let myAvatar = new Avatar(scene, asset, { local: true, bare: true });
 const players = new Map();
 class Smooth { // spreads each new sample over the time until the next one
@@ -268,7 +268,7 @@ const inApp = launch.app, local8 = ['localhost', '127.0.0.1'].includes(location.
   const fresh = !!acct.card && acct.card !== net.card; prefs.locked = !!acct.name; net.name = acct.name || prefs.name; if (fresh && net.role === 'client') net.send({ t: 'card', card: acct.card }); net.card = acct.card; net.pid = acct.pid; if (fresh && net.role === 'host') net.sendRoster(); /* cards run out: the friends of a host need the new one, or they stop believing them */ if (acct.state === 'banned') { const later = acct.smite && input.playing && ['host', 'client'].includes(net.role); /* the others get to see the lightning first */ if (acct.forever && net.role !== 'solo' && net.role !== 'busy' && input.playing) { if (!leaving) { leaving = setTimeout(() => { leaving = 0; if (acct.state === 'banned' && net.role !== 'solo') { net.leave(); net.say(acct.stop, true); } }, 1100); say('THE BAN HAMMER HIT YOU. YOU ARE BANNED', 8); } } /* the others get to see it first */ else if (net.role !== 'solo' && !later) { net.leave(); if (!acct.smite) say('YOU WERE REPORTED AND BANNED', 6); } net.say(acct.stop, true); } if (['ok', 'banned'].includes(acct.state) && !acct.mod) { if (state.unlocked && door.goal !== null && !acct.smite) say('THE MODERATORS TOOK THE MENU BACK', 6); shutMenu(); door.goal = door.goal ? 0 : door.goal; }
   if (suited !== acct.suit && acct.state === 'ok') { suited = acct.suit; state.shape = null; if (net.role !== 'client') reshape(net.me, mine()); if (input.playing) say(suited ? `A MODERATOR TURNED YOU INTO ${['', 'GIGAMONK', 'THRAGG'][suited]}!` : 'YOU ARE AN APE AGAIN', 5); } // a room hears it from your card
   if (warded !== acct.ward && acct.state === 'ok') { warded = acct.ward; if (warded && net.role !== 'client') shield(net.me); if (input.playing) say(warded ? 'A MODERATOR MADE YOU INVINCIBLE!' : 'YOU ARE NOT INVINCIBLE ANY MORE', 5); }
-  net.ice = acct.ice; if (iced !== acct.ice && acct.state === 'ok') { iced = acct.ice; if (iced) freeze(); else if (input.playing) { say('YOU THAWED. YOU CAN MOVE AGAIN', 5); sound.play('crack', me.head.p, .5); } if (net.role === 'host') net.sendRoster(); }
+  net.ice = acct.ice; if (iced !== acct.ice && acct.state === 'ok') { iced = acct.ice; if (iced) freeze(); else if (input.playing) { say('YOU THAWED. YOU CAN MOVE AGAIN', 5); sound.play('crack', me.head.p, .5); } if (net.role === 'host') net.sendRoster(); op?.refresh(); }
   if (opped !== acct.op) { opped = acct.op; if (!opped) shutOp(); if (input.playing && acct.state === 'ok') say(opped ? `A MODERATOR GAVE YOU THE OP MENU! PRESS ${pads.name('menu', input.vr)}` : 'THE MODERATORS TOOK THE OP MENU BACK', 8); op?.refresh(); }
   if (asking && acct.mod) letIn(); else if (asking && acct.asked === 'no') { say(acct.last ? 'THE MODERATORS SAID NO. THAT WAS YOUR LAST REQUEST' : 'THE MODERATORS SAID NO. YOU CAN ASK ONE MORE TIME', 6); sound.play('deny'); } asking = acct.asked === 'ask' && !acct.mod; attire(); for (const p of [board, reports, pad]) p?.later();
 } });
@@ -278,7 +278,7 @@ if (acct.on) { net.gate = async (c, ask) => { const o = await acct.read(c); if (
 const letIn = () => { door.goal = 1.9; door.wait = .9; sound.play('unlock'); state.unlocked = true; say(`A MODERATOR LET YOU IN! PRESS ${pads.name('menu', input.vr)} FOR THE MENU`, 9); };
 const shutMenu = () => { state.unlocked = false; attire(); if (menu) menu.mesh.visible = false; for (const k of ['platforms', 'fly', 'speed', 'longArms', 'superPunch', 'headSmash', 'blades', 'spear', 'hurt', 'bar', 'effortless', 'takePlayers', 'slam', 'gunL', 'gunR']) state[k] = false; if (net.role !== 'client' && clips.now(net.me)) order({ do: 'sound', n: -1 }); if (state.shape !== null) { state.shape = null; order({ do: 'model', s: born(net.me) }); } };
 /** Without the OP menu there is no hammer and no pull. */
-const shutOp = () => { state.pull = false; state.hammer = -1; pull?.clear(); if (op) op.mesh.visible = false; };
+const shutOp = () => { state.pull = state.frost = false; state.hammer = -1; pull?.clear(); if (op) op.mesh.visible = false; };
 const become = s => { state.shape = s; order({ do: 'model', s }); };
 const meet = () => { if (!acct?.on || net.role === 'solo' || net.role === 'busy') return; acct.met(net.everyone().filter(o => o.id !== net.me).map(o => ({ name: o.name, card: o.card, key: o.card.split('.')[0] && (pidOf(o.card) || o.card) }))); reports?.later(); };
 const pidOf = c => { try { return JSON.parse(atob(c.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).p; } catch { return ''; } };
@@ -311,15 +311,16 @@ menu = coolskiMenu(state, net, { playing: () => !!arena?.playing, leave: () => {
   coins: (to, g) => { if (to === net.me) return gift(g, true); order({ do: 'coins', to, ...g }); const who = net.others().find(o => o.id === to)?.name || 'MONKE'; return 'inf' in g ? `${g.inf ? 'INFINITE COINS FOR' : 'NO MORE INFINITE COINS FOR'} ${who}` : `${g.n.toLocaleString('en-US')} COINS FOR ${who}`; },
 }); menu.mesh.visible = false; scene.add(menu.mesh); board.refresh(); menu.refresh();
 op = opMenu(state, { vr: () => input.vr, alone: () => !state.unlocked, playing: () => !!arena?.playing, leave: () => { shutMenus(); arena.leave(); },
-  pull: () => { state.pull = !state.pull; if (!state.pull) pull.clear(); else if (!net.others().length) say('NOBODY ELSE IS HERE YET', 3); },
-  hammer: i => { state.hammer = state.hammer === i ? -1 : i; smack.wait = HAMMER.rest; if (state.hammer < 0) return; state[i ? 'gunR' : 'gunL'] = false; menu.refresh(); sound.play('clang', me.hands[i].p, .8); buzz(i, .9, 120); say('CAREFUL: WHOEVER IT TOUCHES IS BANNED', 4); },
+  frozen: () => acct.ice, self: () => iceSelf(!acct.ice), touch: () => { state.frost = !state.frost; if (state.frost) { sound.play('crack', me.head.p, .5); say('FREEZE TOUCH IS ON. WHOEVER YOUR HANDS TOUCH FREEZES', 4); } },
+  pull: () => { if (acct.ice) return say('YOU ARE FROZEN', 3); state.pull = !state.pull; if (!state.pull) pull.clear(); else if (!net.others().length) say('NOBODY ELSE IS HERE YET', 3); },
+  hammer: i => { if (acct.ice) return say('YOU ARE FROZEN', 3); state.hammer = state.hammer === i ? -1 : i; smack.wait = HAMMER.rest; if (state.hammer < 0) return; state[i ? 'gunR' : 'gunL'] = false; menu.refresh(); sound.play('clang', me.hands[i].p, .8); buzz(i, .9, 120); say('CAREFUL: WHOEVER IT TOUCHES IS BANNED', 4); },
 }); op.mesh.visible = false; scene.add(op.mesh); const shutMenus = () => { menu.mesh.visible = op.mesh.visible = false; };
 let hint = null; const unsay = () => { scene.remove(hint); hint.material.map.dispose(); hint.material.dispose(); hint = null; }, say = (t, s = 6) => { if (hint) unsay(); hint = message(t); hint.userData.t = s; scene.add(hint); };
 /** The OP menu stands to the right of the mod menu like the page of an open book, turned towards you. */
 const beside = () => { const m = menu.mesh, x = V(1, 0, 0).applyQuaternion(m.quaternion).multiplyScalar(menu.sx / 2 + .008), q = op.mesh.quaternion.copy(m.quaternion).multiply(new T.Quaternion().setFromAxisAngle(UP, input.vr ? -.5 : -.3)); op.mesh.position.copy(m.position).add(x).add(V(op.sx / 2, 0, 0).applyQuaternion(q)); };
 function toggleMenu() {
-  if (!state.unlocked && !acct.op) { if (arena.playing) { arena.quit(); return; } say('MODERATORS ONLY: USE THE HAND SCANNER ON THE TREE', 3); return; } film.hide(); talk.mesh.visible = false; const on = !(menu.mesh.visible || op.mesh.visible); sound.play('click', null, .8);
-  if (state.unlocked) { menu.home(); menu.refresh(); menu.mesh.visible = on; if (on) acct.opened(); } if (acct.op) { op.refresh(); op.mesh.visible = on; } op.twin = on && state.unlocked && acct.op; // side by side
+  if (acct.ice && !(acct.op && acct.froze === 'self')) return; if (!state.unlocked && !acct.op) { if (arena.playing) { arena.quit(); return; } say('MODERATORS ONLY: USE THE HAND SCANNER ON THE TREE', 3); return; } film.hide(); talk.mesh.visible = false; const on = !(menu.mesh.visible || op.mesh.visible); sound.play('click', null, .8);
+  const mods = state.unlocked && !acct.ice; if (mods) { menu.home(); menu.refresh(); menu.mesh.visible = on; if (on) acct.opened(); } if (acct.op) { op.refresh(); op.mesh.visible = on; } op.twin = on && mods && acct.op; // side by side
   if (on && !input.vr) { const f = V(0, 0, -1).applyQuaternion(me.head.q); for (const { mesh } of [menu, op]) { mesh.position.copy(me.head.p).addScaledVector(f, .55); mesh.quaternion.copy(me.head.q); } if (op.twin) beside(); }
 }
 
@@ -373,13 +374,32 @@ async function ban(id, h) {
   const o = net.everyone().find(o => o.id === id); sound.play('clang', me.hands[h].p, 1); buzz(h, 1, 200); let why = ''; if (!o?.card) return say('THE SERVER DOES NOT KNOW THEM', 3); try { await acct.hammer(o); } catch (e) { why = e.told ? e.message : 'NO ANSWER FROM THE SERVER'; }
   if (why && !/INVINCIBLE/.test(why)) return say(why, 4); const m = { t: 'hammer', h, id }; net.role === 'client' ? net.send(m) : hammered(net.me, m);
 }
+const chilly = { was: [null, null], done: new Map(), busy: false }; // was: where your hands were, done: whom they touched, and until when that counts
+/** Freeze touch: your hands go through the players around you. Whoever they touch freezes, and who was frozen like that thaws. Nothing happens again until the hand was away for a moment. */
+function chillTouch() {
+  const t = performance.now(), able = !!acct.op && state.frost && input.playing && !input.away && !acct.ice && !limp(net.me) && !arena.karts.track;
+  for (const i of [0, 1]) {
+    const was = chilly.was[i], now = chilly.was[i] = able && !hammerIn(i) && !loco.off[i] ? me.hands[i].p.clone() : null; if (!now || !was || was.distanceTo(now) > 1.5) continue;
+    for (const p of players.values()) { const v = views.get(SELF + p.id); if (!p.ready || !v?.root.visible || p.cur.head.p.distanceTo(now) > 2.5) continue; const on = v.model.connected(0); if (!touches([was, was], [now, now], [...v.parts].filter(([b]) => on.has(b)).map(([b, P]) => ({ part: v.model.body(b).part, p: P.g.position, q: P.g.quaternion })), .07)) continue; const again = chilly.done.get(p.id) > t; chilly.done.set(p.id, t + 1500); if (!again) nip(p.id, i); }
+  }
+}
+/** You touched somebody with it. */
+async function nip(id, h) {
+  const o = net.everyone().find(o => o.id === id), on = !sim.ice(id), at = me.hands[h].p.clone(); buzz(h, .9, 120); if (!o?.card) return say('THE SERVER DOES NOT KNOW THEM', 3);
+  try { await acct.frost(o, on); } catch (e) { return say(e.told ? e.message : 'NO ANSWER FROM THE SERVER', 4); } sound.play('crack', at, .7); fx.mist.puff(at, V(0, .3, 0), 4, .12); say(`${o.name} ${on ? 'IS FROZEN' : 'THAWS'}`, 3);
+}
+/** FREEZE YOURSELF. The server tells your game, like with everything the moderators choose. */
+async function iceSelf(on) {
+  if (chilly.busy) return; if (!acct.token) return say('THE SERVER DOES NOT KNOW YOU', 3); chilly.busy = true;
+  try { await acct.frost(null, on); setTimeout(() => { if (acct.ice !== on) acct.start(); }, 2500); } catch (e) { say(e.told ? e.message : 'NO ANSWER FROM THE SERVER', 4); } chilly.busy = false;
+}
 /** Somebody was banned with it. */
 function bonk(f) { const p = V(...f.p), name = net.everyone().find(o => o.id === f.who)?.name || 'MONKE'; if (f.who !== net.me) say(`${name} WAS BANNED`, 5); if (!near(p.y)) return; stamp.hit(p, name); sound.play('ban', p, 1.4); fx.sparks.burst(p, V(0, 1, 0), 60, 4); fx.mist.puff(p, V(0, .6, 0), 6, .22); }
 /** What every hand points at, and pulls over. A hand that does that does nothing else. */
 const pull = new Pull({ scene, me, id: () => net.me, carry, sound, buzz: (...a) => buzz(...a), send: m => (net.role === 'client' ? net.send(m) : drag(net.me, m)), hand: (by, h) => carry.pose(by)?.hands[h].p, body: id => carry.pose(id)?.head.p,
   list: () => [...players.values()].filter(p => p.ready && near(p.cur.head.p.y) && !limp(p.id) && !carry.of(p.id)).map(p => ({ id: p.id, p: p.cur.head.p })), clear: (a, b) => { const d = b.clone().sub(a), l = d.length(); return l < .01 || !phys.look(a, d.divideScalar(l), Math.max(.01, l - .15)); } }), stamp = new Stamp(scene);
 const pulling = dt => {
-  const able = !!acct.op && state.pull && input.playing && !input.away && !limp(net.me) && !carry.of(net.me), ok = i => able && !scoot.on[i] && !hammerIn(i) && !gunIn(i) && film.hand !== i && !loco.off[i] && !pockets.held[i] && !input.holding[i] && !grips.on[i] && door.held !== i && arena.caves.held(i) < 0, vr = input.vr, one = vr ? -1 : [1, 0].find(i => pull.busy(i) || ok(i)) ?? -1, eye = V(0, 0, -1).applyQuaternion(me.head.q);
+  const able = !!acct.op && state.pull && !acct.ice && input.playing && !input.away && !limp(net.me) && !carry.of(net.me), ok = i => able && !scoot.on[i] && !hammerIn(i) && !gunIn(i) && film.hand !== i && !loco.off[i] && !pockets.held[i] && !input.holding[i] && !grips.on[i] && door.held !== i && arena.caves.held(i) < 0, vr = input.vr, one = vr ? -1 : [1, 0].find(i => pull.busy(i) || ok(i)) ?? -1, eye = V(0, 0, -1).applyQuaternion(me.head.q);
   pull.tick(dt, [0, 1].map(i => ok(i) && (vr || i === one)), vr ? input.trig : [input.tug, input.tug], i => (vr ? { p: me.hands[i].p, d: V(0, 0, -1).applyQuaternion(me.hands[i].q) } : { p: me.head.p, d: eye }));
   if (vr) for (const i of [0, 1]) if (pull.busy(i)) { input.trig[i] = input.grip[i] = input.squeeze[i] = false; input.feel[i] = { squeeze: 1, point: true, thumb: true }; }
 };
@@ -415,7 +435,7 @@ function readXR(frame, dt) {
   if (!input.away) for (const s of frame.session.inputSources) {
     const h = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : -1; if (h < 0) continue; const g = s.gripSpace && frame.getPose(s.gripSpace, ref), r = frame.getPose(s.targetRaySpace, ref); if (!g && !r) continue; seen[h] = true;
     set(local.hands[h], (r || g).transform); if (g) local.hands[h].p.set(g.transform.position.x, g.transform.position.y, g.transform.position.z);
-    const G = s.gamepad; input.pads[h] = G; if (!G) continue; let P = pads.read(h, G, s.profiles, h ? (input.stick || (loco.air > FLY ? 'air' : '')) === 'air' : flying() || loco.wet > .5 || loco.hang.some(Boolean)); if (acct.ice) P = { ...P, squeeze: false, trig: false, feel: {}, x: h ? P.x : 0, y: 0, heal: false, menu: false, camera: false }; /* frozen: you can turn around and talk */ input.squeeze[h] = P.squeeze; input.trig[h] = P.trig; input.grip[h] = P.squeeze || P.trig; input.feel[h] = P.feel; if (h) { stick = P.x; up = P.y; fix = P.heal; chat = P.talk; } else { input.fly[0] = P.x; input.fly[1] = P.y; m = P.menu; cam = P.camera; }
+    const G = s.gamepad; input.pads[h] = G; if (!G) continue; let P = pads.read(h, G, s.profiles, h ? (input.stick || (loco.air > FLY ? 'air' : '')) === 'air' : flying() || loco.wet > .5 || loco.hang.some(Boolean)); if (acct.ice) P = { ...P, squeeze: false, trig: false, feel: {}, x: h ? P.x : 0, y: 0, heal: false, menu: P.menu && acct.froze === 'self', camera: false }; /* frozen: you can turn around and talk, and thaw if you did it yourself */ input.squeeze[h] = P.squeeze; input.trig[h] = P.trig; input.grip[h] = P.squeeze || P.trig; input.feel[h] = P.feel; if (h) { stick = P.x; up = P.y; fix = P.heal; chat = P.talk; } else { input.fly[0] = P.x; input.fly[1] = P.y; m = P.menu; cam = P.camera; }
   }
   seen.forEach((ok, h) => { if (!ok) { local.hands[h].p.copy(local.head.p).add(V(h ? .22 : -.22, -.4, -.12).applyAxisAngle(UP, yawOf(local.head.q))); local.hands[h].q.copy(local.head.q); } });
   if (arena.karts.track) { arena.karts.xr(m, fix, up > .72); return true; }
@@ -456,7 +476,7 @@ addEventListener('mouseup', e => { if (e.button === 0) input.scan = input.tug = 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas || performance.now() < input.calm) return; input.yaw -= e.movementX * .0023; input.pitch = Math.max(-1.5, Math.min(1.5, input.pitch - e.movementY * .0023)); });
 addEventListener('wheel', e => { const d = desk[lastDesk]; if (d.want) d.pull = Math.max(-.3, Math.min(1.4, d.pull + Math.sign(e.deltaY) * .07)); }, { passive: true });
-addEventListener('keydown', e => { if (!input.playing || input.vr || e.repeat) return; if (acct.ice && e.code !== 'KeyT') { e.preventDefault(); return; } input.keys.add(e.code); if (arena.karts.track) { e.preventDefault(); arena.karts.action(e.code); return; } if (e.code === 'KeyF') wantSpawn(); if (e.code === 'KeyG' && scoot.n >= 0) scoot.drop(); else if (e.code === 'KeyG' && !limp(net.me) && !pockets.next([idle(0), idle(1)])) say('GET SOMETHING TO HOLD IN THE UNDERGROUND MALL', 3); if (e.code === 'KeyM') toggleMenu(); if (e.code === 'KeyH') heal(); if (e.code === 'KeyC') toggleCamera(); if (e.code === 'KeyT') toggleTalk(); if (e.code === 'KeyV') film.look(); if (e.code === 'KeyB') film.record(); if (e.code === 'KeyX' && (film.open || film.rec || film.put)) film.turn(); if (['Space', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (!input.playing || input.vr || e.repeat) return; if (acct.ice && e.code !== 'KeyT' && e.code !== 'KeyM') { e.preventDefault(); return; } input.keys.add(e.code); if (arena.karts.track) { e.preventDefault(); arena.karts.action(e.code); return; } if (e.code === 'KeyF') wantSpawn(); if (e.code === 'KeyG' && scoot.n >= 0) scoot.drop(); else if (e.code === 'KeyG' && !limp(net.me) && !pockets.next([idle(0), idle(1)])) say('GET SOMETHING TO HOLD IN THE UNDERGROUND MALL', 3); if (e.code === 'KeyM') toggleMenu(); if (e.code === 'KeyH') heal(); if (e.code === 'KeyC') toggleCamera(); if (e.code === 'KeyT') toggleTalk(); if (e.code === 'KeyV') film.look(); if (e.code === 'KeyB') film.record(); if (e.code === 'KeyX' && (film.open || film.rec || film.put)) film.turn(); if (['Space', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blur', () => input.keys.clear());
 const lock = () => { try { const p = canvas.requestPointerLock(); p?.catch?.(() => {}); } catch { /* not allowed here */ } };
 document.addEventListener('pointerlockchange', () => { input.calm = performance.now() + 120; /* the first move after a click is a jump, not a look */ $('paused').hidden = document.pointerLockElement === canvas || !input.playing || input.vr; });
@@ -466,7 +486,7 @@ const frost = new Frost((x, z, y) => floorAt(x, z, y)); let cold = null; // how 
 /** From now on you can't move. First out of whatever would move you, or wait for you. */
 function freeze() {
   cold = null; if (arena?.karts.track) arena.karts.leave(); else if (arena?.playing) arena.leave(); else if (arena?.mine) arena.drop(); if (net.role !== 'client') stiffen(net.me); scoot.drop(); film.hide(); shutMenus(); talk.mesh.visible = false; grips.clear(); input.keys.clear(); input.scan = input.tug = scoot.press = false; for (const d of desk) Object.assign(d, { punch: 0, swing: 0, dig: false, held: false });
-  if (input.playing) { say('A MODERATOR FROZE YOU. YOU CAN LOOK AROUND AND TALK', 8); sound.play('crack', me.head.p, .7); }
+  if (input.playing) { say(acct.froze === 'self' ? `YOU FROZE YOURSELF. PRESS ${pads.name('menu', input.vr)} TO THAW` : `${acct.froze ? 'SOMEBODY' : 'A MODERATOR'} FROZE YOU. YOU CAN LOOK AROUND AND TALK`, 8); sound.play('crack', me.head.p, .7); }
 }
 /** Where your head has to stay, or null while you are not frozen. down: you are lying on the ground, and about to get up. */
 function solid(dt, down) {
@@ -614,7 +634,7 @@ function frame(now, xr, spare) {
   if (hint) { hint.userData.t -= dt; hint.position.copy(me.head.p).add(inView(V(0, film.hand >= 0 ? .26 : .12, -.9))); if (hint.userData.t < 0) unsay(); }
 
   // simulate
-  if (loco.jumps !== jumps) { jumps = loco.jumps; jumpSent = false; mySmooth.goal = null; hands.jumped(myHands); smack.was = null; /* turning around in one go does not swing the hammer through anybody */ }
+  if (loco.jumps !== jumps) { jumps = loco.jumps; jumpSent = false; mySmooth.goal = null; hands.jumped(myHands); smack.was = null; chilly.was = [null, null]; /* turning around in one go does not swing the hammer through anybody */ }
   mySmooth.aim({ head: { p: stand().head.p.clone(), q: stand().head.q.clone() }, hands: me.hands.map(h => ({ p: h.p.clone(), q: h.q.clone() })) }, dt);
   acc = Math.min(acc + dt, STEP * 5); const hosting = net.role !== 'client';
   if (hosting) for (const a of sim.selves.values()) { const v = avatarOf(a.owner); if (!v || v.yaw === null) continue; if (a.model.ops.length) { const q = a.rb.get(0).translation(); arena.footing(areaAt(q.y), q.y, q); } if (a.limp) tend(a, v, dt); else { (a.owner === net.me ? own : players.get(a.owner)).moved = false; sim.drive(a, B => v.place(B.part, B.center)); } }
@@ -655,7 +675,7 @@ function frame(now, xr, spare) {
     if (id < SELF) setMood(v, dt, 0, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
     else setMood(v, dt, voice.speech(id - SELF));
   }
-  forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); shots.update(dt); swing(dt); pull.draw(dt, near); stamp.tick(dt, me.head); storm.tick(dt, me.head); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
+  forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); shots.update(dt); swing(dt); chillTouch(); pull.draw(dt, near); stamp.tick(dt, me.head); storm.tick(dt, me.head); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
 
   // talk
   sendPose -= dt; sendBodies -= dt; full -= dt; const seen = arena.caves.outgoing(stand());
@@ -705,7 +725,7 @@ vr.onclick = async () => {
   if (watch.pc) { vr.disabled = true; vr.textContent = 'Looking…'; await new Promise(r => setTimeout(r, 700)); } const ok = await seekVR(), help = $('note').textContent; if (ok && watch.pc && navigator.userActivation?.isActive === false) { $('note').textContent = 'There it is. Click Enter VR.'; return; }
   if (!ok && !(navigator.xr && onQuest(navigator.userAgent))) return; if (!await enter() && !ok) $('note').textContent += '. ' + help; // a Quest can do VR, so try even when its browser says no
 };
-if (params.has('debug')) window.rm = { frost, get cold() { return cold; }, rest, patience, op, pull, smack, stamp, hammered, attire, grips, flags, pockets, glue, tripods, shots, shoot, gunIn, carry, clips, order, storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
+if (params.has('debug')) window.rm = { frost, chilly, get cold() { return cold; }, rest, patience, op, pull, smack, stamp, hammered, attire, grips, flags, pockets, glue, tripods, shots, shoot, gunIn, carry, clips, order, storm, get ice() { return ice; }, smite, voice, talk, desktop, toggleTalk, help, say, phys, uT: goreClock, film, TIP, get avatar() { return myAvatar; }, T, acct, reports, arena, wallet, shop, asset, fx, sound, flesh, sim, hands, loco, net, state, forest, me, menu, board, pad, views, mirror, players, input, desk, renderer, camera, scene, spawnFor, frame, door };
 ready = true; if (acct.on) { net.say('CHECKING YOUR ACCOUNT…'); acct.start().then(() => { if (acct.state === 'ok' && net.message === 'CHECKING YOUR ACCOUNT…') net.say(acct.name ? `HELLO ${acct.name}` : inApp ? acct.why : '', !acct.name && inApp); else if (acct.stop) net.say(acct.stop, true); }); }
 document.body.dataset.ready = '1';
 addEventListener('hashchange', () => { if (/[#&]app=1/.test(location.hash)) location.reload(); }); // the app was opened again while the game was still there
