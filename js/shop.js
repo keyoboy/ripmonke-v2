@@ -5,17 +5,24 @@ import { ITEMS } from './wallet.js';
 import { model } from './cosmetics.js';
 import { COLORS } from './ape.js';
 import { buildMall, fascia } from './mall.js';
-import { Z, TO, W, START, FLOOR, COVER, HALF, MIRROR, bayX, SLOTS, BAYS, inHall } from './mallplan.js';
+import { Z, TO, W, START, FLOOR, COVER, HALF, MIRROR, bayX, SLOTS, BAYS, inHall, inVault } from './mallplan.js';
+import { buildVault } from './vault.js';
 
 export const DYES = ['PURPLE', 'RED', 'ORANGE', 'YELLOW', 'GREEN', 'BLUE', 'CYAN', 'PINK', 'BLACK', 'WHITE', 'BROWN'];
 const V = (x=0, y=0, z=0) => new T.Vector3(x,y,z);
 const sorted = (...slots) => ITEMS.map((it,i) => i).filter(i => slots.includes(ITEMS[i].slot)).sort((a,b) => ITEMS[a].price - ITEMS[b].price);
-export const PAGES = [['HATS', sorted('head')], ['FACE & BODY', sorted('eyes','face','neck','back')], ['TO HOLD', sorted('left','right')]];
+export const PAGES = [['HATS', sorted('head')], ['FACE & BODY', sorted('eyes','face','neck','back','shoulder')], ['TO HOLD', sorted('left','right')]];
 
 /** Keep saved IDs as-is and spread the stock evenly within each collection.
  * Additional items fill spare slots and then the shuttered storefronts. */
 export function displays(pages=PAGES) {
+  // Nothing from the vault is for sale, and what is new gets a storefront of its own.
   const bays = [], extra = [];
+  pages=pages.map(([title,list])=>[title,list.filter(i=>{
+    if(ITEMS[i]?.fresh) extra.push(i);
+    return !ITEMS[i]?.feat && !ITEMS[i]?.fresh;
+  })]);
+  extra.sort((a,b)=>ITEMS[a].price-ITEMS[b].price);
   const fill = (side, first, count, title, list) => {
     const rest = list.slice(0, count*SLOTS);
     extra.push(...list.slice(count*SLOTS));
@@ -150,11 +157,12 @@ export function buildShop(lobby,phys,asset,wallet,changed,sound,notify) {
   const {glass,reflect}=fittingMirror(hall), buttons=[], shown=[], balances=[];
   let last='', t=0;
   const update=i=>{sound.play('click',null,.65); changed(i);};
-  const {rack,dye}=wardrobe(hall,wallet,update);
+  const {rack,dye}=wardrobe(hall,wallet,update), vault=buildVault(hall,asset,wallet,update);
   const refresh=()=>{
-    last=wallet.purse+' '+wallet.look+' '+wallet.own;
+    last=wallet.purse+' '+wallet.look+' '+wallet.extra+' '+wallet.own;
+    vault.refresh();
     for (const paint of balances) paint(wallet.purse+' COINS');
-    for (const p of buttons) p.refresh();
+    for (const p of buttons) p?.refresh();
     rack.refresh(); dye.refresh();
   };
   function buy(i) {
@@ -176,7 +184,8 @@ export function buildShop(lobby,phys,asset,wallet,changed,sound,notify) {
       const f=Math.min(2.2,.57/size.y,.58/Math.hypot(size.x,size.z));
       m.scale.multiplyScalar(f); m.position.copy(mid).multiplyScalar(-f); g.add(m);
       g.name=ITEMS[i].name; g.position.set(u,1.11,side*(W-.82)); g.rotation.y=yaw;
-      hall.add(g); shown.push({g,yaw,cape:m.userData.cape});
+      hall.add(g); const spin=[]; m.traverse(o=>{if(o.userData.spin)spin.push(o);});
+      shown.push({g,yaw,spin,cape:m.userData.cape||m.userData.mini});
       const plinth=new T.Mesh(new T.CylinderGeometry(.293,.308,.063,24),new T.MeshLambertMaterial({color:0xd8b070}));
       plinth.position.set(u,.72,g.position.z); hall.add(plinth);
       fascia(hall,V(u,.556,side*6.482),yaw,.704,.132,ITEMS[i].name);
@@ -184,18 +193,20 @@ export function buildShop(lobby,phys,asset,wallet,changed,sound,notify) {
       p.mesh.position.set(u,.363,side*6.423); p.mesh.rotation.y=yaw; hall.add(p.mesh); buttons[i]=p;
     });
   }
-  const panels=[rack,dye,...buttons], active=[], local=V();
+  const panels=[rack,dye,...buttons.filter(Boolean),...vault.panels], active=[], local=V();
   refresh(); hall.visible=false;
   return {entrance,hall,glass,reflect,buttons,wardrobe:rack,dye,refresh,active,
     at:V(MIRROR-1.68,FLOOR,Z), front:V(START-1.18,.77,Z),
     tick(dt,p) {
-      const inside=inHall(p.x,p.z) && p.y<-.8;
+      const inside=(inHall(p.x,p.z) || inVault(p.x,p.z)) && p.y<-.8;
       hall.visible=inside || (p.x>=START-3.65 && p.x<=TO+.3 && Math.abs(p.z-Z)<HALF+.32 && (p.y<-.3 || (p.x<COVER && p.y<2.6)));
-      active.length=0;
+      active.length=0; vault.g.visible=inside && p.x>MIRROR-2;
+      if(vault.g.visible)vault.tick(dt);
       if(!hall.visible)return;
-      if(last!==wallet.purse+' '+wallet.look+' '+wallet.own)refresh();
+      if(last!==wallet.purse+' '+wallet.look+' '+wallet.extra+' '+wallet.own)refresh();
       t+=dt; gem.rotation.y+=dt*.64; gem.position.y=1.63+Math.sin(t*1.65)*.05;
-      for(const {g,yaw,cape} of shown) {
+      for(const {g,yaw,cape,spin} of shown) {
+        for(const o of spin)o.rotation.y+=dt*5;
         g.rotation.y=yaw+.55*Math.sin(t*.92+g.position.x);
         g.position.y=1.11+.026*Math.sin(t*2+g.position.x);
         cape?.tick(dt);

@@ -3,7 +3,7 @@ import { loadTestApe } from './util.js'; import { makeWorld } from '../js/physic
 const V = (x, y, z) => new Vector3(x, y, z);
 test('coin gifts: sane amounts only, and endless coins last until taken away', () => {
   const m = {}, s = { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; let w = new Wallet(s); for (const n of [0, -5, 1.5, NaN, Infinity, '9', null, GIFT + 1]) assert.equal(w.gift({ n }), ''); assert.equal(w.gift(), ''); assert.equal(w.coins, 0);
-  assert.equal(w.gift({ n: 1000 }), '+1,000 COINS'); w.gift({ inf: true }); w = new Wallet(s); assert.equal(w.purse, '∞'); assert.ok(ITEMS.every((_, i) => w.buy(i))); assert.equal(w.coins, 1000); w.gift({ inf: false }); assert.equal(new Wallet(s).purse, '1000'); w.coins = MOST; w.gift({ n: 5 }); assert.equal(w.coins, MOST);
+  assert.equal(w.gift({ n: 1000 }), '+1,000 COINS'); w.gift({ inf: true }); w = new Wallet(s); assert.equal(w.purse, '∞'); assert.ok(ITEMS.every((o, i) => w.buy(i) === !o.feat)); assert.equal(w.coins, 1000); w.gift({ inf: false }); assert.equal(new Wallet(s).purse, '1000'); w.coins = MOST; w.gift({ n: 5 }); assert.equal(w.coins, MOST);
   m['rm2-wallet'] = '{"coins":5,"endless":"yes"}'; assert.equal(new Wallet(s).endless, false);
 });
 test('apes without AI stay put and stand, next to a player too, and wake up again', async () => {

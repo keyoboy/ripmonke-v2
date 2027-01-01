@@ -3,7 +3,7 @@
 import * as T from '../vendor/three.module.js';
 import { Solid } from './areas.js';
 import { noise } from './grow.js';
-import { START, HALF, Z, COVER, TO, STEPS, RUN, RISE, FLOOR, W, END, LENGTH, MIRROR, bayX, BAYS, BAYSIZE, slope } from './mallplan.js';
+import { START, HALF, Z, COVER, TO, STEPS, RUN, RISE, FLOOR, W, END, LENGTH, MIRROR, bayX, BAYS, BAYSIZE, slope, VAULT } from './mallplan.js';
 
 const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
 const PI = Math.PI, UP = V(0,1,0), RX = V(1,0,0), RZ = V(0,0,1);
@@ -103,8 +103,23 @@ export function mallPhysics(phys) {
     box(MIRROR+.1,FLOOR+1,Z+s*5.23,.72,2,3.7);
   }
   box(TO-.08,FLOOR+3.42,Z,.18,1.26,HALF*2);
-  box(END+.08,FLOOR+2,Z,.16,4.2,W*2);
-  box(MIRROR+.08,FLOOR+1.22,Z,.14,2.44,3.46);
+  // Both walls have a gap on the right of the glass, which leads to the vault.
+  const [d0,d1]=VAULT.door, top=VAULT.top, dz=Z+(d0+d1)/2;
+  for(const [x,half,h,t] of [[END+.08,W,4.2,.16],[MIRROR+.08,1.73,2.44,.14]]) {
+    const y=h===4.2?FLOOR-.1:FLOOR;
+    box(x,y+h/2,Z+(d0-half)/2,t,h,d0+half);
+    box(x,y+h/2,Z+(d1+half)/2,t,h,half-d1);
+    box(x,(FLOOR+top+y+h)/2,dz,t,y+h-FLOOR-top,d1-d0);
+  }
+  for(const s of [-1,1]) box((MIRROR+END)/2+.1,FLOOR+1,dz+s*((d1-d0)/2+.05),END-MIRROR,2.2,.1);
+  box((MIRROR+END)/2+.1,FLOOR+top+.05,dz,END-MIRROR,.1,d1-d0+.2);
+  const x0=END+.16, x1=x0+VAULT.long, mx=(x0+x1)/2, w=VAULT.half;
+  box((MIRROR+x0)/2,FLOOR-.18,dz,x0-MIRROR+.1,.36,d1-d0+.2);
+  box(mx,FLOOR-.18,Z,VAULT.long+.3,.36,2*w+.4);
+  box(mx,FLOOR+VAULT.high+.1,Z,VAULT.long+.3,.2,2*w+.4);
+  box(x1+.1,FLOOR+1.55,Z,.2,3.3,2*w+.4);
+  for(const s of [-1,1]) box(mx,FLOOR+1.55,Z+s*(w+.1),VAULT.long+.3,3.3,.2);
+  for(let k=0;k<4;k++) phys.addCylinder(V(x1-.62,FLOOR+.41,Z+(k-1.5)*w/2),.41,.3);
   phys.addCylinder(V(mid,FLOOR+.3,Z),.3,1.42);
   phys.addCylinder(V(mid,FLOOR+1.18,Z),.6,.49);
 }
@@ -264,9 +279,16 @@ function concourse(hall,tex,plan) {
     for(let k=0;k<13;k++) box(.055,1.5,s*(1.89+k*.373),.095,2.88,.073,jade);
   }
   fascia(hall,V(.025,3.16,0),PI/2,3.08,.58,'↑   FOREST   ↑');
-  box(LENGTH,2,0,.12,4.1,2*W,teal);
+  // The wall and the back of the glass leave the way to the vault open.
+  const [d0,d1]=VAULT.door, top=VAULT.top, dm=(d0+d1)/2;
+  const gap=(x,t,half,y0,y1,c)=>{
+    box(x,(y0+y1)/2,(d0-half)/2,t,y1-y0,d0+half,c);
+    box(x,(y0+y1)/2,(d1+half)/2,t,y1-y0,half-d1,c);
+    box(x,(top+y1)/2,dm,t,y1-top,d1-d0,c);
+  };
+  gap(LENGTH,.12,W,-.05,4.05,teal);
   for (const y of [.075,2.4]) box(MIRROR-TO, y,0,.33,.145,3.48,gold);
-  box(MIRROR-TO+.086,1.3,0,.1,2.46,3.24,black);
+  gap(MIRROR-TO+.086,.1,1.62,.07,2.53,black);
   fascia(hall,V(MIRROR-TO-.055,2.96,0),-PI/2,3.8,.63,'FITTING ROOM');
   for(let i=0;i<5;i++) {
     const x=mid+BAYSIZE*(i-2);

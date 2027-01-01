@@ -1,7 +1,7 @@
 // Every cosmetic as a shape: hats around the ape's resting head, ties on its chest, and what you can hold around a fist
 // (its middle in the origin, up along the thumb, the barrel of a gun along -z).
 import * as T from '../vendor/three.module.js';
-import { GIGA, THRAGG } from './ape.js';
+import { GIGA, THRAGG, jointsFor } from './ape.js';
 import { bake, sheet, cord, hoop, Skin, plate, bar, poly, fat } from './bake.js';
 import { front } from './badge.js';
 import { mergeGeometry } from './slice.js';
@@ -138,6 +138,37 @@ export const MAKE = {
     for (const s of [-1, 1]) { const st = new T.Shape(); for (let i = 0; i < 10; i++) { const a = PI / 2 + i / 10 * 2 * PI, r = i % 2 ? .0058 : .0135; st[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } put(g, new T.ShapeGeometry(st), yellow, [s * .0169, .059, -.006], [0, s * PI / 2, 0]); for (let i = 0; i < 3; i++) put(g, plate([[-.114 + i * .017, .074], [-.110 + i * .017, .048], [-.103 + i * .017, .048], [-.107 + i * .017, .074]], .0008, 0), blue, [s * .0168, 0, 0]); for (let i = 0; i < 4; i++) put(g, rod(.0022, .0022, .001, 8), orange, [s * .0177, -.014 - i * .016, -.018 + i * .0025], [0, 0, PI / 2]); }
   },
   monk(g, { asset }) { plush(g, asset.meshes, 0); },
+  duck(g) { // a rubber duck. It looks where a gun would point
+    const yellow = phong(0xffd21c, { shininess: 90, emissive: 0x2a1c00 }), orange = phong(0xff7a10, { shininess: 90 }), black = phong(0x0b0b0e, { shininess: 130, specular: 0xffffff });
+    const body = new T.SphereGeometry(1, 26, 18), P = body.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), t = smooth(.25, 1, z); P.setXYZ(i, x * .040 * (1 - .45 * t), Math.max(-.74, y) * .034 + .030 * t * t, z * .054); } body.computeVertexNormals(); put(g, body, yellow, [0, -.006, .004]);
+    put(g, ball(.0285, 22), yellow, [0, .046, -.022]); const beak = put(g, ball(1, 14), orange, [0, .042, -.052]); beak.scale.set(.0150, .0052, .0140); const low = put(g, ball(1, 12), orange, [0, .0365, -.049]); low.scale.set(.0115, .0036, .0110);
+    for (const s of [-1, 1]) { put(g, ball(.0052, 10), black, [s * .0165, .053, -.0425]); put(g, ball(.0016, 6), phong(0xffffff), [s * .0172, .0552, -.0470]); const w = put(g, ball(1, 14), yellow, [s * .036, .000, .010], [.25, 0, s * .18]); w.scale.set(.0075, .0175, .0290); }
+  },
+  flashlight(g) { // an army one with a bent neck: you hold it like a handle, and it shines ahead
+    const green = phong(0x56643a, { shininess: 30 }), dark = phong(0x2a3220, { shininess: 30 }), iron = steel(0xb8c0c8), z = [PI / 2, 0, 0];
+    put(g, rod(.0165, .0165, .118, 28), green, [0, -.014, 0]); put(g, rod(.0185, .0185, .020, 28), dark, [0, -.078, 0]); for (let i = 0; i < 4; i++) put(g, rod(.0176, .0176, .0035, 28), dark, [0, -.050 + i * .011, 0]); put(g, ball(.0185, 18), green, [0, .050, 0]); put(g, rod(.0185, .0200, .030, 28), green, [0, .050, -.014], z); put(g, rod(.0265, .0200, .018, 32), green, [0, .050, -.036], [-PI / 2, 0, 0]);
+    put(g, new T.TorusGeometry(.0250, .0032, 10, 36), dark, [0, .050, -.0455]); put(g, rod(.0235, .0235, .002, 32), iron, [0, .050, -.0445], z); put(g, box(.010, .018, .006), phong(0xd3261b), [0, .018, .0175]); put(g, box(.004, .070, .0045), iron, [.0185, -.010, 0]);
+    const lens = put(g, new T.SphereGeometry(.0225, 24, 8, 0, 2 * PI, 0, .9), new T.MeshBasicMaterial({ color: 0xfff6cf, toneMapped: false }), [0, .050, -.0330], [-PI / 2, 0, 0]); lens.userData.glow = true;
+  },
+  walkie(g) { // the front looks at whoever holds it
+    const shell = phong(0x25272c), grey = phong(0x54585f), orange = phong(0xff6a10), lcd = phong(0xb4e69c);
+    put(g, plate([[-.0130, -.062], [-.0130, .046], [-.0090, .052], [.0110, .052], [.0140, .046], [.0140, -.058], [.0100, -.062]], .0270, .004), shell); put(g, rod(.0052, .0062, .016, 16), grey, [.0165, .058, -.002]); put(g, rod(.0030, .0042, .085, 14), shell, [.0165, .106, -.002]); put(g, ball(.0042, 10), orange, [.0165, .149, -.002]); put(g, rod(.0068, .0068, .010, 18), grey, [-.0120, .057, -.002]); put(g, box(.0016, .004, .0016), orange, [-.0120, .0625, -.0070]);
+    put(g, box(.036, .019, .0016), grey, [0, .034, .0143]); put(g, box(.031, .0145, .0020), lcd, [0, .034, .0146]); for (let i = 0; i < 7; i++) put(g, box(.034, .0022, .0018), phong(0x0c0d10), [0, .012 - i * .0052, .0142]); for (let i = 0; i < 6; i++) put(g, ball(.0034, 8), grey, [-.011 + i % 3 * .011, -.036 - Math.floor(i / 3) * .010, .0140]);
+    put(g, box(.0055, .034, .013), orange, [-.0285, .018, .001]); const led = put(g, ball(.0026, 10), new T.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }), [.020, .0475, .0142]); led.userData.glow = true;
+  },
+  arm(g, { asset }) { // somebody's arm, held by what is left of its shoulder
+    const k = .60, M = asset.meshes, L = jointsFor(0), at = n => V(...L.find(j => j.name === n).anchor), sh = at('shoulderL'), el = at('elbowL'), o = new T.Group(), up = el.clone().sub(sh).normalize(), q = new T.Quaternion().setFromUnitVectors(up, V(0, 1, 0)), raw = phong(0x8c0d12, { shininess: 90, specular: 0xffb0a0 }), bone = phong(0xe9dcc0, { shininess: 60 });
+    for (const m of Object.values(M)) if (m.fur && /^(UpperArm|Forearm|Hand)L$/.test(m.part)) { const pos = m.geo.pos.slice(), p = V(); if (m.part === 'UpperArmL') for (let i = 0; i < pos.length; i += 3) { const d = p.fromArray(pos, i).sub(sh).dot(up); if (d < .012) p.addScaledVector(up, .012 - d); p.add(sh).toArray(pos, i); } putFur(o, { ...m.geo, pos }, 0); } // torn off flat
+    const stump = put(o, ball(.050, 16), raw); stump.position.copy(sh).addScaledVector(up, .010); stump.scale.set(1, .30, 1); stump.quaternion.setFromUnitVectors(V(0, 1, 0), up); const b = put(o, rod(.0125, .0145, .070, 12), bone); b.position.copy(sh).addScaledVector(up, -.030); b.quaternion.copy(stump.quaternion); const e = put(o, ball(.0185, 10), bone); e.position.copy(sh).addScaledVector(up, -.064);
+    for (let i = 0; i < 7; i++) { const a = i * 2.4, r = .018 + .004 * (i % 4), d = put(o, new T.ConeGeometry(.0075, .030 + .010 * (i % 3), 6), raw), side = V(Math.cos(a) * r, -.012, Math.sin(a) * r).applyQuaternion(stump.quaternion); d.position.copy(sh).add(side); d.quaternion.setFromUnitVectors(V(0, 1, 0), up.clone().negate()); }
+    o.scale.setScalar(k); o.quaternion.copy(q); o.position.copy(sh.clone().lerp(el, .42).applyQuaternion(q).multiplyScalar(-k)); const t = new T.Group(); t.add(o); t.rotation.y = -PI / 2; g.add(t);
+  },
+  propeller(g, { big }) { // a beanie in four colours. What turns on top of it: see spin in showOutfit()
+    const Y = .556, X = .117, Z = .119, H = .106, cz = big ? .012 : .010, C = [0xe8222a, 0x1f6fe0, 0xffcf1c, 0x22b04c], dome = (a, t) => { const k = Math.sin(t); return V(Math.sin(a) * X * Math.pow(k, .82), Y + H * Math.pow(Math.max(0, Math.cos(t)), .92), cz + Math.cos(a) * Z * Math.pow(k, .82)); };
+    C.forEach((c, n) => put(g, sheet(12, 14, (u, v) => dome((n + u) * PI / 2, (1 - clamp(v)) * PI / 2), () => c), cloth())); const rim = []; for (let i = 0; i < 48; i++) { const p = dome(i / 48 * 2 * PI, PI / 2); rim.push(p.add(V(0, .004, 0))); } put(g, cord(rim, .0068, true, 90), cloth(0xe8222a)); for (let n = 0; n < 4; n++) { const L = []; for (let i = 0; i <= 12; i++) L.push(dome(n * PI / 2, .12 + i / 12 * 1.42).add(V(0, .0012, 0))); put(g, cord(L, .0019, false, 26), cloth(0xfff4dc)); }
+    const top = Y + H; put(g, ball(.0125, 14), cloth(0xffcf1c), [0, top, cz]); put(g, rod(.0030, .0036, .036, 12), steel(0xc2c9d1), [0, top + .020, cz]); const spin = (geo, m, p, r) => { const o = put(g, geo, m, p, r); o.userData.spin = [0, cz]; };
+    spin(ball(.0078, 12), phong(0xe8222a), [0, top + .038, cz]); for (const s of [-1, 1]) { const b = sheet(8, 5, (u, v) => { const x = clamp(u), w = .0165 * Math.pow(Math.sin(PI * (.12 + .80 * x)), .6), y = (v - .5) * 2 * w; return V(s * (.004 + x * .078), .0016 * Math.sin(x * 3) + y * .42 * s, y); }); spin(b, phong(s > 0 ? 0xffcf1c : 0x1f6fe0, { shininess: 90, side: T.DoubleSide }), [0, top + .038, cz]); }
+  },
   gigaplush(g, { asset }) { const G = asset.shapes?.[GIGA]; if (G) plush(g, G, GIGA); },
 };
 
@@ -152,6 +183,7 @@ function plush(g, M, shape) {
 }
 /** A toy has a big head and short arms. */
 const headUp = (p, part) => (part === 'Head' ? p.sub(V(0, .37, 0)).multiplyScalar(1.34).add(V(0, .355, 0)) : part === 'Body' ? p : (() => { const s = V(Math.sign(p.x) * .155, .29, 0); return p.sub(s).multiplyScalar(.74).add(s); })());
+export { headUp, squeeze, coarse };
 function squeeze(m, big) { const g = m.geo, out = { ...g, pos: new Float32Array(g.pos.length) }; for (let i = 0; i < g.pos.length; i += 3) out.pos.set(headUp(V().fromArray(g.pos, i), m.part).toArray(), i); return out; }
 
 // ---- from shapes to something that is quick to draw
@@ -165,10 +197,10 @@ function coarse(g, size) {
 let plastic = null; const looks = new Map(), look = m => { const k = [m.shininess, m.specular?.getHex(), m.emissive?.getHex(), m.side].join(); if (!looks.has(k)) { const c = m.clone(); c.color.set(0xffffff); c.vertexColors = true; looks.set(k, c); } return looks.get(k); };
 /** What shines alike becomes one mesh: twenty players may wear the same hat, and every mesh has to be drawn one by one. Gives [geometry, material, glows]. */
 function melt(g) {
-  g.updateMatrixWorld(true); const same = new Map(), out = [], fur = []; g.traverse(o => {
+  g.updateMatrixWorld(true); const same = new Map(), out = [], fur = [], turns = []; g.traverse(o => {
     if (!o.isMesh) return; if (o.userData.fur) { const s = o.userData.fur, n = new T.Matrix3().getNormalMatrix(o.matrixWorld), pos = s.pos.slice(), nor = s.nor.slice(), p = V(); for (let i = 0; i < pos.length; i += 3) { p.fromArray(pos, i).applyMatrix4(o.matrixWorld).toArray(pos, i); p.fromArray(nor, i).applyMatrix3(n).normalize().toArray(nor, i); } fur.push({ ...s, pos, nor }); fur.shape = o.userData.shape; return; }
-    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); if (o.userData.glow) { out.push([geo, o.material, true]); return; } const m = look(o.material); if (!same.has(m)) same.set(m, []); same.get(m).push([geo, o.material.color]);
-  }); for (const [m, L] of same) out.push([bake(L), m, false]); if (fur.length) { const all = mergeGeometry(fur); out.push([toBuffer(all.idx.length > 15000 ? coarse(all, .0042) : all), fur.shape === 'giga' ? plastic ||= new T.MeshPhongMaterial({ map: coat(GIGA), shininess: 70, specular: 0x8a8a94 }) : furOf(0, fur.shape), false]); } return out;
+    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); if (o.userData.spin) { const [x, z] = turns.at = o.userData.spin; turns.push([geo.translate(-x, 0, -z), o.material.color]); return; } if (o.userData.glow) { out.push([geo, o.material, true]); return; } const m = look(o.material); if (!same.has(m)) same.set(m, []); same.get(m).push([geo, o.material.color]);
+  }); if (turns.length) out.push([bake(turns), look(phong(0xffffff, { side: T.DoubleSide })), false, turns.at]); for (const [m, L] of same) out.push([bake(L), m, false]); if (fur.length) { const all = mergeGeometry(fur); out.push([toBuffer(all.idx.length > 15000 ? coarse(all, .0042) : all), fur.shape === 'giga' ? plastic ||= new T.MeshPhongMaterial({ map: coat(GIGA), shininess: 70, specular: 0x8a8a94 }) : furOf(0, fur.shape), false]); } return out;
 }
 /** The Gigamonk helmet is a bigger head around your own: how much bigger, and where it goes. What you have on your eyes sits on the outside of it. */
 export const HELMET = big => { const k = big ? 1.13 : 1.20; return { k, y: .486 * (1 - k) + .004, z: big ? -.004 : -.012 }; };
@@ -176,5 +208,5 @@ const made = new Map();
 /** One of these, ready to hang somewhere. It is built once and shared by everybody who has one. shape: whose body it has to fit, see SHAPES in ape.js. */
 export function thing(id, asset, shape = 0) {
   const own = shape && (shape === GIGA || shape === THRAGG ? asset.shapes?.[shape] : asset.classic), big = !!own && shape === GIGA, key = id + (own ? shape : ''); if (!made.has(key)) { const g = new T.Group(), M = own || asset.meshes, skin = (part, skip) => new Skin(Object.values(M).filter(m => m.part === part && m.fur), skip); MAKE[id](g, { asset, M, big, get head() { return skin('Head', x => Math.abs(x) > .121); }, get body() { return skin('Body'); } }); made.set(key, melt(g)); }
-  const g = new T.Group(); for (const [geo, mat, glow] of made.get(key)) { const o = new T.Mesh(geo, mat); o.userData.glow = glow; g.add(o); } return g;
+  const g = new T.Group(); for (const [geo, mat, glow, spin] of made.get(key)) { const o = new T.Mesh(geo, mat); o.userData.glow = glow; if (spin) { o.userData.spin = true; o.position.set(spin[0], 0, spin[1]); } g.add(o); } return g;
 }

@@ -63,6 +63,38 @@ export class Voice {
   talking(id) { return (id === this.g.net.me ? this.loud : this.calls.get(id)?.level || 0) > .012; }
 }
 
+/**
+ * Walkie talkies: whoever wears one hears everybody in the room who holds the button of theirs, wherever they are. These are calls of their own, and nothing goes out on them
+ * before that button is down, so nobody far away ever gets what you say to the players around you.
+ */
+export const AIR = { most: 19, close: 12 }; // calls at once, and how near somebody is when you hear them without it
+export class Radio {
+  /** g: { voice, has(o) -> does that player wear one?, mine() -> do you?, sends(id) -> do they hold the button?, holds() -> do you?, click(on) -> somebody starts or stops } */
+  constructor(g) { Object.assign(this, { g, calls: new Map(), rest: new Map(), at: 0, busy: new Set(), sending: false }); }
+  get v() { return this.g.voice; }
+  line() { const c = this.v.g.sound.c; if (!c || !this.v.line()) return null; if (!this.out) { this.out = c.createMediaStreamDestination(); this.gate = c.createGain(); this.gate.gain.value = 0; this.v.gate.connect(this.gate); this.gate.connect(this.out); } return this.out.stream; }
+  wants(o) { return this.v.online && this.v.hear && !!o.peer && !this.v.isMuted(o) && this.g.mine() && this.g.has(o); }
+  ring(c) { const o = this.v.g.net.everyone().find(o => o.peer && o.peer === c.peer); if (!o || o.id >= this.v.g.net.me || !this.wants(o) || (this.calls.size >= AIR.most && !this.calls.has(o.id)) || !this.line()) { c.close(); return; } this.hang(o.id); this.take(o, c); c.answer(this.line(), { sdpTransform: thrifty }); }
+  take(o, c) {
+    const L = { c, peer: o.peer, at: Date.now(), live: false }, end = () => { if (this.calls.get(o.id) === L) this.hang(o.id); }; this.calls.set(o.id, L);
+    c.on('stream', s => { if (L.live || this.calls.get(o.id) !== L) return; const x = this.v.g.sound.c, f = (type, hz, q) => { const n = x.createBiquadFilter(); n.type = type; n.frequency.value = hz; n.Q.value = q; return n; }; L.live = true; L.tap = new Audio(); L.tap.muted = true; L.tap.srcObject = s; L.tap.play?.().catch(() => {});
+      const bend = x.createWaveShaper(), k = new Float32Array(257); for (let i = 0; i < 257; i++) k[i] = Math.tanh((i / 128 - 1) * 4) * .8; bend.curve = k; L.src = x.createMediaStreamSource(s); L.vol = x.createGain(); L.vol.gain.value = 0; L.ear = x.createAnalyser(); L.ear.fftSize = 512; [L.src, f('highpass', 480, .8), f('lowpass', 2700, .9), bend, f('peaking', 1500, 1), L.vol].reduce((a, b) => (a.connect(b), b)); L.src.connect(L.ear); L.vol.connect(x.destination); });
+    c.on('close', end); c.on('error', end);
+  }
+  hang(id) { const L = this.calls.get(id); if (!L) return; this.calls.delete(id); this.rest.set(id, Date.now() + AGAIN); L.src?.disconnect(); L.vol?.disconnect(); if (L.tap) L.tap.srcObject = null; try { L.c.close(); } catch { /* already gone */ } }
+  clear() { for (const id of [...this.calls.keys()]) this.hang(id); this.rest.clear(); this.busy.clear(); }
+  /** Who is on the air right now, as far as you can hear. */
+  talking(id) { const L = this.calls.get(id); return !!L?.live && this.busy.has(id) && Voice.level(L.ear, this.buf ||= new Float32Array(512)) > .012; }
+  /** silent: see Voice. */
+  tick(silent) {
+    const { net, sound, say } = this.v.g, now = Date.now(), sends = this.v.online && !silent && this.g.holds(); if (sends && !this.sending && !this.v.mic) say('YOUR MIC IS OFF. SWITCH IT ON IN THE VOICE CHAT MENU', 4); this.sending = sends; if (this.gate) this.gate.gain.value = sends ? 1 : 0;
+    if (!this.v.online || !this.g.mine() || !this.v.hear) { if (this.calls.size) this.clear(); return; }
+    for (const [id, L] of this.calls) { const on = L.live && this.g.sends(id), p = this.v.g.where(id), near = !!p && p.distanceTo(this.v.g.me()) < AIR.close; if (on !== this.busy.has(id)) { on ? this.busy.add(id) : this.busy.delete(id); this.g.click(on); } if (L.vol) L.vol.gain.setTargetAtTime(on && !near ? 1.1 : 0, sound.c.currentTime, .02); }
+    if (now < this.at) return; this.at = now + LOOK; const all = this.v.others(); for (const [id, L] of [...this.calls]) { const o = all.find(o => o.id === id); if (!o || o.peer !== L.peer || !this.wants(o) || (!L.live && now - L.at > ANSWER)) this.hang(id); }
+    if (!net.peer?.call || net.peer.disconnected || !this.line()) return; for (const o of all) { if (this.calls.size >= AIR.most) break; if (o.id <= net.me || this.calls.has(o.id) || now < (this.rest.get(o.id) || 0) || !this.wants(o)) continue; const c = net.peer.call(o.peer, this.line(), { sdpTransform: thrifty, metadata: { air: 1 } }); if (c) this.take(o, c); }
+  }
+}
+
 /** The panel for it: rides on the left hand like the other menus. */
 export function voicePanel(voice) {
   const p = new Panel(760, 980, .40); let page = 0;
