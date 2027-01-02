@@ -13,6 +13,7 @@ import { Fingers, Whole, GIGA_HAND } from './fingers.js';
 import { C, FONT, words, smear, ink } from './theme.js';
 import { Cam } from './vlog.js';
 import { makeEagle, recoil, fire } from './eagle.js';
+import { growing, growthTimes, DURATION } from './regrow.js';
 import { vitalTargets } from './vitals.js';
 import { faceTargets } from './mood.js';
 import { holes } from './gun.js';
@@ -41,7 +42,14 @@ export async function initApeView(base = 'assets/') {
 }
 
 /** One of everything a body can look like, as [material, bends with bones]. */
-export const looks = () => [...SHAPES.flatMap((_, s) => [[shared(0, s, true)], [shared(0, s, false)]]), [goreMat], [goreMat, true]];
+export function looks() {
+  // Keep both common repair programs warm between heals on a headset.
+  const coat = hide([],0,0);
+  coat.side = THREE.FrontSide;
+  const clock = { value: 0 };
+  return [...SHAPES.flatMap((_, s) => [[shared(0, s, true)], [shared(0, s, false)]]),
+    [goreMat], [goreMat, true], [growing(coat,clock,true,0)], [growing(goreMaterial(),clock,false,0)]];
+}
 
 export function toBuffer(g) {
   const b = new THREE.BufferGeometry();
@@ -82,28 +90,79 @@ const hands = new Map(), unhurt = (model, part, side) => { const k = part + mode
 
 export class ApeView {
   constructor(scene, model, worn = false) { this.worn = worn; this.scene = scene; this.model = model; this.parts = new Map(); this.root = new THREE.Group(); scene.add(this.root); for (const B of model.bodies.values()) this.sync(B); this.raws(); }
-  sync(B) {
+  regrow(plan, age = 0) {
+    if (!plan?.length) return;
+    this.growth = { plan, age };
+    for (const region of plan) {
+      const B = this.model.body(region.b);
+      if (B && age < region.delay + DURATION) this.sync(B, region);
+    }
+  }
+
+  // Send the current position in the animation to a friend joining mid-heal.
+  repairing() {
+    if (!this.growth) return;
+    const { plan, age } = this.growth;
+    const grow = plan.filter(o => this.parts.get(o.b)?.repair);
+    if (grow.length) return { grow, age };
+  }
+
+  advanceGrowth(dt) {
+    if (!this.growth) return;
+    this.growth.age += dt;
+    let active = false, finished = false;
+    for (const region of this.growth.plan) {
+      const P = this.parts.get(region.b);
+      if (!P?.repair) continue;
+      P.repair.clock.value = this.growth.age - region.delay;
+      if (P.repair.clock.value < DURATION) active = true;
+      else { this.sync(this.model.body(region.b)); finished = true; }
+    }
+    if (finished && this.stain) for (const h of [0,1]) if (this.stain[h]) this.soak(h,0);
+    if (!active) this.growth = null;
+  }
+
+  sync(B, region = null) {
     let P = this.parts.get(B.id);
     if (!P) {
       P = { g: new THREE.Group(), fur: null, gore: null, own: [], p: new THREE.Vector3(), q: new THREE.Quaternion(), tp: new THREE.Vector3(), tq: new THREE.Quaternion(), fresh: true };
       this.parts.set(B.id, P); this.root.add(P.g);
     }
+    if (P.repair) {
+      P.mat?.dispose();
+      P.mat = P.repair = null;
+    }
+    const clock = region && { value: this.growth.age - region.delay };
+    if (region) {
+      P.mat?.dispose();
+      P.repair = { region, clock };
+      P.mat = growing(hide(B.wounds,this.model.color,this.model.shape), clock, true, this.model.shape);
+    }
     for (const o of P.own) o.dispose(); P.own = [];
     for (const k of ['fur', 'gore']) if (P[k]) { P.g.remove(P[k]); P[k] = null; }
     const mk = (list, mat) => {
       let geo;
-      if (B.pristine) geo = intact(B.part, this.model.shape, list);
+      if (B.pristine && !region) geo = intact(B.part, this.model.shape, list);
       else {
-        const parts = list.map(m => tagged(m, B)), g = mergeGeometry(parts);
+        const parts = list.map(m => tagged(m, B));
+        let g = mergeGeometry(parts);
         if (!g) return null;
+        // A one-mesh merge returns the asset arrays. Fingers bend them in
+        // place, so never let a grip change another player's resting hand.
+        if (parts.length === 1 && B.part.startsWith('Hand')) g = { ...g, pos:g.pos.slice(), nor:g.nor.slice() };
         geo = list[0].fur ? faceTargets(toBuffer(g), list) : vitalTargets(toBuffer(g), list, parts, B);
+        if (region) geo.setAttribute('growAt',growthTimes(region,list,parts));
         P.own.push(geo);
       }
       const o = new THREE.Mesh(geo, mat); o.position.set(-B.center[0], -B.center[1], -B.center[2]); o.receiveShadow = true; P.g.add(o); return o;
     };
-    const fur = B.meshes.filter(m => m.fur), loose = B.flags.spine ? B.meshes.find(m => m.name === 'spine') : null, gore = B.open ? B.meshes.filter(m => !m.fur && m !== loose) : [];
+    const fur = B.meshes.filter(m => m.fur), loose = B.flags.spine ? B.meshes.find(m => m.name === 'spine') : null, gore = B.open || region ? B.meshes.filter(m => !m.fur && m !== loose) : [];
     if (fur.length) P.fur = mk(fur, P.mat || (B.wounds.length ? (P.mat = hide(B.wounds, this.model.color, this.model.shape)) : shared(this.model.color, this.model.shape, this.worn)));
-    if (gore.length) P.gore = mk(gore, goreMat);
+    if (gore.length) {
+      const mat = region ? growing(goreMaterial(),clock,false,this.model.shape) : goreMat;
+      if (region) P.own.push(mat);
+      P.gore = mk(gore,mat);
+    }
     if (P.mat) { setWounds(P.mat, B.wounds); this.sides(P, B); }
     const old = P.spine; if (old) { this.root.remove(old.mesh); old.dispose(); P.spine = null; }
     if (loose) { P.spine = new Spine(loose.geo, toBuffer(tagged(loose, B)), goreMat, B.center, old); this.root.add(P.spine.mesh); }
@@ -132,6 +191,10 @@ export class ApeView {
   sides(P, B) { const s = this.worn && !B.open && !holes(B) ? THREE.FrontSide : THREE.DoubleSide; if (P.mat.side !== s) { P.mat.side = s; P.mat.needsUpdate = true; } }
   /** Refreshes what an op touched. r is the record returned by Ape.apply. */
   changed(op, r) {
+    // A new injury takes priority over an unfinished repair on that part.
+    if (this.growth) for (const b of [op.b, r.dislocated?.a, r.dislocated?.b]) {
+      if (this.parts.get(b)?.repair && this.model.body(b) && !r.changed?.some(B=>B.id===b)) this.sync(this.model.body(b));
+    }
     if (op.t === 'wound') return this.wound(this.model.body(op.b));
     for (const B of r.changed || []) if (this.model.body(B.id)) this.sync(B);
     for (const B of r.added || []) { this.sync(B); const P = this.parts.get(B.id), Q = r.from && this.parts.get(r.from.id); if (Q) { P.g.position.copy(Q.g.position); P.g.quaternion.copy(Q.g.quaternion); } }
@@ -148,7 +211,7 @@ export class ApeView {
     }
   }
   /** Another fur colour. */
-  dye(c) { if (this.model.color === c) return; this.model.color = c; if (!dyed(this.model.shape)) return; for (const [id, P] of this.parts) { P.mat?.dispose(); P.mat = null; const B = this.model.body(id); if (B) this.sync(B); } this.raws(); if (this.stain) for (const h of [0, 1]) this.soak(h, 0); }
+  dye(c) { if (this.model.color === c) return; this.model.color = c; if (!dyed(this.model.shape)) return; for (const [id, P] of this.parts) { P.mat?.dispose(); P.mat = null; const B = this.model.body(id); if (B) this.sync(B, P.repair?.region); } this.raws(); if (this.stain) for (const h of [0, 1]) this.soak(h, 0); }
   drop(id) { const P = this.parts.get(id); if (!P) return; this.root.remove(P.g); if (P.spine) { this.root.remove(P.spine.mesh); P.spine.dispose(); } P.own.forEach(o => o.dispose()); P.mat?.dispose(); this.parts.delete(id); }
   dispose() { for (const id of [...this.parts.keys()]) this.drop(id); this.scene.remove(this.root); }
 }

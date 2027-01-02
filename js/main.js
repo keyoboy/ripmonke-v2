@@ -84,8 +84,21 @@ let told = -1e9;
 function showOp(id, op, r) {
   if (op.t === 'spawn' || op.t === 'remove') flesh.forget(id);
   if (op.t === 'tear') flesh.tear(id, r.torn, model(id)); if (op.t === 'slice' || op.t === 'burst') flesh.cut(id, op.b); if (op.t === 'join') { flesh.mend(id, r.joined); fx.spurts = fx.spurts.filter(s => s.a !== id || (s.b !== r.joined.a && s.b !== r.joined.b)); } if (op.t === 'merge') { flesh.moved(id, op.id, op.b); fx.ropes = fx.ropes.filter(o => o.a !== id || o.c !== op.id); } if (op.t === 'remove' || op.t === 'spawn') fx.frozen.delete(id);
-  if (op.t === 'spawn') { views.get(id)?.dispose(); views.set(id, new ApeView(scene, model(id), id >= SELF)); if (id >= SELF) paint(id - SELF); return; }
-  if (op.t === 'remove') { views.get(id)?.dispose(); views.delete(id); return; }
+  if (op.t === 'spawn') {
+    views.get(id)?.dispose();
+    const view = new ApeView(scene, model(id), id >= SELF);
+    views.set(id, view);
+    if (id >= SELF) { paint(id - SELF); view.regrow(op.grow, op.age); }
+    return;
+  }
+  if (op.t === 'remove') {
+    // A replacement body reuses these IDs. Old injuries must stop bleeding.
+    fx.spurts = fx.spurts.filter(o=>o.a!==id);
+    fx.ropes = fx.ropes.filter(o=>o.a!==id);
+    fx.arcs = fx.arcs.filter(o=>o.a!==id);
+    fx.weep.delete(id);
+    views.get(id)?.dispose(); views.delete(id); return;
+  }
   views.get(id)?.changed(op, r);
   if (id === SELF + net.me && ['tear', 'flap', 'slice', 'burst', 'dis'].includes(op.t) && !headless(model(id)) && performance.now() - told > 15000) { told = performance.now(); say(`PRESS ${pads.name('heal', input.vr)} TO HEAL`, 5); }
   if (id === SELF + net.me && op.t === 'pop') { told = performance.now(); say(`THEY ARE INVINCIBLE! YOUR HAND EXPLODED. PRESS ${pads.name('heal', input.vr)} TO HEAL`, 6); }
@@ -196,7 +209,7 @@ const monsterNow = () => (arena?.info.monster.ph === 'play' ? arena.info.monster
 /** This player lost their head: the body lies about like a dead ape, and they can do nothing until they heal or somebody puts the head back. */
 const limp = owner => { const m = owner !== monsterNow() && model(SELF + owner); return !!m && headless(m); };
 const broken = owner => { const m = model(SELF + owner), on = m && carried(m); return { gone: [!!on && !on.has(6), !!on && !on.has(7)], dis: m?.joints.map(j => j.state) }; };
-const healFor = id => { const p = id ? players.get(id)?.cur.head.p : me.head.p; if (!p || !sim.selves.get(SELF + id)?.model.ops.length) return; sim.addSelf(id); sim.onfx({ k: 'heal', p: p.toArray(), who: id, h: 1 }); };
+const healFor = id => { const p = id ? players.get(id)?.cur.head.p : me.head.p; if (!p || !sim.heal(id)) return; sim.onfx({ k: 'heal', p: p.toArray(), who: id, h: 1 }); };
 /** From now on nothing can hurt this player, and what already did is undone. */
 const shield = id => { carry.drop(id); healFor(id); };
 /** Whoever runs the room hears that somebody froze: they are out of every round and every hand, and in one piece. */
@@ -253,8 +266,8 @@ const net = new Net({
   spawn: id => { const p = players.get(id); if (p?.ready) spawnFor(p.cur.head); }, clear: clearAll,
   cam: (id, m) => { tripods.hear(id, m); net.cast(tripods.all.has(id) ? { t: 'cam', d: m.d, s: m.s, f: m.f, r: m.r, id } : { t: 'cam', id }); },
   smitten: async id => { const P = net.peers.get(id); if (P?.pid && (await acct.check([P.pid])).struck.includes(P.pid)) smite(id); }, // they say so, but the server knows
-  admin, announce, boss: P => acct.mod || acct.manager && !P.mod, boo, pull: drag, hammer: hammered, deopped: id => { for (const o of carry.load(id)) if (carry.of(o).pull) carry.drop(o); }, demoted: id => { reshape(id, born(id)); admin(id, { do: 'sound', n: -1 }); }, suited: id => reshape(id, born(id)), warded: id => shield(id), iced: (id, on) => { if (on) stiffen(id); }, state: () => ({ still: sim.still, held: carry.snapshot(), holds: [...glue.holds.values()].filter(H => H.on).map(({ who, i, a, b, r, q }) => [who, i, { a, b, r, q }]), games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops })) }),
-  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); for (const h of m.held || []) carry.news(h); furs.clear(); for (const [who, i, H] of m.holds || []) glue.set(who, i, H); look(net.me, outfit()); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
+  admin, announce, boss: P => acct.mod || acct.manager && !P.mod, boo, pull: drag, hammer: hammered, deopped: id => { for (const o of carry.load(id)) if (carry.of(o).pull) carry.drop(o); }, demoted: id => { reshape(id, born(id)); admin(id, { do: 'sound', n: -1 }); }, suited: id => reshape(id, born(id)), warded: id => shield(id), iced: (id, on) => { if (on) stiffen(id); }, state: () => ({ still: sim.still, held: carry.snapshot(), holds: [...glue.holds.values()].filter(H => H.on).map(({ who, i, a, b, r, q }) => [who, i, { a, b, r, q }]), games: arena.snapshot(), apes: sim.all().map(a => ({ id: a.model.id, c: a.model.color, s: a.model.shape, f: fx.frozen.get(a.model.id), ops: a.model.ops, ...views.get(a.model.id)?.repairing() })) }),
+  welcome: m => { for (const id of [...players.keys()]) dropPlayer(id); wipe(); net.role = 'client'; sim.still = m.still === true; for (const a of m.apes || []) { mirrorOp(a.id, { t: 'spawn', c: a.c, s: a.s, grow:a.grow, age:a.age }); for (const o of a.ops) mirrorOp(a.id, o); if (a.f === 'cry' || a.f === 'scream') fx.frozen.set(a.id, a.f); } flesh.clear(); arena.reset(); for (const g of m.games || []) arena.on(g); for (const h of m.held || []) carry.news(h); furs.clear(); for (const [who, i, H] of m.holds || []) glue.set(who, i, H); look(net.me, outfit()); if (state.shape !== null) order({ do: 'model', s: state.shape }); },
   ended: () => { if (ice) ice.owed = true; else over(); },
   msg: m => {
     if (ice?.still || boo.on) return;
@@ -717,7 +730,9 @@ function frame(now, xr, spare) {
   const badge = (av, id) => pin(av, av.rank && beast !== id && !ghost(id) && arena.area !== 'blackout' && chest(id) ? av.rank : 0, asset); badge(myAvatar, net.me); for (const p of players.values()) badge(p.avatar, p.id);
   // attached body parts sit exactly on their player
   for (const [id, v] of views) {
-    if (id < SELF) continue; const mine = id === SELF + net.me, av = avatarOf(id - SELF), on = carried(v.model), suit = beast === id - SELF /* only what was blown off it shows */; v.root.visible = !!av?.root.visible; if (!av) continue;
+    if (id < SELF) continue;
+    v.advanceGrowth(dt);
+    const mine = id === SELF + net.me, av = avatarOf(id - SELF), on = carried(v.model), suit = beast === id - SELF /* only what was blown off it shows */; v.root.visible = !!av?.root.visible; if (!av) continue;
     if (v.root.visible && !suit && (v.stain || fx.puddles.list.length)) {
       const tracked = mine ? me.hands : players.get(id - SELF)?.cur.hands;
       tracked?.forEach((pose, hand) => {
