@@ -5,6 +5,7 @@ import * as T from '../vendor/three.module.js';
 import { COLORS, FLESHY, ROBOT } from './ape.js';
 import { tissueTexture, organTexture } from './tissue.js';
 import { MADE } from './meat.js';
+import { cheese, CHEDDAR } from './cheese.js';
 import { plain, plainFur, RAW } from './meanwhile.js';
 
 export const MAXW = 17;
@@ -43,7 +44,16 @@ export const SHINE = (sun, out, much = '.22') => `
  #endif` : ''}`;
 
 const INSIDE = `
- int made = int(vS.y + .5); vec3 P = vG, c = diffuseColor.rgb; float wet = .8, high = 0., deep = vS.x, shade = 1., film = 1.;
+ int made = int(vS.y + .5);
+ float wet = .8, high = 0., glint = .6;
+ if (uCheese) {
+   // Solid cheese on every internal surface. Keep the molten strands glossy.
+   bool stringy = made==M_STRAND || made==M_BUNDLE || made==M_GUT;
+   float butter = stringy ? .95 : .2+.5*fract(float(made)*.73);
+   diffuseColor.rgb = cheddar(vG,butter,high);
+   wet = stringy ? .81 : .34;
+ } else {
+ vec3 P = vG, c = diffuseColor.rgb; float deep = vS.x, shade = 1., film = 1.;
  vec4 A = texture(uN, P*21.), B = texture(uN, P*7.3 + .37); float blot = B.r*.62 + A.r*.26 + A.a*.12;
  // Three projections in undeformed metres, with mipmaps on both sides of a cut.
  vec3 tissueDir = abs(cross(dFdx(P), dFdy(P)));
@@ -181,7 +191,9 @@ const INSIDE = `
   }
  }
  { float b = smoothstep(.56,.80,blot)*film; c = mix(c, vec3(.17,.001,.004), min(b*.66, .9)); wet = (wet + b*.7)*shade; }
- high *= .63; diffuseColor.rgb = c*shade*(shade*.5 + .5);`;
+ high *= .63; diffuseColor.rgb = c*shade*(shade*.5 + .5);
+ glint = .28 + .87*A.r + .31*micro.a;
+ }`;
 
 /** Where a point is on a straight hand: `rest` has it for the hands of players, whose fingers bend. Everything else goes without, and then a graphics card reads zeros, or what somebody left there. */
 const UNBENT = '(dot(rest, rest) > .001 && dot(rest, rest) < 1.5 ? rest : position)';
@@ -189,13 +201,13 @@ const UNBENT = '(dot(rest, rest) > .001 && dot(rest, rest) < 1.5 ? rest : positi
 export function goreMaterial({ rest = false, crowd = false, seeds = false } = {}) {
   const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 58, specular: 0x5c4440, side: T.DoubleSide }), bent = !rest && !crowd; noise(); if (!crowd) m.meanwhile = plain(RAW); // seeds: skin that tears open where `hole` says so
   m.onBeforeCompile = s => {
-    s.uniforms.uN = uN; s.uniforms.uT = uT; s.uniforms.uTissue = { value: tissueTexture() }; s.uniforms.uOrgan = { value: organTexture() };
+    s.uniforms.uCheese = cheese; s.uniforms.uN = uN; s.uniforms.uT = uT; s.uniforms.uTissue = { value: tissueTexture() }; s.uniforms.uOrgan = { value: organTexture() };
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform float uT; ${rest || bent ? 'attribute vec3 rest;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vG = ${rest ? 'rest' : crowd ? 'position + float(gl_InstanceID)*vec3(.371,.173,.733)' : UNBENT}; vS = uv;`)
       // loose strips hang down in the world however the piece is turned, and sway a little
       .replace('#include <project_vertex>', `#include <project_vertex>${rest || crowd ? '' : `\n if (int(uv.y + .5) == M_STRAND || int(uv.y + .5) == M_WIRE) { mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.7 + position.x*90.)*uv.x*.16, -uv.x, cos(uT*2.3 + position.z*90.)*uv.x*.16, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }`}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform sampler3D uN; uniform sampler2D uTissue, uOrgan;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${INSIDE}${seeds ? '\n if (texture(uN, vG*vec3(24.,11.,24.)).r < vHole) discard;' : ''}`).replace('#include <specularmap_fragment>', 'float specularStrength = wet*(.28 + .87*A.r + .31*micro.a);')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform sampler3D uN; uniform sampler2D uTissue, uOrgan;\n${CHEDDAR}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${INSIDE}${seeds ? '\n if (texture(uN, vG*vec3(24.,11.,24.)).r < vHole) discard;' : ''}`).replace('#include <specularmap_fragment>', 'float specularStrength = wet*glint;')
       .replace('#include <normal_fragment_maps>', BUMP).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHINE(false, 'reflectedLight.indirectSpecular', '.38')}`);
     if (seeds) { s.vertexShader = s.vertexShader.replace('varying vec3 vG;', 'varying vec3 vG; varying float vHole; attribute float hole;').replace('vS = uv;', 'vS = uv; vHole = hole;'); s.fragmentShader = s.fragmentShader.replace('varying vec3 vG;', 'varying vec3 vG; varying float vHole;'); }
   };
@@ -206,9 +218,9 @@ export function goreMaterial({ rest = false, crowd = false, seeds = false } = {}
 export function bloodied(m) {
   const amount = { value: 0 }; noise();
   m.onBeforeCompile = s => {
-    s.uniforms.uN = uN; s.uniforms.stain = amount; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; uniform float stain; uniform sampler3D uN;')
-      .replace('#include <color_fragment>', `#include <color_fragment>\n vec4 q = texture(uN, vG*vec3(12.,7.,3.4)); float cover = smoothstep(.02, .10, stain*.95 - q.r*.75 - q.a*.25 + .12*step(.001, stain)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.30,.002,.006), vec3(.07,.0005,.002), q.r), cover);`)
+    s.uniforms.uCheese = cheese; s.uniforms.uN = uN; s.uniforms.stain = amount; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; uniform float stain; uniform sampler3D uN; uniform bool uCheese;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\n vec4 q = texture(uN, vG*vec3(12.,7.,3.4)); float cover = smoothstep(.02, .10, stain*.95 - q.r*.75 - q.a*.25 + .12*step(.001, stain)); diffuseColor.rgb = mix(diffuseColor.rgb, uCheese ? vec3(1.,.51,.016)*(.86+.26*q.r) : mix(vec3(.30,.002,.006), vec3(.07,.0005,.002), q.r), cover);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= 1. - cover;');
   }; m.customProgramCacheKey = () => 'bloodied'; return amount;
 }
@@ -327,7 +339,7 @@ export function furMaterial(map, wounds, color = 0, shape = 0) {
   const dye = new T.Vector4(0, 0, 0, 0); if (COLORS[color]) { const c = new T.Color(COLORS[color]); dye.set(c.r, c.g, c.b, 1); }
   Object.assign(m.userData, { w, ways, n, soak, raw }); // ways: which way the skin splits, and when it happened setWounds(m, wounds);
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { wounds: { value: w }, ways: { value: ways }, many: n, soak, raw, dye: { value: dye }, uN, uT });
+    Object.assign(s.uniforms, { uCheese:cheese, wounds: { value: w }, ways: { value: ways }, many: n, soak, raw, dye: { value: dye }, uN, uT });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uT; attribute vec4 color; attribute vec3 rest;' + (coat && 'varying vec4 vMade;')).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = ${UNBENT};` + (coat && 'vMade = vec4(uv.y, color.rgb);')) // rags of skin hang down, see meat.js
       .replace('#include <project_vertex>', '#include <project_vertex>\n if (color.a < .999) { float sag = (1. - color.a)*.06375; mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.1 + position.x*50.)*sag*.14, -sag, cos(uT*1.8 + position.z*50.)*sag*.14, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }');
     if (shape === FLESHY) s.vertexShader = s.vertexShader.replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\n if (uv.y == 5.) vMade.yz = transformed.xy;');
@@ -336,6 +348,7 @@ export function furMaterial(map, wounds, color = 0, shape = 0) {
  if (uv.y == 8.) vMade.w = morphTargetInfluences[0]; // Amethyst's first target is blink
 #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+${CHEDDAR}
 varying vec3 vRest; uniform vec4 wounds[${MAXW}], ways[${MAXW}]; uniform int many; uniform vec4 soak, raw, dye; uniform float uT; uniform sampler3D uN;${coat && ' varying vec4 vMade;'}
 // how far this spot is from wound i, and how big that is. What a bullet bored counts from the line it took. Its true width is in t.x, 0 elsewhere
 vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; bore = 0.; if (w.w < 5.) return vec4(e, w.w); vec3 n = ways[i].xyz; float L = length(n), t = dot(e, n)/L; if (t < -.03 || t > L + .03) return vec4(0., 99., 0., .001); bore = (w.w - 10.)*(1. + .7*clamp(t/L, 0., 1.)); return vec4(e - n/L*t, bore*2.7); }`)
@@ -354,6 +367,7 @@ vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; b
   if (near < 1.) discard; float rim = 1. - smoothstep(1.05, 1.5, near); // not inside the loop: Windows refuses the whole shader then, and every ape loses its skin
   if (hard && !gl_FrontFacing) { } else if (!gl_FrontFacing || (raw.y > 0. && !hard && vRest.y > raw.w && length(vec2(vRest.x, vRest.z - raw.x)/(raw.yz*max(slim, .01))) < 1.)) { // the raw side of the hide: thin red skins and scraps of fat
    vec4 q = N(vRest, 24); diffuseColor.rgb = mix(mix(vec3(.40,.022,.022), vec3(.13,.003,.006), q.r), vec3(.66,.32,.18)*(.6+.5*q.g), smoothstep(.62,.86,q.b*.4+q.r*.6)*.75); wet = .9; high = q.r*.0006;
+   if (uCheese) diffuseColor.rgb = cheddar(vRest,.48,high);
   } else {
    bool close = soak.w > 0. && distance(vRest, soak.xyz) < soak.w*1.5; for (int i = 0; i < many; i++) { vec4 e = spot(i, bore); float r = abs(e.w); if (dot(e.xz, e.xz) < r*r*2.6 && e.y < r*1.6 && e.y > -r*5.) close = true; }
    if (close) {
@@ -367,6 +381,16 @@ vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; b
      if (r > .046 && r < .0845 && !hard && bore == 0.) { vec3 along = ways[i].xyz, g = dd - along*dot(dd, along)*.72; float gap = 1. - smoothstep(.03, .36, length(g)/r + (q.r-.5)*.30 + (q.a-.5)*.10); if (gap > gash) { gash = gap; way = along; } } // hard hits split the skin
     }
     if (soak.w > 0.) { float b = 1. - smoothstep(.62, .95, length(vRest - soak.xyz)/soak.w + (nz-.5)*.9); if (b > bl) { bl = b; old = 4.; } }
+    if (uCheese) {
+      float coat = max(max(bl,br*.76),gash);
+      if (coat>0.) {
+        float lip;
+        vec3 sauce = cheddar(vRest,.23+.5*q.r,lip);
+        diffuseColor.rgb = mix(diffuseColor.rgb,sauce,smoothstep(0.,.55,coat));
+        high=(.0023+lip*.54)*coat;
+        wet=.78*coat;
+      }
+    } else {
     if (hard) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012,.010,.009)*(.4 + nz), br*.9); sheen *= 1. - .9*br; glow *= 1. - .8*br; } else diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.42,.20,.36) + vec3(.045,0.,.035), br*.85);
     vec3 fresh = mix(vec3(.285,.002,.009), vec3(.047,.0004,.002), nz), dry = mix(vec3(.11,.007,.006), vec3(.04,.003,.003), nz); float d2 = smoothstep(6., 90., old);
     fresh = mix(fresh, dry, d2)*(.45 + .55*smoothstep(.1, .8, bl) + .5*(hair - .3)*(1. - bl));
@@ -376,9 +400,10 @@ vec4 spot(int i, out float bore) { vec4 w = wounds[i]; vec3 e = vRest - w.xyz; b
      vec3 meat = mix(vec3(.42,.014,.016), vec3(.13,.002,.005), f.r)*(.7 + .5*f.a); meat = mix(vec3(.58,.24,.17), meat, smoothstep(.0,.12,f.g)); meat *= 1. - .88*smoothstep(.40, .92, gash + (f.r-.5)*.25);
      vec3 rim = mix(vec3(.60,.27,.21), vec3(.26,.006,.010), smoothstep(.38, .60, q.r*.55 + f.b*.45)); vec3 cut = mix(rim, meat, smoothstep(.15, .24, gash));
      diffuseColor.rgb = mix(diffuseColor.rgb*(1. - .5*smoothstep(.02,.10,gash)), cut, smoothstep(.08, .13, gash)); wet = max(wet, smoothstep(.08,.3,gash)*1.2)*(1. - .8*smoothstep(.45,.9,gash)); high -= smoothstep(.06,.55,gash)*.0060 - f.r*gash*.0010; }
+    }
    }
   }
-  if (rim > 0.) { diffuseColor.rgb = mix(diffuseColor.rgb, hard ? vec3(.02) : vec3(.10,.002,.004), rim*.9); wet = max(wet, hard ? 0. : rim*.8); }
+  if (rim > 0.) { diffuseColor.rgb = mix(diffuseColor.rgb, uCheese ? vec3(1.,.45,.009) : hard ? vec3(.02) : vec3(.10,.002,.004), rim*.9); wet = max(wet, hard ? 0. : rim*.8); }
  }
  wet = max(wet, slick);`).replace('#include <normal_fragment_maps>', BUMP.replace('{', 'if (hurt) {')).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n if (wet > 0.) {${SHINE(true, 'totalEmissiveRadiance')}\n }${shape === 2 ? METAL : ''}${coat && '\n totalEmissiveRadiance += glow*(1. - min(1., max(0., wet - slick)));'}`);
   };

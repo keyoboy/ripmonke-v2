@@ -125,6 +125,7 @@ export function growing(mat, clock, outer, shape) {
         vec3 surface = ${metal ? 'vec3(.41,.50,.53)' : 'vec3(.74,.32,.235)'};
         vec3 tissue = mix(middle,surface,smoothstep(.10,.36,since));
         tissue *= .60+.37*cells.a+.25*fiber;
+        if (uCheese) { float depth; tissue=cheddar(restPoint,.24+.5*cells.r,depth); }
         float cover = smoothstep(.36, ${coat.toFixed(2)}, since);
         diffuseColor.rgb = mix(tissue,diffuseColor.rgb,cover);
         edge += .36*(1.-smoothstep(.0,.067,abs(since-.49)));

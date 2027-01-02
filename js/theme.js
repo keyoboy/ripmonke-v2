@@ -1,6 +1,7 @@
 // What every menu, sign and label is made of: something dark and stained, painted on with blood.
 // The fonts are declared in index.html. Everything here is drawn once per size and kept.
-export const C = { bg: '#0a0403', panel: '#210e0b', line: '#8a1a14', blood: '#ff3a26', text: '#f1e6cc', dim: '#b89d84', off: '#120706', bad: '#ff8142', good: '#aede52', gold: '#f5bf3f', main: '#74110c', pick: '#a8170f', kill: '#b81810', hole: '#050101' };
+import { cheese } from './cheese.js';
+export const C = { bg: '#0a0403', panel: '#210e0b', line: '#8a1a14', get blood() { return cheese.value ? '#ffc634' : '#ff3a26'; }, text: '#f1e6cc', dim: '#b89d84', off: '#120706', bad: '#ff8142', good: '#aede52', gold: '#f5bf3f', main: '#74110c', pick: '#a8170f', kill: '#b81810', hole: '#050101' };
 export const FONT = 'RipText, "Arial Narrow", Roboto, system-ui, sans-serif', BLOOD = 'RipBlood, Impact, "Arial Black", Roboto, system-ui, sans-serif';
 export const CURL = 'RipCurl, Georgia, serif'; // the community manager menu
 const web = typeof document !== 'undefined'; let here = !web || !document.fonts, waiting = [];
@@ -33,6 +34,7 @@ export function hacked(x, X, Y, W, H, r, seed = X * 7 + Y * 13 + W * 3 + H, step
 }
 /** Blood hanging off a line from X0 to X1 at height y. */
 export function drips(x, X0, X1, y, { seed = X0 + X1 * 3 + y, long = 40, thick = 6, gap = 46, deep = 6, top = '#8d110b', low = '#4b0604', shine = .3 } = {}) {
+  if (cheese.value && (top==='#8d110b' || top==='#9c130c')) { top='#f8ae27'; low='#ad5808'; }
   const R = rand(seed | 0), D = []; let a = X0 + gap * R(); while (a < X1 - thick * 2) { const w = thick * (.55 + R() * .75); D.push([a, w, deep + long * (.18 + .82 * R() ** 2.2)]); a += w * 4 + gap * (.35 + R() * 1.3); }
   x.beginPath(); x.moveTo(X0, y - 2); x.lineTo(X0, y + deep * .4); let at = X0;
   for (const [c, w, l] of D) { x.quadraticCurveTo((at + c - w * 2) / 2, y + deep * (.5 + R() * .9), c - w * 2, y + deep); x.quadraticCurveTo(c - w, y + deep, c - w * .8, y + deep + Math.min(12, l * .4)); x.lineTo(c - w * .62, y + l); x.bezierCurveTo(c - w * 1.25, y + l + w * 1.7, c + w * 1.25, y + l + w * 1.7, c + w * .62, y + l); x.lineTo(c + w * .8, y + deep + Math.min(12, l * .4)); x.quadraticCurveTo(c + w, y + deep, c + w * 2, y + deep); at = c + w * 2; }
@@ -49,7 +51,7 @@ export function claws(x, X, Y, len, turn, { n = 3, seed = X + Y, deep = 1, wide 
 export function paw() {
   const p = new Path2D(), add = (a, b, w, l, r) => { const f = new Path2D(); f.roundRect(-w / 2, -l, w, l + 24, w / 2); p.addPath(f, new DOMMatrix().translate(a, b).rotate(r * 57.3)); }; p.roundRect(-46, -14, 92, 92, 36); add(-23, 6, 41, 92, -.09); add(24, 6, 41, 88, .11); add(-40, 50, 35, 66, -.98); return p;
 }
-let dirt, print;
+let dirt, print, printCheese;
 /** Old stains: a red-brown and a black that never quite repeat. */
 function grime() {
   if (dirt) return dirt; const n = 256; dirt = sheet(n, n); const x = dirt.getContext('2d'), d = x.createImageData(n, n), R = rand(11), L = Float32Array.from({ length: 4096 }, R), at = (a, b) => L[((b & 63) << 6) + (a & 63)], s = t => t * t * (3 - 2 * t);
@@ -59,25 +61,27 @@ function grime() {
 }
 /** A hand that was put down wet and dragged a little. */
 export function handprint() {
-  if (print) return print; print = sheet(300, 340); const x = print.getContext('2d'), R = rand(5); x.translate(150, 170); const p = paw(); for (let i = 0; i < 9; i++) { x.globalAlpha = i ? .10 : .9; x.fillStyle = '#a3130c'; x.save(); x.translate(i * 1.2, i * 6); x.scale(1.2, 1.2); x.fill(p); x.restore(); }
+  if (print && printCheese===cheese.value) return print;
+  printCheese=cheese.value;
+  print = sheet(300, 340); const x = print.getContext('2d'), R = rand(5); x.translate(150, 170); const p = paw(); for (let i = 0; i < 9; i++) { x.globalAlpha = i ? .10 : .9; x.fillStyle = cheese.value ? '#ffbb24' : '#a3130c'; x.save(); x.translate(i * 1.2, i * 6); x.scale(1.2, 1.2); x.fill(p); x.restore(); }
   x.globalCompositeOperation = 'destination-out'; x.globalAlpha = .8; x.drawImage(grime(), -170, -190, 340, 380); for (let i = 0; i < 70; i++) { x.globalAlpha = .25 + R() * .5; x.beginPath(); x.ellipse(-90 + R() * 180, -150 + R() * 290, 1 + R() * 3, 6 + R() * 26, .1, 0, 7); x.fill(); } return print;
 }
 const kept = new Map(), once = (key, w, h, draw) => { if (!kept.has(key)) { const c = sheet(w, h); draw(c.getContext('2d')); kept.set(key, c); } return kept.get(key); };
 /** The graphics restarted, and what was drawn before is blank now. */
 export function forget() { kept.clear(); dirt = print = null; }
 /** The board behind a menu. */
-export const backdrop = (w, h) => once(`board ${w} ${h}`, w, h, x => {
+export const backdrop = (w, h) => once(`board ${w} ${h} ${cheese.value}`, w, h, x => {
   const m = Math.min(w, h), R = rand(w * 31 + h); hacked(x, 9, 9, w - 18, h - 18, 7, w + h, 42); const g = x.createRadialGradient(w * .5, h * .42, m * .1, w * .5, h * .5, Math.hypot(w, h) * .56); g.addColorStop(0, '#2a100c'); g.addColorStop(.55, '#150706'); g.addColorStop(1, '#070202'); x.fillStyle = g; x.fill();
   x.save(); x.clip(); x.globalAlpha = .34; x.drawImage(grime(), 0, 0, w, h); x.globalAlpha = .16; x.drawImage(grime(), 60, 20, 90, 90, 0, 0, w, h);
   x.globalAlpha = .30; x.save(); x.translate(w - m * .17, h - m * .20); x.rotate(.42); const k = m * .40 / 300; x.scale(k, k); x.drawImage(handprint(), -150, -170); x.restore(); x.globalAlpha = 1;
   claws(x, w * .10, h * .74, m * .52, -.62, { seed: w, deep: .75, wide: m * .038 }); claws(x, w * .70, h * .20, m * .34, 1.1, { seed: h, deep: .6, wide: m * .03 });
-  for (let i = 0; i < 46; i++) { const a = R() * 6.28, d = m * (.02 + .3 * R() ** 2), r = 1 + 5 * R() ** 3; x.fillStyle = `rgba(150,16,10,${.25 + R() * .4})`; x.beginPath(); x.ellipse(w * .06 + Math.abs(Math.cos(a)) * d, h * .95 - Math.abs(Math.sin(a)) * d, r, r * (1 + R()), a, 0, 7); x.fill(); }
+  for (let i = 0; i < 46; i++) { const a = R() * 6.28, d = m * (.02 + .3 * R() ** 2), r = 1 + 5 * R() ** 3; x.fillStyle = `rgba(${cheese.value ? '241,157,29' : '150,16,10'},${.25 + R() * .4})`; x.beginPath(); x.ellipse(w * .06 + Math.abs(Math.cos(a)) * d, h * .95 - Math.abs(Math.sin(a)) * d, r, r * (1 + R()), a, 0, 7); x.fill(); }
   x.shadowColor = '#000'; x.shadowBlur = m * .09; x.lineWidth = 26; x.strokeStyle = '#040101'; hacked(x, 0, 0, w, h, 5, w + h, 42); x.stroke(); x.shadowBlur = 0; x.restore();
   hacked(x, 9, 9, w - 18, h - 18, 7, w + h, 42); x.lineJoin = 'round'; x.lineWidth = 9; x.strokeStyle = '#3f0906'; x.stroke(); x.lineWidth = 3; x.strokeStyle = '#a81c13'; x.stroke();
   x.save(); hacked(x, 9, 9, w - 18, h - 18, 7, w + h, 42); x.clip(); drips(x, 0, w * .24, 8, { long: m * .13, thick: 6, gap: 30, deep: 9, seed: 3 }); drips(x, w * .76, w, 8, { long: m * .16, thick: 7, gap: 28, deep: 10, seed: 8 }); drips(x, w * .22, w * .78, 8, { long: 14, thick: 4, gap: 60, deep: 5, seed: 6 }); x.restore();
 });
 /** A wide wipe of blood, thin at both ends. */
-export function smear(x, X0, X1, y, t, col = '#8f150e') { const R = rand(X0 + X1 + y | 0), n = 22, P = []; for (let i = 0; i <= n; i++) { const k = i / n; P.push([X0 + (X1 - X0) * k, t * (.25 + .75 * Math.sin(Math.PI * Math.min(1, k * 1.5 + .06)) ** .6) * (.55 + R() * .75), (R() - .5) * t * .5]); } x.beginPath(); P.forEach(([a, h, o], i) => x[i ? 'lineTo' : 'moveTo'](a, y + o - h / 2)); for (const [a, h, o] of P.reverse()) x.lineTo(a, y + o + h / 2); x.closePath(); x.fillStyle = col; x.fill(); }
+export function smear(x, X0, X1, y, t, col = cheese.value ? '#d98d11' : '#8f150e') { const R = rand(X0 + X1 + y | 0), n = 22, P = []; for (let i = 0; i <= n; i++) { const k = i / n; P.push([X0 + (X1 - X0) * k, t * (.25 + .75 * Math.sin(Math.PI * Math.min(1, k * 1.5 + .06)) ** .6) * (.55 + R() * .75), (R() - .5) * t * .5]); } x.beginPath(); P.forEach(([a, h, o], i) => x[i ? 'lineTo' : 'moveTo'](a, y + o - h / 2)); for (const [a, h, o] of P.reverse()) x.lineTo(a, y + o + h / 2); x.closePath(); x.fillStyle = col; x.fill(); }
 /** A button: heavy, uneven and dirty. Red ones are still wet. */
 export function slab(x, X, Y, W, H, { fill = C.panel, stroke = C.line, wet = false, glow = false } = {}) {
   const seed = X * 7 + Y * 13 + W * 3 + H | 0, small = H < 70; if (wet) drips(x, X + 8, X + W - 8, Y + H - 3, { seed, long: small ? 9 : 24, thick: small ? 2.4 : 4, gap: Math.max(26, W / 7), deep: 3, top: '#9c130c', low: '#5d0805' });

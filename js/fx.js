@@ -1,5 +1,6 @@
 // What you see and hear when something gets hurt: drops, tears, and every sound (all made on the fly).
 import * as T from '../vendor/three.module.js';
+import { cheese, localSound, melted } from './cheese.js';
 import { Puddles, Handprints } from './stains.js';
 import { Marks, Mist, Bits, Guts } from './blood.js';
 import { areaAt } from './areas.js';
@@ -27,9 +28,9 @@ export class Fx {
   /** height(x, z, y, exact): the ground below that point. */
   constructor(scene, height, sound) {
     this.height = height; this.sound = sound; this.look = null; /* a ray test against the world, so that walls and trees get bloody too */ this.later = []; this.at = () => null; this.spots = Array.from({ length: 16 }, () => V(0, 0, 1e9)); this.spot = 0; this.puddles = new Puddles(scene, height); this.prints = new Handprints(scene);
-    this.marks = new Marks(scene, height, { max: 240, deep: 1 }); this.specks = new Marks(scene, height, { max: 460, deep: 2, like: this.marks }); /* what single drops leave, so that they never push out the big puddles */ this.much = 1; /* less of it for a graphics card that has trouble */ this.mist = new Mist(scene); this.bits = new Bits(scene, height); this.guts = new Guts(scene, height);
+    this.marks = new Marks(scene, height, { max: 240, deep: 1 }); this.specks = new Marks(scene, height, { max: 460, deep: 2, like: this.marks }); /* what single drops leave, so that they never push out the big puddles */ this.much = 1; /* less of it for a graphics card that has trouble */ this.mist = new Mist(scene); melted(this.mist.mesh.material,0xffc743); this.bits = new Bits(scene, height); this.guts = new Guts(scene, height);
     this.N = 2400; this.p = Array.from({ length: this.N }, () => ({ on: false, p: V(), v: V(), s: 0, t: 0, due: 0 })); this.i = 0; const bead = new T.IcosahedronGeometry(1, 0); bead.setAttribute('normal', bead.attributes.position.clone()); // few corners, but round in the light
-    this.drops = new T.InstancedMesh(bead, new T.MeshPhongMaterial({ color: 0x98060b, shininess: 130, specular: 0xa88a88 }), this.N); this.drops.frustumCulled = false; this.drops.count = 0; scene.add(this.drops);
+    this.drops = new T.InstancedMesh(bead, melted(new T.MeshPhongMaterial({ color: 0x98060b, shininess: 130, specular: 0xa88a88 }),0xffbd18), this.N); this.drops.frustumCulled = false; this.drops.count = 0; scene.add(this.drops);
     this.tears = Array.from({ length: 90 }, () => ({ on: false, p: V(), v: V(), t: 0 })); this.tn = 0; this.weep = new Map(); this.frozen = new Map(); /* the face an ape died with */ this.eyes = [];
     this.wet = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshPhongMaterial({ color: 0x9fdcff, emissive: 0x1f5a80, shininess: 140, specular: 0xffffff, transparent: true, opacity: .85 }), 90); this.wet.frustumCulled = false; for (let i = 0; i < 90; i++) this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); scene.add(this.wet);
     this.spurts = []; this.ropes = []; this.sparks = new Sparks(scene, height); this.arcs = []; /* torn cables */ this.metal = () => false; // metal(ape, body): it has cables inside instead of blood
@@ -233,10 +234,12 @@ export class Sound {
   quiet(id) { const v = this.voices?.get(id); if (!v || !this.c) return; this.voices.delete(id); v.gain.cancelScheduledValues(this.c.currentTime); v.gain.setTargetAtTime(0, this.c.currentTime, .015); }
   /** An ape's voice: a rough buzz through three throat resonances. Each ape has its own pitch and only one voice at a time. */
   voice(id, kind, p) {
+    if (cheese.value) { this.quiet(id); return this.play('squeak',p,.47); }
     if (!this.c || this.c.state !== 'running') return; this.quiet(id); const o = this.bus(p, { scream: 1.5, yelp: 1.15, whimper: .6, wail: .8, sob: .75 }[kind]); (this.voices ||= new Map()).set(id, o);
     const me = .82 + ((id * 7919) % 97) / 97 * .5, near = PITCH.reduce((a, b) => (Math.abs(b - me) < Math.abs(a - me) ? b : a)); if (!this.run(o, kind + near, me / near)) { this.live.say(o, kind, me); this.done(o, 2); }
   }
   play(k, p, g = 1) {
+    k = localSound(k);
     if (!this.c || this.c.state !== 'running') return; const t = this.c.currentTime, L = (this.recent ||= new Map()).get(k)?.filter(x => t - x < .05) || []; if (L.length > 2 || this.busy >= MOST) return; L.push(t); this.recent.set(k, L); // a pile of the same sound at once is only noise
     const o = this.bus(p, g); if (!this.run(o, k, 1)) { this.live.make(o, k); this.done(o, 6); }
   }

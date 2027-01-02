@@ -1,5 +1,6 @@
 // Ground pools and contact prints are bounded independently of flying drops.
 import * as T from '../vendor/three.module.js';
+import { cheese, CHEDDAR } from './cheese.js';
 import { goreClock, noise, BUMP, SHINE } from './gore.js';
 
 const V = (...args) => new T.Vector3(...args);
@@ -32,7 +33,7 @@ const dry = age => Math.max(0, Math.min(1,(age-5)/108));
 function poolMaterial() {
   const mat = stain();
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uN:noise(), uT:goreClock });
+    Object.assign(s.uniforms, { uN:noise(), uT:goreClock, uCheese:cheese });
     const vars = 'varying vec3 vPoint; varying vec4 source[4];';
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       ${vars} attribute vec4 drop0, drop1, drop2, drop3;`)
@@ -40,7 +41,7 @@ function poolMaterial() {
       vPoint = (instanceMatrix*vec4(position,1.)).xyz;
       source[0]=drop0; source[1]=drop1; source[2]=drop2; source[3]=drop3;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      ${vars} uniform sampler3D uN; uniform float uT;`)
+      ${vars} ${CHEDDAR} uniform sampler3D uN; uniform float uT;`)
       .replace('#include <color_fragment>', `
       float d=12., age=400.;
       for (int i=0; i<4; i++) {
@@ -60,7 +61,12 @@ function poolMaterial() {
       vec3 fresh=mix(vec3(.36,.004,.009),vec3(.147,.001,.004),depth);
       vec3 c=mix(fresh,vec3(.034,.003,.0018),dry)*(.85+.27*q.a);
       diffuseColor=vec4(c,coverage*.97*(1.-smoothstep(305.,320.,age)));
-      float high=depth*.0026+q.a*.00032;`)
+      float high=depth*.0026+q.a*.00032;
+      if (uCheese) {
+        float dip;
+        diffuseColor.rgb=cheddar(vPoint*.39,.16+.48*depth+.19*q.r,dip)*(1.-.27*dry);
+        high+=dip*depth*.81;
+      }`)
       .replace('#include <specularmap_fragment>','float specularStrength=wet;')
       .replace('#include <normal_fragment_maps>', BUMP)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -165,13 +171,13 @@ export class Puddles {
 function printMaterial() {
   const mat = stain();
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms,{ uN:noise(), uT:goreClock });
+    Object.assign(s.uniforms,{ uN:noise(), uT:goreClock, uCheese:cheese });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec3 stamp; varying vec2 palm; varying vec3 ink;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       palm=position.xy*vec2(stamp.x,1.); ink=stamp;`);
     s.fragmentShader=s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 palm; varying vec3 ink; uniform float uT; uniform sampler3D uN;
+      varying vec2 palm; varying vec3 ink; uniform float uT; uniform sampler3D uN; uniform bool uCheese;
       float padAt(vec2 pt,vec2 center,vec2 size,float tilt){
         vec2 p=pt-center;
         return 1.-length(vec2(p.x+tilt*p.y,p.y)/size);
@@ -194,7 +200,8 @@ function printMaterial() {
         *(.42+.58*smoothstep(.001,.009,crease))*ink.z*(1.-smoothstep(135.,155.,age));
        if(alpha<.02)discard;
        float dry=smoothstep(6.,90.,age);
-       diffuseColor=vec4(mix(vec3(.235,.002,.006),vec3(.038,.003,.002),dry),alpha);`)
+       diffuseColor=vec4(mix(vec3(.235,.002,.006),vec3(.038,.003,.002),dry),alpha);
+       if (uCheese) diffuseColor.rgb=mix(vec3(1.,.63,.028),vec3(.81,.31,.01),dry)*(.75+.4*grain.r);`)
       .replace('#include <specularmap_fragment>','float specularStrength=.44*(1.-dry);');
   };
   return mat;

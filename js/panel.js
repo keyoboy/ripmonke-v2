@@ -11,14 +11,14 @@ export class Panel {
     this.sx = metres; this.sy = metres * h / w;
     this.mesh = new T.Mesh(new T.PlaneGeometry(this.sx, this.sy), new T.MeshBasicMaterial({ map: this.tex, transparent: true, fog: false, toneMapped: false }));
     const back = new T.Mesh(new T.BoxGeometry(this.sx * .975, this.sy * .975, .014), new T.MeshBasicMaterial({ color: 0x080302, fog: false })); back.position.z = -.0085; this.mesh.add(back);
-    this.old = false; this.spots = []; this.mesh.onBeforeRender = () => { if (this.old) this.refresh(); }; this.hot = null; this.armed = [true, true]; this.wait = 0; this.draw = () => {}; let first = true; ink(() => { if (!first) this.refresh(); first = false; });
+    this.old = false; this.spots = []; this.mesh.onBeforeRender = () => { if (this.old || this.inkColor!==C.blood) this.refresh(); }; this.hot = null; this.armed = [true, true]; this.wait = 0; this.draw = () => {}; let first = true; ink(() => { if (!first) this.refresh(); first = false; });
   }
   /** What can be pressed on it right now. */
   get items() { if (this.old) this.refresh(); return this.spots; }
   set items(L) { this.spots = L; }
   /** Something it shows is different now. Painting a big board takes a while, so it waits until somebody looks at it, however often that happens until then. */
   later() { this.old = true; }
-  refresh() { this.old = false; this.spots = []; const x = this.x; x.clearRect(0, 0, this.w, this.h); x.drawImage(backdrop(this.w, this.h), 0, 0); this.draw(this); this.tex.needsUpdate = true; }
+  refresh() { this.inkColor=C.blood; this.old = false; this.spots = []; const x = this.x; x.clearRect(0, 0, this.w, this.h); x.drawImage(backdrop(this.w, this.h), 0, 0); this.draw(this); this.tex.needsUpdate = true; }
   text(s, x, y, size, col = C.text, align = 'left', max) { words(this.x, s, x, y, size * 1.08, col, { align, max }); }
   title(s, size = 62) { const c = this.x; wet(c, s, this.w / 2, 61, size * 1.02, C.blood, { max: this.w - 110 }); smear(c, 46, this.w - 46, 118, 6); }
   /** A dark hole to show or type something in. */
@@ -32,6 +32,23 @@ export class Panel {
   toggle(id, label, y, on, fn, { h = 92, size = 38, note } = {}) {
     this.button(id, note ? '' : label, 50, y, this.w - 100, h, fn, { align: 'left', size, pad: 190 }); const c = this.x, X = this.w - 230, max = this.w - 314;
     if (note) { this.text(label, 74, y + h * .34, size, this.hot === id ? '#fff' : C.text, 'left', max); this.text(note, 74, y + h * .74, 19, C.dim, 'left', max); } y += h / 2 - 46;
+    if (id==='cheese') {
+      const Y=y+46, cx=on ? X+127 : X+29;
+      c.save();
+      hacked(c,X,Y-26,156,52,3);
+      c.fillStyle=on ? '#f5b221' : C.hole; c.fill();
+      c.lineWidth=3; c.strokeStyle=on ? '#ffe39a' : '#875726'; c.stroke();
+      c.fillStyle=on ? '#ffde6c' : C.gold;
+      c.beginPath(); c.moveTo(cx-21,Y-3); c.lineTo(cx+8,Y-18); c.lineTo(cx+21,Y-6);
+      c.lineTo(cx+21,Y+12); c.lineTo(cx-21,Y+15); c.closePath(); c.fill();
+      c.fillStyle='#964406';
+      for (const [dx,dy,r] of [[-11,6,4],[2,-5,3],[5,8,3],[14,0,4]]) {
+        c.beginPath(); c.arc(cx+dx,Y+dy,r,0,7); c.fill();
+      }
+      c.restore();
+      this.text(on ? 'ON' : 'OFF',on ? X+54 : X+100,Y,28,on ? C.bg : C.gold,'center');
+      return;
+    }
     c.save(); if (on) { c.shadowColor = '#ff2a12'; c.shadowBlur = 22; } hacked(c, X, y + 20, 156, 52, 3); c.fillStyle = on ? '#c21a10' : C.hole; c.fill(); c.restore(); c.lineWidth = 3; c.strokeStyle = on ? '#ff8a70' : '#5a2a22'; c.stroke(); skull(c, on ? X + 128 : X + 28, y + 46, 23, on ? '#fff3d6' : '#8d7a68', on ? '#ff2a12' : undefined); this.text(on ? 'ON' : 'OFF', on ? X + 54 : X + 100, y + 46, 27, on ? '#fff3d6' : C.dim, 'center');
   }
   at(lx, ly) { const px = (lx / this.sx + .5) * this.w, py = (.5 - ly / this.sy) * this.h; return this.items.find(i => px >= i.x && px <= i.x + i.w && py >= i.y && py <= i.y + i.h) || null; }

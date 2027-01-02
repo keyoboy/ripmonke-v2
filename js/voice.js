@@ -1,3 +1,4 @@
+import { cheese } from './cheese.js';
 // Voice chat. Players near each other are connected directly, one call per pair, and every voice comes from its ape.
 // Nothing is kept: voices go straight to the speakers, past the sound the in-game camera records.
 import { Panel, C } from './panel.js';
@@ -96,12 +97,13 @@ export class Radio {
 }
 
 /** The panel for it: rides on the left hand like the other menus. */
-export function voicePanel(voice) {
+export function voicePanel(voice, toggleCheese) {
   const p = new Panel(760, 980, .40); let page = 0;
   p.draw = () => {
-    p.title('VOICE CHAT', 58); p.toggle('mic', voice.asking ? 'ASKING…' : 'MY MIC', 150, voice.mic || (voice.wish && !voice.online), () => { voice.setMic(!(voice.mic || (voice.wish && !voice.online))); }); p.toggle('hear', 'HEAR OTHERS', 264, voice.hear, () => voice.setHear(!voice.hear));
-    const all = voice.others(), n = Math.max(1, Math.ceil(all.length / 4)); page = Math.min(page, n - 1); p.text(voice.online ? 'PLAYERS' : 'JOIN OR HOST A ROOM TO TALK', 50, 398, 28, C.dim, 'left', 660); if (voice.online && !all.length) p.text('NOBODY ELSE IS HERE YET', 380, 520, 34, C.dim, 'center');
-    all.slice(page * 4, page * 4 + 4).forEach((o, i) => { const y = 426 + i * 96, off = voice.isMuted(o); p.text(o.name, 50, y + 42, 32, voice.talking(o.id) ? C.good : off ? C.dim : C.text, 'left', 400); p.button('m' + o.id, off ? 'MUTED' : 'MUTE', 480, y, 230, 82, () => voice.mute(o, !off), { size: 32, fill: off ? C.pick : undefined }); });
+    p.title('VOICE & SETTINGS', 55); p.toggle('mic', voice.asking ? 'ASKING…' : 'MY MIC', 150, voice.mic || (voice.wish && !voice.online), () => { voice.setMic(!(voice.mic || (voice.wish && !voice.online))); }); p.toggle('hear', 'HEAR OTHERS', 264, voice.hear, () => voice.setHear(!voice.hear));
+    p.toggle('cheese','CHEESE MODE',378,cheese.value,toggleCheese,{note:'REPLACE GORE WITH CHEESE ON YOUR SCREEN'});
+    const all = voice.others(), n = Math.max(1, Math.ceil(all.length / 3)); page = Math.min(page, n - 1); p.text(voice.online ? 'PLAYERS' : 'JOIN OR HOST A ROOM TO TALK', 50, 506, 28, C.dim, 'left', 660); if (voice.online && !all.length) p.text('NOBODY ELSE IS HERE YET', 380, 642, 34, C.dim, 'center');
+    all.slice(page * 3, page * 3 + 3).forEach((o, i) => { const y = 532 + i * 92, off = voice.isMuted(o); p.text(o.name, 50, y + 42, 32, voice.talking(o.id) ? C.good : off ? C.dim : C.text, 'left', 400); p.button('m' + o.id, off ? 'MUTED' : 'MUTE', 480, y, 230, 82, () => voice.mute(o, !off), { size: 32, fill: off ? C.pick : undefined }); });
     if (n > 1) { p.button('prev', '‹', 50, 814, 120, 66, () => { page = (page + n - 1) % n; }, { size: 44 }); p.text(`${page + 1}/${n}`, 380, 848, 30, C.dim, 'center'); p.button('next', '›', 590, 814, 120, 66, () => { page = (page + 1) % n; }, { size: 44 }); }
     p.text('PLAYERS NEAR YOU HEAR YOU. THE GAME RECORDS NO VOICES.', 380, 906, 24, C.dim, 'center', 680); p.text('SOMEONE NASTY? MUTE THEM, THEN USE THE REPORT BOARD.', 380, 942, 24, C.dim, 'center', 680);
   };

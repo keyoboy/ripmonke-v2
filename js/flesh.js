@@ -3,6 +3,7 @@
 import * as T from '../vendor/three.module.js';
 import { clipGeometry } from './slice.js';
 import { COLORS, FLESHY, ROBOT, GIGA } from './ape.js';
+import { melted } from './cheese.js';
 import { goreMaterial } from './gore.js';
 import { MADE, WIRES } from './meat.js';
 
@@ -156,7 +157,7 @@ export class Flesh {
 const LENGTHS = 8, BUNDLES = 24;
 class Attachments {
   constructor(scene) {
-    const mat = new T.MeshPhongMaterial({ shininess: 84, specular: 0x884433 });
+    const mat = melted(new T.MeshPhongMaterial({ shininess: 84, specular: 0x884433 }),0xffdf77);
     const mesh = this.mesh = new T.InstancedMesh(new T.CylinderGeometry(.92, 1, 1, 6, 1, true), mat, BUNDLES*3*LENGTHS);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     this.up = V(0,1,0);

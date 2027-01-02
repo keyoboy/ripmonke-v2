@@ -3,6 +3,7 @@ import { findHeadset, headsetHelp, onQuest, onPC, vrTrouble } from './headset.js
 import * as T from '../vendor/three.module.js';
 import { loadApe, loadParts } from './assets.js';
 import { makeWorld } from './physics.js';
+import { cheese, cheeseControls } from './cheese.js';
 import { bleedOn, goreClock } from './gore.js';
 import { Flesh } from './flesh.js';
 import { updateVitals } from './vitals.js';
@@ -50,6 +51,8 @@ import { Net, BanList, cleanText, packPose, readPose, packPoses, readPoses, pack
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), $ = i => document.getElementById(i);
 const STEP = 1 / 72, HEAD = V(0, 1.5, 0);
 const store = (() => { try { localStorage.setItem('rm2', '1'); return localStorage; } catch { return null; } })();
+let refreshCheese = () => {};
+const toggleCheese = cheeseControls(store,document.querySelectorAll('.cheese'),()=>refreshCheese());
 let rank = cleanRank(+(store?.getItem('rm2-rank') || 0)) || +(/[?&]debug\b/.test(location.search) && !/[?&]ask\b/.test(location.search) && location.hostname === 'localhost'); // which badge this moderator picked
 const params = new URLSearchParams(location.search);
 
@@ -319,7 +322,7 @@ function mirrorOp(id, op) {
 board = lobbyBoard(net, prefs); const hang = (panel, { p, look, wide }) => { panel.mesh.position.copy(p); panel.mesh.lookAt(look); panel.mesh.scale.setScalar(wide / panel.sx); lobby.add(panel.mesh); }; hang(board, forest.home.board); // on the wall inside the giant tree
 const crowd = sign('PLAYING NOW', '', C.blood, .9); crowd.position.set(0, .52, 0); crowd.visible = false; board.mesh.add(crowd); const showCrowd = () => { const n = acct.playing; crowd.visible = !!n; if (n) crowd.write(n === 1 ? '1 PLAYER' : `${n.toLocaleString('en-US')} PLAYERS`); };
 setInterval(() => { acct.listen(input.playing || acct.smite > 0); if (input.playing) acct.here().then(showCrowd); }, 2000);
-const help = new Panel(700, 850, .62); help.draw = p => { const key = n => pads.name(n); p.title('HOW TO PLAY', 50); [['MOVE', 'PUSH OFF THINGS WITH YOUR HANDS'], ['TURN', `${key('right')}. IN THE AIR IT ROLLS YOU OVER`], ['SPAWN APES', 'THE RED BUTTON, OUT IN THE CLEARING'], ['PUNCH', 'SWING AT AN APE'], ['GRAB', 'SQUEEZE GRIP'], ['HEAL', `PRESS ${key('heal')}. WITH NO HEAD YOU GO LIMP`], ['CAMERA', `PRESS ${key('camera')}. FLIP IT TO FILM YOURSELF`], ['TALK', `PRESS ${key('talk')} FOR VOICE CHAT`], ['PLAY ONLINE', 'USE THE COMPUTER IN THIS TREE'], ['DISLOCATE', 'TWIST A LIMB, OR HOLD THE BODY AND PULL'], ['RIP OFF', 'KEEP PULLING'], ['PUT BACK', 'HOLD THE PIECE WHERE IT CAME FROM'], ['OPEN CHEST', 'GRAB THE GREY BELLY AND PULL'], ['ORGANS', 'RIBS FIRST, THEN HEART AND LUNGS'], ['GAME MODES', 'GO THROUGH THE BLUE PORTAL. PARKOUR IS THERE TOO']].forEach(([a, b], i) => { p.text(a, 50, 142 + i * 47, 26, a === 'GAME MODES' ? C.gold : C.blood, 'left', 200); p.text(b, 262, 142 + i * 47, 21, C.text, 'left', 392); }); }; help.refresh(); pads.changed = () => { help.refresh(); menu?.refresh(); };
+const help = new Panel(700, 850, .62); help.draw = p => { const key = n => pads.name(n); p.title('HOW TO PLAY', 50); [['MOVE', 'PUSH OFF THINGS WITH YOUR HANDS'], ['TURN', `${key('right')}. IN THE AIR IT ROLLS YOU OVER`], ['SPAWN APES', 'THE RED BUTTON, OUT IN THE CLEARING'], ['PUNCH', 'SWING AT AN APE'], ['GRAB', 'SQUEEZE GRIP'], ['HEAL', `PRESS ${key('heal')}. WITH NO HEAD YOU GO LIMP`], ['CAMERA', `PRESS ${key('camera')}. FLIP IT TO FILM YOURSELF`], ['SETTINGS', `PRESS ${key('talk')} FOR VOICE AND CHEESE MODE`], ['PLAY ONLINE', 'USE THE COMPUTER IN THIS TREE'], ['DISLOCATE', 'TWIST A LIMB, OR HOLD THE BODY AND PULL'], ['RIP OFF', 'KEEP PULLING'], ['PUT BACK', 'HOLD THE PIECE WHERE IT CAME FROM'], ['OPEN CHEST', 'GRAB THE GREY BELLY AND PULL'], ['ORGANS', 'RIBS FIRST, THEN HEART AND LUNGS'], ['GAME MODES', 'GO THROUGH THE BLUE PORTAL. PARKOUR IS THERE TOO']].forEach(([a, b], i) => { p.text(a, 50, 142 + i * 47, 26, a === 'GAME MODES' ? C.gold : C.blood, 'left', 200); p.text(b, 262, 142 + i * 47, 21, C.text, 'left', 392); }); }; help.refresh(); pads.changed = () => { help.refresh(); menu?.refresh(); };
 hang(help, forest.home.help);
 { // the keypad sits on the trunk on the handle side of the door, on a block of wood that reaches into the bark
   const a = Math.atan2(forest.doorFace.z, forest.doorFace.x) + .80, n = V(Math.cos(a), 0, Math.sin(a)), at = forest.doorAt.clone().add(V(0, .80, 0)).addScaledVector(n, 1.62);
@@ -468,7 +471,12 @@ voice = new Voice({ net, sound, store, say, me: () => me.head.p, hint: () => `WA
 const WALKIE = ITEMS.findIndex(o => o.id === 'walkie');
 /** What everybody with a walkie talkie hears, however far apart they are. */
 const radio = new Radio({ voice, mine: () => wallet.on(WALKIE), has: o => !!(o.more >> WALKIE - LATE & 1), holds: () => pockets.calling, click: on => sound.play(on ? 'radio' : 'over', null, .5), sends: id => { const p = players.get(id); return !!p?.ready && !!p.flags.held?.some((n, i) => n >> 4 === 1 && [HELD.left, HELD.right].includes(kindOf(n)) && p.avatar.arms?.[kindOf(n) - 1]?.id === 'walkie'); } });
-talk = voicePanel(voice); scene.add(talk.mesh);
+talk = voicePanel(voice, toggleCheese); scene.add(talk.mesh);
+refreshCheese = () => {
+  for (const view of views.values()) view.refreshCheese();
+  if (cheese.value) for (const id of sound.voices?.keys() || []) sound.quiet(id);
+  talk.later();
+};
 function toggleTalk() { shutMenus(); film.hide(); const m = talk.mesh; m.visible = !m.visible; talk.refresh(); sound.play('click', null, .8); if (m.visible && !input.vr) { m.position.copy(me.head.p).addScaledVector(V(0, 0, -1).applyQuaternion(me.head.q), .55); m.quaternion.copy(me.head.q); } }
 const panels = () => (limp(net.me) ? [menu, op, cm, film.panel, talk] : [menu, op, cm, film.panel, talk, board, desktop, pad, reports, ...shop.active, arena.karts.board, arena.places.monster?.pc, ...arena.caves.ores.shops]).filter(Boolean);
 /** Turns an offset from your head so that it is in front of you, also when you hang in the air upside down. */
@@ -746,7 +754,7 @@ function frame(now, xr, spare) {
   glue.draw(dt, views, (id, i) => (id === net.me ? (input.grip[i] && !input.away ? me.hands[i] : null) : players.get(id)?.ready ? players.get(id).cur.hands[i] : null), hosting ? GLUE.near : GLUE.far);
   { const L = []; if (ghost(net.me) && input.playing && !input.away) L.push({ id: net.me, head: stand().head, hands: me.hands }); for (const p of players.values()) if (p.ready && ghost(p.id) && near(p.cur.head.p.y)) L.push({ id: p.id, head: p.cur.head, hands: p.cur.hands }); hellos.tick(dt, L); tune.tick(L.map(o => ({ id: o.id, p: o.id === net.me ? null : o.head.p, vol: o.id === net.me ? .45 : clips.muted(o.id) ? 0 : 1 }))); }
   frost.tick(dt, views, id => id >= SELF && sim.ice(id - SELF));
-  for (const v of views.values()) if (v.root.visible) for (const P of v.parts.values()) P.spine?.update(dt, P.g, floorAt);
+  for (const v of views.values()) if (v.root.visible) for (const P of v.parts.values()) if (!P.wedge) P.spine?.update(dt, P.g, floorAt);
   for (const [id, v] of views) if (v.root.visible && (!v.model.shape || v.model.shape === FLESHY || v.model.shape === ROBOT)) {
     if (id < SELF) setMood(v, dt, 0, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
     else setMood(v, dt, voice.speech(id - SELF));

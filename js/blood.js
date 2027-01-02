@@ -1,6 +1,7 @@
 // Blood once it leaves the body: marks where it lands, red mist, scraps of meat and ropes of guts.
 import * as T from '../vendor/three.module.js';
 import { goreMaterial, goreClock, noise, BUMP, SHINE } from './gore.js';
+import { cheese, CHEDDAR } from './cheese.js';
 import { MADE } from './meat.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), R = (a = 0, b = 1) => a + Math.random() * (b - a);
 const M = new T.Matrix4(), Q = new T.Quaternion(), S = V(), X = V(), Y = V(), Z = V(), UP = V(0, 1, 0);
@@ -43,7 +44,7 @@ export class Marks {
   look() {
     const m = new T.MeshPhongMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, shininess: 70, specular: 0x6a5a58 }), { t, rims } = shapes(), shape = { value: t }, rim = { value: Array.from({ length: rims.length / 4 }, (_, i) => new T.Vector4(...rims.subarray(i * 4, i * 4 + 4))) };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { shape, rim, uN: noise(), uT: goreClock });
+      Object.assign(s.uniforms, { shape, rim, uCheese:cheese, uN: noise(), uT: goreClock });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how; attribute float spoke; varying vec2 vC, vL; varying vec3 vW; varying vec4 vHow; uniform float uT; uniform vec4 rim[${2 * SPOKES}];
 float reach(float k) { int i = int(how.x + .5)*${SPOKES} + int(mod(floor(k) + ${SPOKES}., ${SPOKES}.) + .5), j = i - i/4*4; vec4 r = rim[i/4]; return j == 0 ? r.x : j == 1 ? r.y : j == 2 ? r.z : r.w; }`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -51,13 +52,18 @@ float reach(float k) { int i = int(how.x + .5)*${SPOKES} + int(mod(floor(k) + ${
  vec2 part = vec2(.5); if (spoke > -.5) { float far = reach(spoke); if (fract(spoke) > .1) far = max(far, max(max(reach(spoke - 1.), reach(spoke + 1.)), max(reach(spoke - 2.), reach(spoke + 2.))))*1.08; float a = floor(spoke)*${(2 * Math.PI / SPOKES).toFixed(6)}; part += .5*far*vec2(cos(a), -sin(a)); } // its outline: the wheel with few spokes has to reach further
  transformed.xz = vec2(part.x - .5, .5 - part.y); if (how.x < 6.5) transformed.xz *= how.z > 0. ? mix(.16, 1., spread) : spread;
  vL = part; vC = (vec2(mod(how.x, 4.), 1. - floor(how.x/4.)) + part)*vec2(.25, .5); vHow = vec4(how.x, age, how.w, how.z > 0. ? 1. : .22); vW = (modelMatrix*instanceMatrix*vec4(transformed, 1.)).xyz;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vC, vL; varying vec3 vW; varying vec4 vHow; uniform sampler2D shape; uniform sampler3D uN;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vC, vL; varying vec3 vW; varying vec4 vHow; ${CHEDDAR} uniform sampler2D shape; uniform sampler3D uN;`)
         .replace('#include <color_fragment>', `
  float thick_ = texture2D(shape, vC).r; if (thick_ < .13) discard; vec4 q = texture(uN, vW*11.); float h = thick_ + ((q.r-.5)*.20 + (q.a-.5)*.08)*smoothstep(.04, .3, thick_);
  if (vHow.x > 6.5) h *= smoothstep(0., .05, .34 + .70*(1. - exp(-vHow.y*.55)) - (1. - vL.y)); // still running down
  float cover = smoothstep(.29, .37, h); if (cover < .01) discard; float thick = smoothstep(.33, .92, h), dry = smoothstep(22., 170., vHow.y*(1.7 - thick));
  vec3 c = mix(vec3(.30,.0030,.0070), vec3(.128,.0009,.0024), thick)*(.55 + .45*smoothstep(.36, .50, h)); c = mix(c, vec3(.045,.0050,.0030)*(.7 + .6*q.a), dry*.88);
- diffuseColor = vec4(c, cover*mix(.80, .97, thick)*(1. - smoothstep(vHow.z - 8., vHow.z, vHow.y))); float wet = (1. - .94*dry)*(.30 + .9*thick)*vHow.w, high = smoothstep(.29, .62, h)*.0030 + thick*q.r*.0006;`)
+ diffuseColor = vec4(c, cover*mix(.80, .97, thick)*(1. - smoothstep(vHow.z - 8., vHow.z, vHow.y))); float wet = (1. - .94*dry)*(.30 + .9*thick)*vHow.w, high = smoothstep(.29, .62, h)*.0030 + thick*q.r*.0006;
+ if (uCheese) {
+   float dip;
+   diffuseColor.rgb = cheddar(vW*.53,.20+.56*thick,dip)*(1.-.30*dry);
+   high+=dip*thick*.62;
+ }`)
         .replace('#include <specularmap_fragment>', 'float specularStrength = wet;').replace('#include <normal_fragment_maps>', BUMP).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHINE(false, 'reflectedLight.indirectSpecular', '.17')}`);
     }; return m;
   }
