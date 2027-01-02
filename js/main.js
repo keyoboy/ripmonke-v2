@@ -70,7 +70,12 @@ const shadows = () => { const n = power.now.shadow; renderer.shadowMap.enabled =
 const repaint = () => { const { moving } = power; return keep?.back().then(n => { if (n && !moving && net.role === 'solo') again(); }).catch(e => console.warn('painting again', e)); }; // moving: on the way into VR, no time to start again
 const rest = {}, NONE = new Set(), isPC = onPC(navigator.userAgent); // rest: the shaders of everything that is not in the first picture, see warm()
 renderer.shadowMap.autoUpdate = false; shadows(); power.apply = () => { lighten(); shadows(); repaint(); }; power.where = () => (document.body.dataset.ready ? (arena?.area || 'forest') + (input.vr ? ' in VR' : '') : 'loading'); renderer.domElement.addEventListener('webglcontextlost', () => { Object.assign(rest, { done: false, list: null, wait: [] }); const s = renderer.xr.getSession(); if (s && watch.pc && !power.moving) { s.end().catch(() => {}); $('note').textContent = 'Your graphics card stopped for a moment. Click Enter VR to go back in.'; } }); // nothing can be shown in the headset any more
-const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, asset, wallet, i => { attire(true); const { slot } = ITEMS[i] || {}; if ((slot === 'left' || slot === 'right') && wallet.on(i)) say(input.vr ? 'SQUEEZE IT WITH YOUR OTHER HAND TO HOLD IT' : 'PRESS G TO HOLD IT', 5); }, sound, (text, seconds) => say(text, seconds)); phys.step(STEP);
+const sound = new Sound(), wallet = new Wallet(store), shop = buildShop(lobby, phys, asset, wallet, i => {
+  attire(true);
+  const { id, slot } = ITEMS[i] || {};
+  if (id === 'mini' && wallet.on(i)) say(input.vr ? 'GRIP MINI FLESHY ON YOUR LEFT SHOULDER' : 'PRESS P TO PICK UP MINI FLESHY', 5);
+  if ((slot === 'left' || slot === 'right') && wallet.on(i)) say(input.vr ? 'SQUEEZE IT WITH YOUR OTHER HAND TO HOLD IT' : 'PRESS G TO HOLD IT', 5);
+}, sound, (text, seconds) => say(text, seconds)); phys.step(STEP);
 const fx = new Fx(scene, floorAt, sound); fx.look = phys.look; fx.much = power.level > 1 ? .5 : power.level || /Quest (2|Pro)/.test(navigator.userAgent) ? .7 : 1; fx.metal = (a, b) => { const B = model(a)?.body(b); return !!B && isHull(B); }; const flesh = new Flesh(scene, asset); const message = t => { const o = nameTag(t, true); o.material.depthTest = false; o.material.fog = false; o.renderOrder = 51; /* above every veil */ o.scale.multiplyScalar(1.5); return o; }; scene.add(meanwhile([...looks(), [flesh.mat, false, 3]], [message(''), nameTag(''), ...samples(), ...smoky(), ...spots()]));
 fx.eyes = ['eyeL', 'eyeR'].map(n => { const [x, y] = asset.meshes[n].center, P = asset.meshes.face_skin.geo.pos; let z = -9; for (let i = 0; i < P.length; i += 3) if (Math.hypot(P[i] - x, P[i + 1] - y) < .05) z = Math.max(z, P[i + 2]); return [x, y - .012, (z > 0 ? z : asset.meshes[n].center[2] + .03) + .004]; }); // where tears start
 
@@ -447,10 +452,11 @@ const pulling = dt => {
 /** A hand with a gun in it grabs nothing. */
 const holdGuns = () => { for (const i of [0, 1]) { if (hammerIn(i)) { input.grip[i] = input.squeeze[i] = input.trig[i] = false; input.feel[i] = { squeeze: 1, trigger: 1, thumb: true }; } const t = input.trig[i], on = gunIn(i); if (on) { input.grip[i] = false; input.feel[i] = { squeeze: 1, trigger: 1, thumb: true }; } if (input.vr && on && t && !pulled[i] && !input.away) shoot(i); pulled[i] = t; } };
 /** What hangs on your arms, and what you took off them: a hand with something in it does nothing else. */
-const pick = arena.caves.mines.pick, pockets = new Pockets({ av: () => myAvatar, hands: me.hands, sound, buzz: (...a) => buzz(...a), more: i => (arena.area === 'caves' ? pick.reach(i) : 0), tool: () => pick.have }), spare = i => !loco.off[i] && film.hand !== i && !gunIn(i) && !hammerIn(i) && !pull.busy(i) && !input.holding[i] && door.held !== i && arena.caves.held(i) < 0, scoot = arena.caves.scoot, idle = i => spare(i) && !scoot.on[i];
+const miniIn = i => myAvatar.mini?.hand === i;
+const pick = arena.caves.mines.pick, pockets = new Pockets({ av: () => myAvatar, hands: me.hands, sound, buzz: (...a) => buzz(...a), more: i => (arena.area === 'caves' ? pick.reach(i) : 0), tool: () => pick.have }), spare = i => !loco.off[i] && film.hand !== i && !gunIn(i) && !hammerIn(i) && !pull.busy(i) && !input.holding[i] && door.held !== i && arena.caves.held(i) < 0, scoot = arena.caves.scoot, idle = i => spare(i) && !scoot.on[i] && !miniIn(i);
 const FIST = { squeeze: 1, trigger: 1, thumb: true }, busy = () => { for (const i of [0, 1]) { if (pockets.held[i]) { input.grip[i] = input.squeeze[i] = input.trig[i] = false; input.feel[i] = { ...FIST }; } if (scoot.on[i] && !input.vr) input.feel[i] = { ...FIST, trigger: +scoot.press }; } };
 /** A sea scooter from the Rift, in one hand or in both. */
-const holdScoot = dt => { if (input.away || !input.playing || limp(net.me) || carry.of(net.me) || arena.area !== 'caves') { scoot.drop(); scoot.press = false; } else scoot.tick(dt, input.vr ? input.squeeze : null, input.trig, [0, 1].map(i => spare(i) && !pockets.held[i] && !grips.on[i])); };
+const holdScoot = dt => { if (input.away || !input.playing || limp(net.me) || carry.of(net.me) || arena.area !== 'caves') { scoot.drop(); scoot.press = false; } else scoot.tick(dt, input.vr ? input.squeeze : null, input.trig, [0, 1].map(i => spare(i) && !miniIn(i) && !pockets.held[i] && !grips.on[i])); };
 const holdThings = dt => { if (input.away || !input.playing || limp(net.me)) pockets.clear(); else pockets.tick(dt, input.squeeze, input.trig, [idle(0), idle(1)], input.vr); busy(); };
 /** Swinging on the chains in the caves. */
 const grips = new Grips({ loco, input, sound, say: (...a) => say(...a), buzz: (...a) => buzz(...a) }), chains = () => (arena.area === 'caves' ? arena.caves.chains : null);
@@ -483,6 +489,60 @@ const panels = () => (limp(net.me) ? [menu, op, cm, film.panel, talk] : [menu, o
 const inView = v => v.applyAxisAngle(UP, yawOf(loco.tilt.clone().invert().multiply(me.head.q))).applyQuaternion(loco.tilt);
 /** The mod menu lets you fly, as long as you are in one piece. */
 const flying = () => state.fly && state.unlocked && input.playing && !limp(net.me);
+// Mini Fleshy rides the same hand transforms locally and on other players.
+// Reconstruct the walk on each client from the owner's smoothed route.
+function miniFloor(p) {
+  const from = p.clone(); from.y += .23;
+  const d = phys.ground(from, 4);
+  if (d !== null) return from.y - d;
+  const y = floorAt(p.x, p.z, p.y, true);
+  return Number.isFinite(y) && Math.abs(p.y - y) < 4 ? y : null;
+}
+function miniContext(av, id) {
+  if (!av.mini) return null;
+  const remote = id === net.me ? null : players.get(id);
+  if (remote) {
+    const f = remote.flags, i = f.held?.findIndex(n => kindOf(n) === HELD.mini) ?? -1;
+    av.mini.move(i, i < 0 && !!f.follow);
+  }
+  const pose = remote?.cur || stand();
+  return { head: pose.head, hands: pose.hands, floor: miniFloor, wall: phys.look };
+}
+const miniFree = i => spare(i) && !scoot.on[i] && !grips.on[i] && !pockets.held[i];
+const canCarryMini = () => !limp(net.me) && !ghost(net.me) && chest(net.me) &&
+  shapeOf(net.me) !== FLESHY && monsterNow() !== net.me && !arena.karts.track;
+function holdMini(seen) {
+  const m = myAvatar.mini;
+  if (!m || !input.playing || input.away || acct.ice || !canCarryMini()) return;
+  const i = m.grip(me.hands, input.squeeze, seen.map((ok, j) => ok && miniFree(j)), miniFloor);
+  if (i >= 0) {
+    buzz(i, .35, 55);
+    sound.play('grab', me.hands[i].p, .45);
+    if (m.hand >= 0 && !m.taughtVR) {
+      say('TIP YOUR PALM TO DANGLE • LOWER AN OPEN HAND TO SET DOWN', 3);
+      m.taughtVR = true;
+    }
+  }
+  if (m.hand >= 0) {
+    const h = m.hand;
+    input.grip[h] = input.squeeze[h] = input.trig[h] = false;
+    input.feel[h] = { point: true };
+  }
+}
+function deskMini(home) {
+  const m = myAvatar.mini;
+  if (!m) return say('EQUIP MINI FLESHY IN THE UNDERGROUND MALL', 3);
+  if (!canCarryMini()) return;
+  if (home) m.move();
+  else if (m.hand >= 0) m.move(-1, true);
+  else {
+    const i = [1, 0].find(miniFree);
+    if (i === undefined) return say('FREE A HAND FOR MINI FLESHY', 2);
+    m.move(i);
+    if (!m.taught) say('HOLD R TO TIP • P TO SET DOWN • SHIFT + P FOR SHOULDER', 3);
+    m.taught = true;
+  }
+}
 function readXR(frame, dt) {
   const ref = renderer.xr.getReferenceSpace(), vp = ref && frame.getViewerPose(ref); if (!vp) return false; const set = (o, t) => { o.p.set(t.position.x, t.position.y, t.position.z); o.q.set(t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w); };
   set(local.head, vp.transform); input.away = frame.session.visibilityState !== 'visible'; input.grip = [false, false]; input.squeeze = [false, false]; input.trig = [false, false]; input.feel = [{}, {}]; input.fly = [0, 0, 0]; let stick = 0, up = 0, m = false, cam = false, fix = false, chat = false; const seen = [false, false];
@@ -493,6 +553,7 @@ function readXR(frame, dt) {
   }
   seen.forEach((ok, h) => { if (!ok) { local.hands[h].p.copy(local.head.p).add(V(h ? .22 : -.22, -.4, -.12).applyAxisAngle(UP, yawOf(local.head.q))); local.hands[h].q.copy(local.head.q); } });
   if (arena.karts.track) { arena.karts.xr(m, fix, up > .72); return true; }
+  holdMini(seen);
   film.carry(input.squeeze.map((s, i) => s && !loco.off[i])); { const c = film.hand, t = input.trig[Math.max(0, c)]; if (c >= 0 && t && !input.flipDown) { film.turn(); buzz(c, .5, 40); } input.flipDown = t; if (c >= 0) holdCam(c); } // its trigger turns the camera around
   holdScoot(dt); holdGuns(); pulling(dt); holdThings(dt);
   // flying: either trigger rises, either grip sinks, unless that hand needs the button for something else
@@ -504,15 +565,25 @@ function readXR(frame, dt) {
 function turnBy(a) { const q = new T.Quaternion().setFromAxisAngle(UP, input.turn), before = local.head.p.clone().applyQuaternion(q); input.turn += a; loco.jumps++; const after = local.head.p.clone().applyAxisAngle(UP, input.turn), d = before.sub(after); loco.offset.add(d); for (const h of loco.hands) { h.last = null; h.touching = false; } loco.lastHead = null; }
 
 // mouse and keyboard, so the game can be tried without a headset
-const desk = [0, 1].map(i => ({ punch: 0, reach: 0, dist: .7, want: false, pull: 0, twist: 0, cam: 0, swing: 0, dig: false, side: i ? 1 : -1 })); let lastDesk = 1; const ray = new T.Raycaster();
+const desk = [0, 1].map(i => ({ punch: 0, reach: 0, dist: .7, want: false, pull: 0, twist: 0, cam: 0, flip: 0, swing: 0, dig: false, side: i ? 1 : -1 })); let lastDesk = 1; const ray = new T.Raycaster();
 function aim(max) { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = max; const L = []; const men = state.takePlayers || state.hurt || state.slam || arena.hunting; for (const [id, v] of views) { if (id < SELF || (men && id !== SELF + net.me && v.root.visible)) { L.push(v.root); continue; } const on = carried(v.model); for (const [b, P] of v.parts) if (!on.has(b) || (b === 0 && id === SELF + net.me)) L.push(P.g); } const h = ray.intersectObjects(L, true)[0]; return h ? h.distance : null; }
 function aimPanel() { ray.set(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q)); ray.far = 2.6; for (const p of panels()) { if (!p.shown()) continue; const h = ray.intersectObject(p.mesh, false)[0]; if (h) { const l = p.mesh.worldToLocal(h.point.clone()); return [p, p.at(l.x, l.y)]; } } return null; }
 function readDesk(dt) {
   input.trig = [false, false]; holdScoot(dt); pulling(dt); holdThings(dt);
-  film.carry(desk.map((d, i) => d.want && d.reach > .93 && !loco.off[i]), ['KeyQ', 'KeyE'].map((c, i) => input.keys.has(c) && !loco.off[i])); const k = input.keys, q = new T.Quaternion().setFromEuler(new T.Euler(input.pitch, input.yaw, 0, 'YXZ')); local.head.p.copy(HEAD); local.head.q.copy(q);
+  film.carry(desk.map((d, i) => d.want && d.reach > .93 && !loco.off[i] && !miniIn(i)), ['KeyQ', 'KeyE'].map((c, i) => input.keys.has(c) && !loco.off[i] && !miniIn(i))); const k = input.keys, q = new T.Quaternion().setFromEuler(new T.Euler(input.pitch, input.yaw, 0, 'YXZ')); local.head.p.copy(HEAD); local.head.q.copy(q);
   const key = n => (k.has(n) ? 1 : 0); input.roll = [key('ArrowRight') - key('ArrowLeft'), key('ArrowUp') - key('ArrowDown')];
   input.fly = [key('KeyD') - key('KeyA'), key('KeyW') - key('KeyS'), key('Space') - key('KeyZ')]; if (!flying() && !(loco.wet > .5) && !loco.hang.some(Boolean)) { const w = V((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), 0, (k.has('KeyS') ? 1 : 0) - (k.has('KeyW') ? 1 : 0)).applyAxisAngle(UP, input.yaw); if (w.lengthSq()) w.setLength((k.has('ShiftLeft') ? 5 : 3) * (state.speed ? 1.8 : arena.hunting ? 1.12 : 1)); const blend = loco.shoved > -.35 ? .015 : 1 - Math.exp(-dt * (loco.grounded ? 12 : 5)); loco.vel.x += (w.x - loco.vel.x) * blend; loco.vel.z += (w.z - loco.vel.z) * blend; if (k.has('Space') && loco.grounded) loco.vel.y = Math.min(loco.maxJump, state.speed ? 7 : 4.6); }
   desk.forEach((d, i) => {
+    if (miniIn(i)) {
+      d.want = d.was = input.grip[i] = input.squeeze[i] = false;
+      d.reach = d.punch = 0;
+      d.flip += (key('KeyR') - d.flip) * (1 - Math.exp(-12 * dt));
+      local.hands[i].p.copy(V(.19 * d.side, -.245 + .29 * d.flip, -.51).applyQuaternion(q).add(HEAD));
+      local.hands[i].q.copy(q).multiply(new T.Quaternion().setFromAxisAngle(UP, .88 * d.side * d.flip))
+        .multiply(new T.Quaternion().setFromAxisAngle(V(0, 0, 1), -d.side * Math.PI * (.5 - d.flip)));
+      return;
+    }
+    d.flip = 0;
     const cam = film.hand === i; d.cam += ((cam ? 1 : 0) - d.cam) * (1 - Math.exp(-dt * 14)); d.want = !cam && !gunIn(i) && !hammerIn(i) && !pull.busy(i) && !pockets.held[i] && !scoot.on[i] && k.has(i ? 'KeyE' : 'KeyQ'); if (d.want && !d.was) { d.dist = film.ahead() ?? Math.min(state.longArms ? 2.2 : 1.35, aim(2.2) ?? .7) + .03; d.pull = d.twist = 0; lastDesk = i; } d.was = d.want; d.reach += ((d.want ? 1 : 0) - d.reach) * (1 - Math.exp(-dt * 24)); if (d.want && d.twist !== 0 && !k.has('KeyR')) d.twist *= Math.exp(-dt * 4); if (d.want && k.has('KeyR') && i === lastDesk) d.twist += dt * 2.6; input.grip[i] = input.squeeze[i] = d.want && d.reach > .93;
     const rest = V(.20 * d.side, -.20, -.36).lerp(film.open ? V(.29 * d.side, -.18, -.38) : film.flip ? V(.15 * d.side, -.19, -.52) : V(.21 * d.side, -.19, -.50), d.cam), hq = q.clone(); let p = rest.clone();
     if ((gunIn(i) || pull.busy(i)) && !d.want) { p.set(.15 * d.side, -.17, pull.busy(i) ? -.56 : -.44); hq.multiply(new T.Quaternion().setFromUnitVectors(V(0, 0, -1), V(0, 0, -12).sub(p).normalize())); }
@@ -530,7 +601,7 @@ addEventListener('mouseup', e => { if (!(e.buttons & 3)) pockets.down = false; i
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas || performance.now() < input.calm) return; input.yaw -= e.movementX * .0023; input.pitch = Math.max(-1.5, Math.min(1.5, input.pitch - e.movementY * .0023)); });
 addEventListener('wheel', e => { const d = desk[lastDesk]; if (d.want) d.pull = Math.max(-.3, Math.min(1.4, d.pull + Math.sign(e.deltaY) * .07)); }, { passive: true });
-addEventListener('keydown', e => { if (!input.playing || input.vr || e.repeat || boo.on) return; if (acct.ice && e.code !== 'KeyT' && e.code !== 'KeyM') { e.preventDefault(); return; } input.keys.add(e.code); if (arena.karts.track) { e.preventDefault(); arena.karts.action(e.code); return; } if (e.code === 'KeyF') wantSpawn(); if (e.code === 'KeyG' && scoot.n >= 0) scoot.drop(); else if (e.code === 'KeyG' && !limp(net.me) && !pockets.next([idle(0), idle(1)])) say('GET SOMETHING TO HOLD IN THE UNDERGROUND MALL', 3); if (e.code === 'KeyM') toggleMenu(); if (e.code === 'KeyH') heal(); if (e.code === 'KeyC') toggleCamera(); if (e.code === 'KeyT') toggleTalk(); if (e.code === 'KeyV') film.look(); if (e.code === 'KeyB') film.record(); if (e.code === 'KeyX' && (film.open || film.rec || film.put)) film.turn(); if (['Space', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (!input.playing || input.vr || e.repeat || boo.on) return; if (acct.ice && e.code !== 'KeyT' && e.code !== 'KeyM') { e.preventDefault(); return; } input.keys.add(e.code); if (arena.karts.track) { e.preventDefault(); arena.karts.action(e.code); return; } if (e.code === 'KeyP') deskMini(e.shiftKey); if (e.code === 'KeyF') wantSpawn(); if (e.code === 'KeyG' && scoot.n >= 0) scoot.drop(); else if (e.code === 'KeyG' && !limp(net.me) && !pockets.next([idle(0), idle(1)])) say('GET SOMETHING TO HOLD IN THE UNDERGROUND MALL', 3); if (e.code === 'KeyM') toggleMenu(); if (e.code === 'KeyH') heal(); if (e.code === 'KeyC') toggleCamera(); if (e.code === 'KeyT') toggleTalk(); if (e.code === 'KeyV') film.look(); if (e.code === 'KeyB') film.record(); if (e.code === 'KeyX' && (film.open || film.rec || film.put)) film.turn(); if (['Space', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blur', () => input.keys.clear());
 const lock = () => { try { const p = canvas.requestPointerLock(); p?.catch?.(() => {}); } catch { /* not allowed here */ } };
 document.addEventListener('pointerlockchange', () => { input.calm = performance.now() + 120; /* the first move after a click is a jump, not a look */ $('paused').hidden = document.pointerLockElement === canvas || !input.playing || input.vr || boo.on; });
@@ -655,8 +726,8 @@ function tend(a, av, dt) {
 let last = 0, acc = 0, sendPose = 0, sendBodies = 0, full = 0, blades = false, jumps = 0, jumpSent = true;
 const TIP = V(0, .02, -.112); // where the index finger ends, seen from the controller
 /** What your hands hold, as numbers: see HELD. */
-const armful = () => pockets.told.map((n, i) => (hammerIn(i) ? HELD.hammer : n));
-const flags = () => ({ fistL: input.feel[0].squeeze > .5, fistR: input.feel[1].squeeze > .5, pointL: !!input.feel[0].point, pointR: !!input.feel[1].point, thumbL: !!input.feel[0].thumb, thumbR: !!input.feel[1].thumb, gripL: input.grip[0] && arena.caves.held(0) < 0 && !grips.on[0], gripR: input.grip[1] && arena.caves.held(1) < 0 && !grips.on[1], cart: arena.caves.seat, blades: state.blades, spear: state.spear, hurt: state.hurt, bar: state.bar, cam: film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, power: state.superPunch, smash: state.headSmash, take: state.takePlayers, light: state.effortless, slam: state.slam, gunL: !!gunIn(0), gunR: !!gunIn(1), trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1], pack: pick.stowed, held: armful().map((n, i) => scoot.held(i) || grips.held(i) || n) });
+const armful = () => pockets.told.map((n, i) => (miniIn(i) ? HELD.mini : hammerIn(i) ? HELD.hammer : n));
+const flags = () => ({ follow: !!myAvatar.mini?.following, fistL: input.feel[0].squeeze > .5, fistR: input.feel[1].squeeze > .5, pointL: !!input.feel[0].point, pointR: !!input.feel[1].point, thumbL: !!input.feel[0].thumb, thumbR: !!input.feel[1].thumb, gripL: input.grip[0] && arena.caves.held(0) < 0 && !grips.on[0], gripR: input.grip[1] && arena.caves.held(1) < 0 && !grips.on[1], cart: arena.caves.seat, blades: state.blades, spear: state.spear, hurt: state.hurt, bar: state.bar, cam: film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, power: state.superPunch, smash: state.headSmash, take: state.takePlayers, light: state.effortless, slam: state.slam, gunL: !!gunIn(0), gunR: !!gunIn(1), trigL: input.trig[0], trigR: input.trig[1], platL: !!plats[0], platR: !!plats[1], pack: pick.stowed, held: armful().map((n, i) => scoot.held(i) || grips.held(i) || n) });
 let drawn = 0;
 // mouse and keyboard: hold 1 to point, 2 for thumbs up, 3 for a fist
 function deskFeel() { const k = input.keys, g = k.has('Digit1') ? { squeeze: 1, point: true, thumb: true } : k.has('Digit2') ? { squeeze: 1, trigger: 1 } : k.has('Digit3') ? { squeeze: 1, trigger: 1, thumb: true } : null; desk.forEach((d, i) => { input.feel[i] = g || (input.squeeze[i] || d.punch > 0 ? { squeeze: 1, trigger: 1, thumb: true } : {}); }); if (film.hand >= 0) holdCam(film.hand); holdGuns(); busy(); }
@@ -679,6 +750,8 @@ function frame(now, xr, spare) {
   if (wait && net.role === 'solo') { myAvatar.root.visible = false; const own = views.get(SELF + net.me); if (own) own.root.visible = false; film.tick(dt, true); renderer.render(scene, camera); watch.tick(dt, me.head); return; }
   loco.handsSolid = input.vr; const fast = arena.hunting; loco.maxJump = state.speed ? 11.5 : fast ? 7.6 : 6.5; loco.jumpMul = state.speed ? 1.5 : fast ? 1.26 : 1.12; loco.armLength = state.longArms ? 2.3 : 1.15;
   const mine = broken(net.me), down = input.playing && limp(net.me); loco.off = mine.gone;
+  const mini = myAvatar.mini;
+  if (mini && mini.hand >= 0 && (!canCarryMini() || !miniFree(mini.hand))) mini.move();
   arena.caves.roll(dt); if (arena.caves.seat >= 0 && arena.caves.rolling) loco.maxJump = 2.5; // you don't leap out of a moving cart
   let ok = true; if (input.vr) ok = xr && readXR(xr, dt); else if (input.playing) { if (!arena.karts.track) readDesk(dt); } else { local.head.q.setFromEuler(new T.Euler(-.02, Math.sin(now * .00012) * .5 + .25, 0, 'YXZ')); input.grip = [false, false]; }
   const C = input.playing && !down && carry.of(net.me); let ride = C?.ok ? carry.spot(C, dt) : null; const stuck = solid(dt, down); if (stuck) ride = stuck; if (!ride) loco.unhand();
@@ -697,7 +770,7 @@ function frame(now, xr, spare) {
   input.grip.forEach((g, i) => { if (!g) input.holding[i] = false; });
   if ((state.blades || state.spear) !== blades) { blades = state.blades || state.spear; if (blades) sound.play('blades', me.hands[1].p); }
   arena.caves.swing(dt, grips.holds()); arena.tick(dt); arena.hud.visible = !!arena.hud.was && !menu.mesh.visible; if (arena.area === 'school') arena.ahead(5); else if (menu.mesh.visible && !arena.playing) arena.ahead(); if (arena.area === 'forest') { forest.tick(me.head.p); useDoor(dt); shop.tick(dt, me.head.p); } pressButtons(dt); platforms();
-  myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(stand().head, me.hands, { blades: state.blades, spear: state.spear, cam: menu.mesh.visible || op.mesh.visible || cm.mesh.visible || talk.mesh.visible ? -1 : film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, gun: [gunIn(0), gunIn(1)], full: [hammerIn(0), hammerIn(1)], ...mine }, dt); drawHeld(myAvatar, armful(), me.hands, dt, { asset, gone: mine.gone, dark: arena.area === 'blackout', seen: goesOff(me) }); pick.wear(myAvatar, pick.stowed); if (!input.vr && !arena.karts.track) deskFeel(); myAvatar.curl = myAvatar.curl.map((c, i) => ease(c, gesture({ ...input.feel[i], flat: loco.hands[i].touching }), dt)); clap(dt);
+  myAvatar.root.visible = input.playing && !input.away; myAvatar.pose(stand().head, me.hands, { blades: state.blades, spear: state.spear, cam: menu.mesh.visible || op.mesh.visible || cm.mesh.visible || talk.mesh.visible ? -1 : film.hand, flip: film.flip, rec: !!film.rec, tilt: loco.tilt, gun: [gunIn(0), gunIn(1)], full: [0, 1].map(i => hammerIn(i) || miniIn(i)), ...mine }, dt); drawHeld(myAvatar, armful(), me.hands, dt, { asset, gone: mine.gone, dark: arena.area === 'blackout', seen: goesOff(me) }); pick.wear(myAvatar, pick.stowed); if (!input.vr && !arena.karts.track) deskFeel(); myAvatar.curl = myAvatar.curl.map((c, i) => ease(c, miniIn(i) ? mini.curl() : gesture({ ...input.feel[i], flat: loco.hands[i].touching }), dt)); clap(dt);
   // menus ride on the left hand in VR
   if (op.twin && !menu.mesh.visible) { op.mesh.visible = false; op.twin = false; } if (cm.twin && !menu.mesh.visible && !op.mesh.visible) cm.mesh.visible = cm.twin = false;
   if (input.vr) { for (const { mesh } of [menu, op, cm, talk]) if (mesh.visible) { mesh.position.copy(reach()[0].p).add(V(0, .27, 0)); mesh.lookAt(me.head.p); } beside(); }
@@ -714,7 +787,7 @@ function frame(now, xr, spare) {
   if (hosting) for (const a of sim.selves.values()) { const v = avatarOf(a.owner); if (!v || v.yaw === null) continue; if (a.model.ops.length) { const q = a.rb.get(0).translation(); arena.footing(areaAt(q.y), q.y, q); } if (a.limp) tend(a, v, dt); else { (a.owner === net.me ? own : players.get(a.owner)).moved = false; sim.drive(a, B => v.place(B.part, B.center)); } }
   while (acc >= STEP) {
     acc -= STEP; for (const p of players.values()) p.cur.step(STEP); inHand(STEP);
-    arena.caves.push(acc, STEP); if (hosting) { mySmooth.step(STEP); const beast = monsterNow(), inp = (id, s, f, mod) => ({ take: id === beast ? CARRY.claw : mod && (f.take || f.slam) ? CARRY.reach : 0, light: id === beast || (!!mod && (!!f.light || !!f.slam)), slam: !!mod && !!f.slam, mod: !!mod, hurt: f.hurt, power: f.power, smash: f.smash, head: s.head.p, hands: s.hands.map((h, i) => ({ p: h.p, q: h.q, grip: i ? f.gripR : f.gripL, blade: f.blades && !f[i ? 'gunR' : 'gunL'] && !tool(f, i), spear: f.spear && !f[i ? 'gunR' : 'gunL'] && !tool(f, i), tool: tool(f, i), trig: i ? f.trigR : f.trigL })) }); if (input.playing) hands.update(myHands, inp(net.me, mySmooth, (f => ({ ...f, gripL: f.gripL && door.held !== 0, gripR: f.gripR && door.held !== 1 }))(flags()), state.unlocked), STEP); for (const p of players.values()) if (p.ready) hands.update(p.hs, inp(p.id, p.cur, p.flags, net.peers.get(p.id)?.mod), STEP); sim.step(STEP); hands.slam.step(STEP); arena.simulate(STEP); } else phys.step(STEP);
+    arena.caves.push(acc, STEP); if (hosting) { mySmooth.step(STEP); const beast = monsterNow(), inp = (id, s, f, mod) => ({ take: id === beast ? CARRY.claw : mod && (f.take || f.slam) ? CARRY.reach : 0, light: id === beast || (!!mod && (!!f.light || !!f.slam)), slam: !!mod && !!f.slam, mod: !!mod, hurt: f.hurt, power: f.power, smash: f.smash, head: s.head.p, hands: s.hands.map((h, i) => ({ p: h.p, q: h.q, grip: i ? f.gripR : f.gripL, blade: f.blades && !f[i ? 'gunR' : 'gunL'] && !tool(f, i) && kindOf(f.held?.[i]) !== HELD.mini, spear: f.spear && !f[i ? 'gunR' : 'gunL'] && !tool(f, i) && kindOf(f.held?.[i]) !== HELD.mini, tool: tool(f, i), trig: i ? f.trigR : f.trigL })) }); if (input.playing) hands.update(myHands, inp(net.me, mySmooth, (f => ({ ...f, gripL: f.gripL && door.held !== 0, gripR: f.gripR && door.held !== 1 }))(flags()), state.unlocked), STEP); for (const p of players.values()) if (p.ready) hands.update(p.hs, inp(p.id, p.cur, p.flags, net.peers.get(p.id)?.mod), STEP); sim.step(STEP); hands.slam.step(STEP); arena.simulate(STEP); } else phys.step(STEP);
   }
   if (hosting) slipped(dt); inHand(0); clips.tick(); if (menu.mesh.visible && (menu.next = (menu.next || 0) - dt) < 0) { menu.next = .25; if (menu.stale() || clips.now(net.me)) menu.refresh(); } // where everybody is, how far a sound is
   if (asked.length) bringApes(); const shade = [];
@@ -723,7 +796,7 @@ function frame(now, xr, spare) {
   else { const k = 1 - Math.exp(-dt * 20); for (const [id, v] of views) { const on = id >= SELF && carried(v.model); for (const [b, P] of v.parts) if (!P.fresh && !(on && on.has(b))) { const j = P.g.position.distanceToSquared(P.tp) > 9 ? 1 : k; /* it was put somewhere else */ P.g.position.lerp(P.tp, j); P.g.quaternion.slerp(P.tq, j); } } }
   const below = (p, r) => { const y = arena.under(p); if (y !== null) shade.push([p, y, r]); }; for (const [id, v] of views) if (id < SELF) { const P = v.parts.get(0); v.root.visible = !!P && (hosting || !P.fresh) && near(P.g.position.y); if (v.root.visible) below(P.g.position, .75); } // apes in other maps are not drawn
   below(me.head.p, .6);
-  for (const p of players.values()) if (p.ready) { p.avatar.pose(p.cur.head, p.cur.hands, { ...p.flags, gun: [p.flags.gunL, p.flags.gunR], full: p.flags.held.map(n => kindOf(n) === HELD.hammer), ...broken(p.id) }, dt); drawHeld(p.avatar, p.flags.held, p.cur.hands, dt, { asset, gone: broken(p.id).gone, dark: arena.area === 'blackout', seen: goesOff(p.cur) }); pick.wear(p.avatar, p.flags.pack); p.avatar.curl = p.avatar.curl.map((c, i) => ease(c, gesture({ squeeze: +(i ? p.flags.fistR : p.flags.fistL), trigger: +(i ? p.flags.trigR : p.flags.trigL), point: i ? p.flags.pointR : p.flags.pointL, thumb: i ? p.flags.thumbR : p.flags.thumbL }), dt)); const here = near(p.cur.head.p.y); p.avatar.root.visible = here; if (p.avatar.tag) { p.avatar.tag.visible = arena.area !== 'blackout'; p.avatar.tag.material.color.set(voice.talking(p.id) || radio.talking(p.id) ? 0x8dff5a : 0xffffff); } if (here) below(p.cur.head.p, .7); [p.flags.platL, p.flags.platR].forEach((on, i) => { const m = p.avatar.plat[i]; if (on && !m.visible) m.position.copy(p.cur.hands[i].p).add(V(0, -.075, 0)); m.visible = !!on; }); }
+  for (const p of players.values()) if (p.ready) { p.avatar.pose(p.cur.head, p.cur.hands, { ...p.flags, gun: [p.flags.gunL, p.flags.gunR], full: p.flags.held.map(n => kindOf(n) === HELD.hammer || kindOf(n) === HELD.mini), ...broken(p.id) }, dt); drawHeld(p.avatar, p.flags.held, p.cur.hands, dt, { asset, gone: broken(p.id).gone, dark: arena.area === 'blackout', seen: goesOff(p.cur) }); pick.wear(p.avatar, p.flags.pack); p.avatar.curl = p.avatar.curl.map((c, i) => ease(c, p.avatar.mini?.hand === i ? p.avatar.mini.curl() : gesture({ squeeze: +(i ? p.flags.fistR : p.flags.fistL), trigger: +(i ? p.flags.trigR : p.flags.trigL), point: i ? p.flags.pointR : p.flags.pointL, thumb: i ? p.flags.thumbR : p.flags.thumbL }), dt)); const here = near(p.cur.head.p.y); p.avatar.root.visible = here; if (p.avatar.tag) { p.avatar.tag.visible = arena.area !== 'blackout'; p.avatar.tag.material.color.set(voice.talking(p.id) || radio.talking(p.id) ? 0x8dff5a : 0xffffff); } if (here) below(p.cur.head.p, .7); [p.flags.platL, p.flags.platR].forEach((on, i) => { const m = p.avatar.plat[i]; if (on && !m.visible) m.position.copy(p.cur.hands[i].p).add(V(0, -.075, 0)); m.visible = !!on; }); }
   // whoever is the monster wears its body instead of their own
   const beast = monsterNow();
   for (const [id, v] of views) { const av = id >= SELF && avatarOf(id - SELF); if (av && av.fit(beast === id - SELF ? 0 : v.model.shape)) dress(av, av.mask, asset); } // the monster's suit was made for the ape's arms
@@ -733,7 +806,7 @@ function frame(now, xr, spare) {
   const hatted = id => { const m = model(SELF + id); return !m || !headless(m); };
   const plain = id => beast !== id && shapeOf(id) !== FLESHY; // horns and hats do not go together
   const sleeves = id => { const m = model(SELF + id), on = m?.connected(0); return m ? [on.has(4), on.has(5)] : [true, true]; };
-  const clothe = (av, id) => showOutfit(av, dt, { on: beast !== id && !ghost(id), plain: plain(id), head: hatted(id), chest: chest(id), arms: sleeves(id), dark: arena.area === 'blackout', greet: p => passer(p, id) }); clothe(myAvatar, net.me); if (arena.karts.chase && plain(net.me) && hatted(net.me)) for (const o of myAvatar.outfit || []) if (o.userData.mine && !o.userData.under) o.visible = true; for (const p of players.values()) clothe(p.avatar, p.id);
+  const clothe = (av, id) => showOutfit(av, dt, { on: beast !== id && !ghost(id), plain: plain(id), head: hatted(id), chest: chest(id), arms: sleeves(id), dark: arena.area === 'blackout', greet: p => passer(p, id), pet: miniContext(av, id) }); clothe(myAvatar, net.me); if (arena.karts.chase && plain(net.me) && hatted(net.me)) for (const o of myAvatar.outfit || []) if (o.userData.mine && !o.userData.under) o.visible = true; for (const p of players.values()) clothe(p.avatar, p.id);
   const bar = (av, id, on) => blindfold(av, !!on && beast !== id && !ghost(id) && hatted(id) && arena.area !== 'blackout', asset); bar(myAvatar, net.me, state.bar); for (const p of players.values()) bar(p.avatar, p.id, p.flags.bar);
   const badge = (av, id) => pin(av, av.rank && beast !== id && !ghost(id) && arena.area !== 'blackout' && chest(id) ? av.rank : 0, asset); badge(myAvatar, net.me); for (const p of players.values()) badge(p.avatar, p.id);
   // attached body parts sit exactly on their player

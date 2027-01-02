@@ -22,18 +22,18 @@ export class Cloak extends Cape {
   }
 }
 /** One item standing on its own. shape: whose head it has to fit, see SHAPES in ape.js. */
-export function model(i, asset, shape = 0) { const g = new T.Group(), id = ITEMS[i].id; if (id === 'cape') { const c = new Cape(); g.add(c.mesh); g.userData.cape = c; } else if (id === 'mini') { const m = new Mini(asset); g.add(m.root); g.userData.mini = m; } else g.add(thing(id, asset, shape)); return g; }
+export function model(i, asset, shape = 0, companion = null) { const g = new T.Group(), id = ITEMS[i].id; if (id === 'cape') { const c = new Cape(); g.add(c.mesh); g.userData.cape = c; } else if (id === 'mini') { const m = companion || new Mini(asset); g.add(m.root); g.userData.mini = m; } else g.add(thing(id, asset, shape)); return g; }
 const HELM = ITEMS.findIndex(o => o.id === 'gigahelm'), PART = { back: 'Body', neck: 'Body', shoulder: 'Body', left: 'ForearmL', right: 'ForearmR' };
 /** Does this player have the Gigamonk helmet over their head? Then these are the numbers for what goes over that. */
 const over = av => (av.mask >> HELM & 1 && av.shape !== FLESHY ? HELMET(av.shape === GIGA) : null);
 /** Puts the items in `mask` on an avatar. av.arms: what hangs on its left and its right arm: { id, o }. */
 export function dress(av, mask, asset) {
-  const wide = av.shape === GIGA, key = `${mask} ${av.shape}`; if (av.worn === key) return; av.worn = key; av.mask = mask; for (const o of av.outfit || []) o.removeFromParent(); av.outfit = []; av.cape = av.mini = null; av.arms = [null, null]; const H = over(av);
+  const companion = av.mini, wide = av.shape === GIGA, key = `${mask} ${av.shape}`; if (av.worn === key) return; av.worn = key; av.mask = mask; for (const o of av.outfit || []) o.removeFromParent(); av.outfit = []; av.cape = av.mini = null; av.arms = [null, null]; const H = over(av);
   ITEMS.forEach((it, i) => {
     if (!(mask >> i & 1)) return; const { slot } = it, part = av.parts[PART[slot] || 'Head'], arm = ['left', 'right'].indexOf(slot), o = new T.Group(), u = o.userData; Object.assign(u, { slot, arm });
     if (arm >= 0) { const A = onArm(it.id, asset, av.shape, arm); o.add(A.strap, A.o); av.arms[arm] = { id: it.id, o: A.o }; }
     else {
-      const m = model(i, asset, av.shape); o.add(m); if (slot === 'back') { av.cape = m.userData.cape; if (wide) { m.children[0].position.z = -.044; m.scale.x = 1.4; } /* a wider back, and further out */ }
+      const m = model(i, asset, av.shape, companion); o.add(m); if (slot === 'back') { av.cape = m.userData.cape; if (wide) { m.children[0].position.z = -.044; m.scale.x = 1.4; } /* a wider back, and further out */ }
       if (H && slot === 'eyes') { m.scale.setScalar(H.k); m.position.set(0, H.y, H.z); } u.under = !!H && slot === 'face'; u.mine = part === av.parts.Head && av.local; /* only for the camera: you would see it from the inside */ u.glow = []; u.spin = []; m.traverse(c => { if (c.userData.glow) u.glow.push(c); if (c.userData.spin) u.spin.push(c); }); if (slot === 'shoulder') { av.mini = m.userData.mini; av.mini.sit(asset, av.shape); }
     }
     o.position.copy(part.userData.pivot).negate(); part.add(o); av.outfit.push(o);
@@ -58,7 +58,7 @@ function twirl(o, dt) { const u = o.userData, p = o.getWorldPosition(V()), v = u
  * What of it can be seen right now. on: false for somebody who is not themselves (the monster). greet(p): where somebody is that a small one on the shoulder at p could wave at, or null. plain: false for a body that no clothes go with, except on its arms.
  * head, chest, arms: what is still there to wear something on. dark: nothing may glow.
  */
-export function showOutfit(av, dt, { on = true, plain = true, head = true, chest = true, arms = [true, true], dark = false, greet = null } = {}) {
+export function showOutfit(av, dt, { on = true, plain = true, head = true, chest = true, arms = [true, true], dark = false, greet = null, pet = null } = {}) {
   for (const o of av.outfit || []) { const { slot, arm, mine, under, glow, spin } = o.userData; o.visible = on && (arm >= 0 ? arms[arm] : plain && !mine && !under && (slot === 'back' || (slot === 'neck' || slot === 'shoulder' ? chest : head))); if (glow) for (const m of glow) m.visible = !dark; if (spin?.length && av.root.visible) twirl(o, dt); }
-  if (on && plain && av.cape && av.root.visible) av.cape.tick(dt); if (on && plain && chest && av.mini && av.root.visible) av.mini.tick(dt, greet);
+  if (on && plain && av.cape && av.root.visible) av.cape.tick(dt); if (on && plain && chest && av.mini && av.root.visible) av.mini.tick(dt, greet, pet);
 }
