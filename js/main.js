@@ -5,6 +5,7 @@ import { loadApe, loadParts } from './assets.js';
 import { makeWorld } from './physics.js';
 import { bleedOn, goreClock } from './gore.js';
 import { Flesh } from './flesh.js';
+import { updateVitals } from './vitals.js';
 import { setMood } from './mood.js';
 import { scanner } from './scanner.js';
 import { reportBoard } from './report.js';
@@ -102,7 +103,7 @@ const shots = new Shots(scene, floorAt, p => sound.play('case', p, .5));
 function bang(f) { if (!near(f.p[1])) return; const p = V(...f.p), e = V(...f.e), n = f.n ? V(...f.n) : null; avatarOf(f.who)?.fire(f.h); shots.shot(p, V(...f.d), e, n); sound.play('gun', p, 1.3); if (n) { sound.play('chip', e, .8); fx.sparks.burst(e, n.multiplyScalar(.8), 9, 2.2); } if (f.who === net.me) buzz(f.h, 1, 90); }
 /** Your own arm came off, and it was you who pulled it: that counts for an achievement. */
 function ownArm(f) { if (f.k !== 'rip' || f.who !== net.me || f.a !== SELF + net.me || !f.b?.some(b => b > 1 && b < 6)) return; const i = wallet.did('arm'); if (i >= 0) { sound.play('unlock'); say(`ACHIEVEMENT: ${ITEMS[i].feat.text}. IT WAITS IN A SECRET PLACE`, 9); } else if (wallet.feats.arm < ITEMS[wallet.feat('arm')].feat.n && wallet.feats.arm % 25 === 0) say(`${wallet.feats.arm} OF YOUR OWN ARMS RIPPED OFF…`, 4); }
-function show(f) { ownArm(f); if (f.k === 'smite') return struck(f); if (f.k === 'ban') return bonk(f); if (f.k === 'shot') { if (net.role !== 'client' || f.who !== net.me) bang(f); /* your own you have already seen */ return; } if (f.p && !near(f.p[1])) fx.far(f); else fx.event(f, (a, b) => model(a)?.body(b)?.center); if (f.who !== undefined && f.h !== undefined) { const k = f.far || f.tin || (f.b && f.b.every(b => fx.metal(f.a, b))) ? 0 : f.k === 'punch' ? (f.bloody ? .3 : 0) : MESS[f.k]; if (k) { views.get(SELF + f.who)?.soak(f.h, k); if (f.k === 'slice') avatarOf(f.who)?.stainBlade(f.h); } }
+function show(f) { ownArm(f); if (f.k === 'snap') { if (near(f.p[1])) snapped(V(...f.p)); return; } if (f.k === 'smite') return struck(f); if (f.k === 'ban') return bonk(f); if (f.k === 'shot') { if (net.role !== 'client' || f.who !== net.me) bang(f); /* your own you have already seen */ return; } if (f.p && !near(f.p[1])) fx.far(f); else fx.event(f, (a, b) => model(a)?.body(b)?.center); if (f.who !== undefined && f.h !== undefined) { const k = f.far || f.tin || (f.b && f.b.every(b => fx.metal(f.a, b))) ? 0 : f.k === 'punch' ? (f.bloody ? .3 : 0) : MESS[f.k]; if (k) { views.get(SELF + f.who)?.soak(f.h, k); if (f.k === 'slice') avatarOf(f.who)?.stainBlade(f.h); } }
   if (f.who === net.me && f.h !== undefined) { if (f.k === 'grab') input.holding[f.h] = true; buzz(f.h, { punch: .7, crack: 1, rip: 1, smash: 1, slice: .8, squelch: .6, slam: 1, grab: .3, join: .9 }[f.k] || .3, f.k === 'rip' || f.k === 'smash' ? 160 : 60); } }
 sim.onop = (id, op, r) => { showOp(id, op, r); net.cast({ t: 'op', a: id, o: op }); };
 sim.onfx = f => { const g = { ...f }; show(g); for (const k of ['p', 'd', 'n', 'r']) if (g[k]) g[k] = g[k].map(x => Math.round(x * 1e3) / 1e3); net.cast({ t: 'fx', f: g }); };
@@ -717,6 +718,12 @@ function frame(now, xr, spare) {
   // attached body parts sit exactly on their player
   for (const [id, v] of views) {
     if (id < SELF) continue; const mine = id === SELF + net.me, av = avatarOf(id - SELF), on = carried(v.model), suit = beast === id - SELF /* only what was blown off it shows */; v.root.visible = !!av?.root.visible; if (!av) continue;
+    if (v.root.visible && !suit && (v.stain || fx.puddles.list.length)) {
+      const tracked = mine ? me.hands : players.get(id - SELF)?.cur.hands;
+      tracked?.forEach((pose, hand) => {
+        if (on.has(6 + hand) && near(pose.p.y)) fx.prints.touch(v, hand, pose, phys.palm, fx.puddles);
+      });
+    }
     for (const [b, P] of v.parts) { const t = on.has(b), B = v.model.body(b); if (t) { const o = av.place(B.part, B.center); P.g.position.copy(o.p); P.g.quaternion.copy(o.q); P.g.scale.setScalar(o.s); P.tp.copy(o.p); P.tq.copy(o.q); P.fresh = false; /* it stays there until the host says how it falls */ if (B.part[0] === 'H' && B.part !== 'Head') v.fingers(P, B, av.curl[B.part === 'HandL' ? 0 : 1]); } else P.g.scale.setScalar(1); P.g.visible = !(suit && t) && !(t && v.model.shape === HELLO) && !(mine && t && B.part === 'Head' && !arena.karts.chase) && !(P.fresh && !P.g.position.lengthSq()); }
     if (!on.size) for (const [b, part] of [[0, 'Body'], [4, 'ForearmL'], [5, 'ForearmR']]) { const P = v.parts.get(b), B = v.model.body(b), g = av.parts[part]; if (P && B) { g.quaternion.copy(P.g.quaternion); g.position.copy(g.userData.pivot).sub(V(...B.center)).applyQuaternion(P.g.quaternion).add(P.g.position); g.scale.setScalar(1); } } // a cape stays on the back, and a rose on the arm
   }
@@ -729,6 +736,7 @@ function frame(now, xr, spare) {
     if (id < SELF) setMood(v, dt, 0, fx.weep.get(id)?.mood ?? fx.frozen.get(id));
     else setMood(v, dt, voice.speech(id - SELF));
   }
+  for (const v of views.values()) if (v.root.visible) updateVitals(v, dt, goreClock.value);
   forest.shade(shade); bleedOn(dt); fx.update(dt, bodyAt); shots.update(dt); swing(dt); chillTouch(); hug(); pull.draw(dt, near); stamp.tick(dt, me.head); storm.tick(dt, me.head); stretchFlesh(dt); sound.listen(me.head.p, V(0, 0, -1).applyQuaternion(me.head.q), V(0, 1, 0).applyQuaternion(me.head.q));
 
   // talk

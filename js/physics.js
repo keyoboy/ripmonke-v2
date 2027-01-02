@@ -40,6 +40,17 @@ export async function makeWorld() {
       if (n.lengthSq() < .5) n.set(0, 1, 0);
       return { t: h.time_of_impact, n };
     },
+    // The tracked hand rests 45 mm off a surface. Query only stationary
+    // scenery, so a print can't be left hovering when a moving prop leaves.
+    palm(p) {
+      const c = world.intersectionWithShape(p, ID, ball(.056), undefined, onlyWorld,
+        undefined, undefined, collider => !collider.parent() || collider.parent().isFixed());
+      const hit = c?.projectPoint(p, false);
+      if (!hit) return null;
+      const point = new Vector3().copy(hit.point), n = new Vector3().subVectors(p, point);
+      if (n.lengthSq() < 1e-8) return null;
+      return { p: point, n: n.normalize() };
+    },
     look(from, dir, max) { const h = world.castRayAndGetNormal(new RAPIER.Ray(from, dir), max, true, undefined, onlyWorld); return h ? { d: h.timeOfImpact, n: new Vector3(h.normal.x, h.normal.y, h.normal.z) } : null; },
     ground(p, max = 4) { const h = world.castRay(new RAPIER.Ray(p, { x: 0, y: -1, z: 0 }), max, true, undefined, onlyWorld); return h ? h.timeOfImpact : null; },
   };

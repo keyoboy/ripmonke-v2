@@ -3,7 +3,7 @@
 // old blood from that and one small block of noise, so a cut face always matches what was cut.
 import * as T from '../vendor/three.module.js';
 import { COLORS, FLESHY, ROBOT } from './ape.js';
-import { tissueTexture } from './tissue.js';
+import { tissueTexture, organTexture } from './tissue.js';
 import { MADE } from './meat.js';
 import { plain, plainFur, RAW } from './meanwhile.js';
 
@@ -51,6 +51,8 @@ const INSIDE = `
  vec3 tc = (P + (A.rgb-.5)*.0009)*9.1;
  vec4 micro = texture(uTissue,tc.yz+.23)*tissueDir.x + texture(uTissue,tc.zx+.59)*tissueDir.y + texture(uTissue,tc.xy)*tissueDir.z;
  float arterial = micro.r, venous = micro.g, pore = smoothstep(.18,.89,micro.b), stria=micro.a-.5;
+ vec3 local=(P + .0013*(A.rgb-.5))*17.;
+ vec4 cell=texture(uOrgan,local.yz)*tissueDir.x+texture(uOrgan,local.zx)*tissueDir.y+texture(uOrgan,local.xy)*tissueDir.z;
  float widthPx = max(length(dFdx(P)),length(dFdy(P)));
  float detail = 1.-smoothstep(.001,.004,widthPx);
  bool skeletal = made==M_BONE || made==M_SKULL || made==M_CROWN || made==M_RIB || made==M_ENAMEL;
@@ -101,6 +103,11 @@ const INSIDE = `
   }
   if(made==M_TONGUE)meat=c*vec3(.78,.46,.54)*(.63+.55*F.a+.24*pore);
   c=meat; high=F.g*.00051+fibre*.00047+F.r*.00043; wet=1.16;
+  if(made==M_HEART) {
+   float groove=1.-smoothstep(.0005,.0028,abs(P.x-.015+.17*(P.y-.235)+.001*A.a));
+   c*=(.74+.52*cell.a)*(1.-.3*groove);
+   high+=detail*(.00037*cell.a-.00082*groove);
+  }
  } else if (made == M_GUT || made == M_BRAIN || made == M_LUNG || made == M_ORGAN || made==M_LIVER || made==M_KIDNEY) {
   shade=deep; vec4 F=texture(uN,P*45.);
   if (made==M_GUT) {
@@ -114,13 +121,17 @@ const INSIDE = `
    c=mix(vec3(.72,.412,.327)*(.74+.28*B.a),vec3(.185,.031,.034),cleft);
    high=.0011*fold.r-.00215*cleft;wet=1.15-.46*cleft;
   } else if (made==M_LUNG) {
-   float septum=1.-smoothstep(.008,.119,A.g);
+   float septum=max(cell.r,1.-smoothstep(.008,.119,A.g));
+   float fissure=abs(P.y-.238-.43*P.z+.33*(abs(P.x)-.055)+.002*B.r);
+   if(P.x<0.) fissure=min(fissure,abs(P.y-.261+.16*P.z-.001*A.r));
+   float fold=1.-smoothstep(.0005,.0031,fissure);
    c=mix(vec3(.194,.03,.036),vec3(.685,.29,.22),B.r*.46+A.b*.22+F.r*.32);
    c=mix(c,vec3(.19,.044,.052),septum*.62);c*=1.-.36*pore;
-   high=A.g*.00054-septum*.00023-pore*.00024; wet=.86;
+   c*=(.72+.54*cell.g)*(1.-.59*fold);
+   high=A.g*.00054-septum*.00023-pore*.00024-fold*.0017; wet=.92;
   } else {
    c=mix(vec3(.06,.005,.008),made==M_KIDNEY?vec3(.39,.05,.044):vec3(.28,.043,.024),B.r*.61+.27*A.r+.12*F.a);
-   c*=.88+.16*smoothstep(.015,.1,F.g);
+   c*=(.88+.16*smoothstep(.015,.1,F.g))*(.72+.53*cell.g-.24*cell.r);
    high=.00062*B.r+.00024*A.r+.00019*F.g;wet=1.59;
   }
  } else if (made == M_EYE) {
@@ -161,8 +172,12 @@ const INSIDE = `
  } else if (made>=M_TORN && made<=M_SLAB) {
   c*=1.+.42*stria;high+=stria*.00061;
   if(made==M_MARROW) {
-   float canals=smoothstep(.0013,.0023,deep)*pore;
-   c=mix(c,vec3(.052,.001,.004),canals);high-=canals*.00081;
+   float marrow=smoothstep(.00062,.0016,deep);
+   float lattice=smoothstep(.13,.73,cell.b);
+   vec3 core=mix(vec3(.14,.002,.006),vec3(.52,.061,.028),cell.g);
+   core=mix(core,vec3(.82,.54,.28),lattice*.86);
+   c=mix(c,core*(1.-.57*pore),marrow);
+   high+=marrow*(lattice*.00094-pore*.00081); wet=.47+marrow*.74;
   }
  }
  { float b = smoothstep(.56,.80,blot)*film; c = mix(c, vec3(.17,.001,.004), min(b*.66, .9)); wet = (wet + b*.7)*shade; }
@@ -174,12 +189,12 @@ const UNBENT = '(dot(rest, rest) > .001 && dot(rest, rest) < 1.5 ? rest : positi
 export function goreMaterial({ rest = false, crowd = false, seeds = false } = {}) {
   const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 58, specular: 0x5c4440, side: T.DoubleSide }), bent = !rest && !crowd; noise(); if (!crowd) m.meanwhile = plain(RAW); // seeds: skin that tears open where `hole` says so
   m.onBeforeCompile = s => {
-    s.uniforms.uN = uN; s.uniforms.uT = uT; s.uniforms.uTissue = { value: tissueTexture() };
+    s.uniforms.uN = uN; s.uniforms.uT = uT; s.uniforms.uTissue = { value: tissueTexture() }; s.uniforms.uOrgan = { value: organTexture() };
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform float uT; ${rest || bent ? 'attribute vec3 rest;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vG = ${rest ? 'rest' : crowd ? 'position + float(gl_InstanceID)*vec3(.371,.173,.733)' : UNBENT}; vS = uv;`)
       // loose strips hang down in the world however the piece is turned, and sway a little
       .replace('#include <project_vertex>', `#include <project_vertex>${rest || crowd ? '' : `\n if (int(uv.y + .5) == M_STRAND || int(uv.y + .5) == M_WIRE) { mvPosition.xyz += (viewMatrix*vec4(sin(uT*2.7 + position.x*90.)*uv.x*.16, -uv.x, cos(uT*2.3 + position.z*90.)*uv.x*.16, 0.)).xyz; gl_Position = projectionMatrix*mvPosition; }`}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform sampler3D uN; uniform sampler2D uTissue;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NAMES}\nvarying vec3 vG; varying vec2 vS; uniform sampler3D uN; uniform sampler2D uTissue, uOrgan;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${INSIDE}${seeds ? '\n if (texture(uN, vG*vec3(24.,11.,24.)).r < vHole) discard;' : ''}`).replace('#include <specularmap_fragment>', 'float specularStrength = wet*(.28 + .87*A.r + .31*micro.a);')
       .replace('#include <normal_fragment_maps>', BUMP).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHINE(false, 'reflectedLight.indirectSpecular', '.38')}`);
     if (seeds) { s.vertexShader = s.vertexShader.replace('varying vec3 vG;', 'varying vec3 vG; varying float vHole; attribute float hole;').replace('vS = uv;', 'vS = uv; vHole = hole;'); s.fragmentShader = s.fragmentShader.replace('varying vec3 vG;', 'varying vec3 vG; varying float vHole;'); }

@@ -27,6 +27,7 @@ export function bullet(H, { p, d, player, i, hurt = false }) {
     if (t < .001) { const x = back(at.clone().addScaledVector(d, -1.2), d, 1.2); if (x !== null) at.addScaledVector(d, x - 1.2); } // the barrel is inside of it
     const inn = sim.toRest(a, id, at), way = sim.toRest(a, id, B1).sub(inn); if (way.length() < .01) way.setLength(.01);
     const linked = a.model.connected(0).has(id), alive = a.model.alive, tin = isHull(B), rest = arr(inn), exit = arr(inn.clone().add(way));
+    if (!B.item) sim.fracture(a, id, at, 7);
     if (!B.item) sim.op(a, { t: 'wound', b: id, p: rest, r: B.part[0] === 'H' && id > 1 ? GUN.small : GUN.hole, k: 2, n: arr(way) });
     if (rb.isDynamic()) { rb.applyImpulseAtPoint(d.clone().multiplyScalar(B.gib ? B.mass * 5 : Math.min(26, B.mass * 7)), at, true); const T = a.rb.get(0); if (T && id !== 0 && linked && T.isDynamic()) T.applyImpulse(d.clone().multiplyScalar(18), true); }
     sim.onfx({ k: 'punch', p: arr(at), d: arr(d.clone().negate()), s: 4, bloody: true, ...who, ...(tin && { tin: 1 }) }); sim.onfx({ k: 'squelch', p: arr(B1), d: arr(d.clone().multiplyScalar(3)), ...who, a: a.model.id, b: [id], r: exit });

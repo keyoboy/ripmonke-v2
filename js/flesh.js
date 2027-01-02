@@ -117,6 +117,7 @@ class Tear {
 
 export class Flesh {
   constructor(scene, asset) {
+    this.attachments = new Attachments(scene);
     this.asset = asset; this.scene = scene; this.rim = new Map(); this.list = [];
     this.mat = goreMaterial({ rest: true, seeds: true });
   }
@@ -136,9 +137,10 @@ export class Flesh {
   /** Body `from` became part of `to`. */
   moved(id, from, to) { for (const t of this.list) if (t.on && t.id === id) { if (t.a === from) t.a = to; if (t.b === from) t.b = to; } }
   forget(id) { for (const t of this.list) if (t.id === id) t.stop(); }
-  clear() { for (const t of this.list) t.stop(); }
+  clear() { this.attachments.mesh.count = 0; for (const t of this.list) t.stop(); }
   /** views: id -> {model}. point(id, body, rest) gives a world point or null. */
   update(dt, views, point, floor, onsnap) {
+    this.attachments.update(views, point);
     for (const [id, v] of views) for (const j of v.model.joints) if (j.state === 1) this.open(id, j, v.model);
     for (const t of this.list) {
       if (!t.on) continue; const v = views.get(t.id); if (!v) { t.stop(); continue; }
@@ -146,5 +148,57 @@ export class Flesh {
       const side = b => (point(t.id, b, t.rim.A.c) ? r => point(t.id, b, r) : null);
       t.update(dt, side(t.a), side(t.b), floor, onsnap && ((p, s) => onsnap(p, s, t)));
     }
+  }
+}
+
+// Organ attachments share one instanced draw. Each bundle has a main cord
+// and two finer fibres. Slack hangs down, taut strands narrow as they extend.
+const LENGTHS = 8, BUNDLES = 24;
+class Attachments {
+  constructor(scene) {
+    const mat = new T.MeshPhongMaterial({ shininess: 84, specular: 0x884433 });
+    const mesh = this.mesh = new T.InstancedMesh(new T.CylinderGeometry(.92, 1, 1, 6, 1, true), mat, BUNDLES*3*LENGTHS);
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.up = V(0,1,0);
+    this.segment = new T.Object3D();
+    for (let i=0; i<mesh.count; i++) mesh.setColorAt(i, new T.Color([0x8a1521,0xe78e70,0xc44f46][Math.floor(i/LENGTHS)%3]));
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    scene.add(mesh);
+  }
+
+  update(views, point) {
+    const { mesh, segment, up } = this;
+    mesh.count = 0;
+    for (const [id, v] of views) for (const B of v.model.bodies.values()) {
+      const t = B.tether;
+      if (!t || B.from == null || mesh.count >= BUNDLES*3*LENGTHS) continue;
+      const a = point(id, B.from, t.anchor), b = point(id, B.id, B.center);
+      if (!a || !b) continue;
+      const span = a.distanceTo(b);
+      if (span < .02 || span > t.limit*1.35) continue;
+      const tension = clamp((span - t.slack)/(t.limit - t.slack), 0, 1);
+      const sag = .42 * Math.sqrt(Math.max(0, t.slack**2 - span**2)) + .015*(1-tension);
+      const axis = b.clone().sub(a).normalize();
+      const side = V().crossVectors(axis, Math.abs(axis.y) < .95 ? up : V(1)).normalize();
+      const prev = V(), next = V(), delta = V();
+      for (const index of [0,1,-1]) {
+        prev.copy(a);
+        for (let i=1; i<=LENGTHS; i++) {
+          const u = i/LENGTHS, arch = 4*u*(1-u);
+          next.lerpVectors(a,b,u).addScaledVector(side, index*arch*(.013-.009*tension));
+          next.y -= arch*sag*(1+.2*index);
+          delta.subVectors(next,prev);
+          const width = (index ? .0018 : .0048)*(1-.63*tension*arch)*(1.25-.25*arch);
+          segment.position.lerpVectors(prev,next,.5);
+          segment.scale.set(width,delta.length()+.0006,width);
+          segment.quaternion.setFromUnitVectors(up,delta.normalize());
+          segment.updateMatrix();
+          mesh.setMatrixAt(mesh.count++,segment.matrix);
+          prev.copy(next);
+        }
+      }
+    }
+    if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
   }
 }

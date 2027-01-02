@@ -1,6 +1,6 @@
 // Friend codes over PeerJS. The host runs the apes; friends send their hands and get back ops and positions.
 import { MORE } from './wallet.js';
-export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 32, WEAR = 0x7fffffff /* 24 bits of clothes, 4 of colour, 3 of a moderator's badge */, PLAIN = 0xfffffff, NAME = 20;
+export const CODE_LEN = 5, MAX_PLAYERS = 6, MAX_PUBLIC = 20, PUBLIC_ROOMS = 5, PROTO = 33, WEAR = 0x7fffffff /* 24 bits of clothes, 4 of colour, 3 of a moderator's badge */, PLAIN = 0xfffffff, NAME = 20;
 import { pin } from './frost.js';
 const BEAT = 2500, SILENT = 20000; // friends who say nothing for this long are gone (a headset taken off for a moment is fine)
 const RETRY = 3500; // ms before a connection attempt counts as lost

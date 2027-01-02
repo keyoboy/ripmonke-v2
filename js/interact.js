@@ -3,6 +3,7 @@ import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { GROUP, groups, RAPIER } from './physics.js';
 import { pickInside, canReach, isHull, carried } from './ape.js';
 import { v, q, arr, angle, SELF, GIVE } from './apesim.js';
+import { isRib } from './ribs.js';
 import { spear, unspear } from './spear.js';
 import { CARRY, Carry, toss } from './carry.js';
 import { Slam, SLAM } from './slam.js';
@@ -213,6 +214,7 @@ export class Hands {
     const r = this.sim.op(a, op); if (!r) { h.hold.what = { kind: 'part' }; return; }
     const rb = a.rb.get(nid), N = m.body(nid);
     h.hold = { a, id: nid, rest: arr(this.sim.toRest(a, nid, h.p.clone().lerp(this.sim.toWorld(a, nid, N.center), .7))), what: { kind: 'part' }, rel: q(rb.rotation()).invert().multiply(h.q), t: 0 };
+    if (isRib(what.name)) this.sim.onfx({ k: 'crack', p: arr(h.p) });
     this.sim.onfx({ k: what.kind === 'flap' ? 'rip' : 'squelch', p: arr(h.p), d: arr(h.vel), who: h.player, h: h.i, a: m.id, b: [id], r: N.center });
   }
 
@@ -251,6 +253,7 @@ export class Hands {
     const bloody = s > 4.2, surf = a.model.body(id);
     const pr = rb.collider(0).projectPoint(p, false), rest = this.sim.toRest(a, id, pr ? v(pr.point) : p);
     if (!surf.item) this.sim.op(a, { t: 'wound', b: id, p: arr(rest), r: .035 + Math.min(.04, s * .004), k: bloody ? 1 : 0 });
+    this.sim.fracture(a, id, pr ? v(pr.point) : p, s);
     this.sim.hurt(a, s * (id === 1 ? 2.2 : 1.1), Math.min(3.5, s * (id === 1 ? .34 : .16)));
     this.sim.onfx({ k: 'punch', p: arr(p), d: arr(dir), s, bloody, who: h.player, h: h.i, ...(isHull(surf) && { tin: 1 }) });
     const j = a.model.jointsOf(id).find(x => x.b === id);

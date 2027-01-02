@@ -1,5 +1,6 @@
 // What you see and hear when something gets hurt: drops, tears, and every sound (all made on the fly).
 import * as T from '../vendor/three.module.js';
+import { Puddles, Handprints } from './stains.js';
 import { Marks, Mist, Bits, Guts } from './blood.js';
 import { areaAt } from './areas.js';
 import { PLACES, FALL, streamX, height } from './land.js';
@@ -25,7 +26,7 @@ class Sparks {
 export class Fx {
   /** height(x, z, y, exact): the ground below that point. */
   constructor(scene, height, sound) {
-    this.height = height; this.sound = sound; this.look = null; /* a ray test against the world, so that walls and trees get bloody too */ this.later = []; this.at = () => null; this.spots = Array.from({ length: 16 }, () => V(0, 0, 1e9)); this.spot = 0; this.wide = Array.from({ length: 40 }, () => V(0, 0, 1e9)); this.big = 0;
+    this.height = height; this.sound = sound; this.look = null; /* a ray test against the world, so that walls and trees get bloody too */ this.later = []; this.at = () => null; this.spots = Array.from({ length: 16 }, () => V(0, 0, 1e9)); this.spot = 0; this.puddles = new Puddles(scene, height); this.prints = new Handprints(scene);
     this.marks = new Marks(scene, height, { max: 240, deep: 1 }); this.specks = new Marks(scene, height, { max: 460, deep: 2, like: this.marks }); /* what single drops leave, so that they never push out the big puddles */ this.much = 1; /* less of it for a graphics card that has trouble */ this.mist = new Mist(scene); this.bits = new Bits(scene, height); this.guts = new Guts(scene, height);
     this.N = 2400; this.p = Array.from({ length: this.N }, () => ({ on: false, p: V(), v: V(), s: 0, t: 0, due: 0 })); this.i = 0; const bead = new T.IcosahedronGeometry(1, 0); bead.setAttribute('normal', bead.attributes.position.clone()); // few corners, but round in the light
     this.drops = new T.InstancedMesh(bead, new T.MeshPhongMaterial({ color: 0x98060b, shininess: 130, specular: 0xa88a88 }), this.N); this.drops.frustumCulled = false; this.drops.count = 0; scene.add(this.drops);
@@ -50,7 +51,7 @@ export class Fx {
   wait(t, go) { if (this.later.length < 260) this.later.push({ t, go }); }
   /** One drop reaches the ground: a streak when it came in flat, a star when it came down hard, else a round spot. */
   land(o) {
-    if (this.left-- <= 0) return; /* enough for one picture */ if (this.wide.some(p => (p.x - o.p.x) ** 2 + (p.z - o.p.z) ** 2 < p.y)) return; // it only makes that pool ripple
+    if (this.left-- <= 0) return; /* enough for one picture */ if (this.puddles.contains(o.p)) return; // already covered by the pool
     if (this.spots.some(p => (p.x - o.p.x) ** 2 + (p.z - o.p.z) ** 2 < .0016) && Math.random() < .85) return; this.spots[this.spot = (this.spot + 1) % 16].copy(o.p);
     const flat = Math.hypot(o.v.x, o.v.z); if (flat > 1.5) this.specks.add(o.p, .03 + o.s * R(20, 32), { along: S.set(o.v.x, 0, o.v.z).clone(), cell: Math.random() < .5 ? 3 : 4 }); else this.specks.add(o.p, .015 + o.s * R(14, 26), { cell: o.v.y < -3.4 && Math.random() < .6 ? undefined : 6, wide: R(.8, 1.1) });
   }
@@ -61,10 +62,11 @@ export class Fx {
       const q = p.clone().addScaledVector(to, h.d), w = h.n.clone(); this.wait(h.d / 6, () => this.marks.add(q, R(.26, .66), { n: w, cell: Math.random() < .6 ? 7 : 5 }));
     });
   }
-  /** Blood that gathers under a wound, unless that is high up in the air. Three times around the same spot at most, then it stays as big as it is. */
+  /** Feed a spreading patch beneath a wound, up to the height of the spurt. */
   pool(a, b, r, s, high = .5) {
-    const q = this.at(a, b, r); if (!q || q.y - this.height(q.x, q.z, q.y) > high || this.wide.filter(w => (w.x - q.x) ** 2 + (w.z - q.z) ** 2 < .16).length > 2) return; q.x += R(-.2, .2); q.z += R(-.2, .2);
-    this.marks.add(q, s, { cell: 6, grow: R(4, 9), lasts: 320 }); this.wide[this.big = (this.big + 1) % this.wide.length].set(q.x, (s * .27) ** 2, q.z);
+    const q = this.at(a, b, r);
+    if (!q || q.y - this.height(q.x, q.z, q.y) > high) return;
+    this.puddles.add(q, s);
   }
   /** One stump that bleeds: it pumps with the heart, never quite stops in between, and gets weaker and weaker. */
   pump(s, dt, bodyAt) {
@@ -83,14 +85,14 @@ export class Fx {
       this.wet.setMatrixAt(i, M.compose(o.p, Q.identity(), S.set(o.s, o.s * (roll ? 1.9 : 1.4), o.s)));
     }); this.wet.instanceMatrix.needsUpdate = true;
   }
-  clear() { this.weep.clear(); this.frozen.clear(); this.spurts.length = this.ropes.length = this.later.length = this.arcs.length = 0; this.marks.clear(); this.specks.clear(); this.mist.clear(); this.bits.clear(); for (const p of [...this.spots, ...this.wide]) p.set(0, 0, 1e9); }
+  clear() { this.weep.clear(); this.frozen.clear(); this.spurts.length = this.ropes.length = this.later.length = this.arcs.length = 0; this.prints.clear(); this.puddles.clear(); this.marks.clear(); this.specks.clear(); this.mist.clear(); this.bits.clear(); for (const p of this.spots) p.set(0, 0, 1e9); }
   /** You are somewhere else now. What was still in the air there must not land here. */
-  moved() { this.spurts.length = this.ropes.length = this.later.length = this.arcs.length = 0; for (const o of [...this.p, ...this.tears]) o.on = false; for (let i = 0; i < this.tears.length; i++) this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); this.mist.clear(); this.bits.clear(); for (const p of [...this.spots, ...this.wide]) p.set(0, 0, 1e9); }
+  moved() { this.spurts.length = this.ropes.length = this.later.length = this.arcs.length = 0; for (const o of [...this.p, ...this.tears]) o.on = false; for (let i = 0; i < this.tears.length; i++) this.wet.setMatrixAt(i, M.makeScale(0, 0, 0)); this.mist.clear(); this.bits.clear(); for (const p of this.spots) p.set(0, 0, 1e9); }
   /** News from another map: nothing to see or hear, but the faces there still have to be right when you come by. */
   far(f) { if (f.k === 'voice') this.weep.set(f.a, { t: 3, mood: f.v === 'scream' || f.v === 'yelp' ? 'scream' : 'cry', acc: 0 }); if (f.k === 'die') { if (this.weep.has(f.a)) this.frozen.set(f.a, this.weep.get(f.a).mood); this.weep.delete(f.a); } }
   /** bodyAt(ape, body, rest) -> world point, or null when it is gone or in another map */
   update(dt, bodyAt) {
-    this.at = bodyAt; this.cryStep(dt, bodyAt); const due = this.later.filter(l => (l.t -= dt) <= 0); if (due.length) { this.later = this.later.filter(l => l.t > 0); for (const l of due) l.go(); }
+    this.at = bodyAt; this.puddles.update(this.look); this.cryStep(dt, bodyAt); const due = this.later.filter(l => (l.t -= dt) <= 0); if (due.length) { this.later = this.later.filter(l => l.t > 0); for (const l of due) l.go(); }
     for (const s of this.spurts) this.pump(s, dt, bodyAt); this.spurts = this.spurts.filter(s => s.t < 34);
     for (const o of this.arcs) { o.t += dt; if ((o.next -= dt) > 0) continue; o.next = R(.05, .7) * (1 + o.t * .25); const p = bodyAt(o.a, o.b, o.r); if (!p) { o.t = 99; continue; } this.sparks.burst(p, V(0, .15, 0), Math.round(R(3, 11)), 1.7); this.sound.play('zap', p, R(.25, .6)); } this.arcs = this.arcs.filter(o => o.t < 11); this.sparks.update(dt);
     // a drop asks for the ground under it only when it could be down there, not in every picture: with this many of them that was most of the work

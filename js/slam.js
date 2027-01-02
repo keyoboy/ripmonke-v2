@@ -88,6 +88,7 @@ export class Slam {
     // Preserve the moderator SLAM knockout on lesser hits as well.
     if (boost && a.owner !== undefined && !a.limp && linked.has(id)) this.breakPart(a, 1, dir, who, h, n);
     if (burst || !linked.has(id)) return;
+    sim.fracture(a, id, at, hard);
     const J = m.joints.filter(j => linked.has(j.a) && linked.has(j.b) && j.i !== 0), near = J.filter(j => j.a === id || j.b === id);
     if (hard >= SLAM.burst) {
       const j = pick((near.length ? near : J).filter(j => j.state < 2)); if (!j) return; const w = sim.toWorld(a, j.b, j.anchor); if (sim.op(a, { t: 'tear', j: j.i })) sim.onfx({ k: 'rip', p: arr(w), d: arr(n), ...say, a: m.id, b: [j.a, j.b], r: j.anchor });

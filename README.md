@@ -9,7 +9,7 @@ Amethyst is the default **APE** for players and NPCs. The **FLESHY** player mode
 The rig uses the game's original joints, collision shapes, skeleton, removable organs and damage system. Its new coat, chest and face fit around that anatomy.
 
 1. [Play Ripmonke](https://keyoboy.github.io/ripmonke-v2/) on Quest or in a WebGL 2 browser. Press **F** to spawn an NPC on desktop.
-2. Everyone in a room needs this version. It uses network protocol 32 so everyone uses the same Robot and Fleshy geometry when replaying damage. Reload the page before joining friends after an update.
+2. Everyone in a room needs this version. Network protocol 33 lets everyone replay individual rib fractures, jaw damage and torn organ attachments. Reload the page before joining friends after an update.
 3. Join or host a room. Press **T** or click the right stick, turn on **MY MIC** and grant microphone access. Use the in-game camera (**C**, then **X** to flip) to check your face. A headset or another device accessing the game over the network needs HTTPS for voice and WebXR.
 4. Amethyst, Fleshy and Robot blink independently. The jaw follows local and incoming voice volume. Muting a player stops their voice animation for you. The game uses the existing voice stream and sends no face tracking data. NPCs retain their pain reactions.
 
@@ -57,7 +57,10 @@ The files are plain web pages: no build, no installs. VR needs an `https://` add
 | COOLSKI MENU | Y or X on the left hand | M |
 
 - **Dislocate** by twisting a limb, or hold the body with one hand and pull with the other. **Keep pulling** to rip it off.
-- **Chest:** pull the grey belly off, then the ribs, then the heart and lungs. Guts, liver and stomach come out once the belly is off.
+- **Chest** — Pull the grey belly away. Grip a rib on either side and pull to free it, or grab the sternum in the middle to remove the remaining cage. A hard blow can fracture one of the seven pairs under the skin. Removing rib 2, 3 or 4 from the top opens access to the lung on that side. The heart is behind the left ribs.
+- **Organs** — Watch the chest to see the heart contract and the lungs inflate. A removed heart beats more faintly and stops over five seconds. Thin tissue resists a pull, stretches and snaps. The vessels move with each organ and broken bones expose the marrow.
+- **Jaw and joints** — A hard chin hit loosens the jaw. Head motion and gravity swing it while the mouth still follows speech. Dislocated joints give under load and pull back when released.
+- **Handprints** — Blood on your palms transfers to static floors and walls. Touch a fresh puddle to pick up more. Nearby puddles flow together and darken as they dry. These surface effects are drawn locally.
 - **Head:** ripping it off pulls the spine out with it, and the spine dangles and swings.
 - **Pain:** apes whimper, yelp and scream when you hurt them, then sit down and cry for a while.
 - **Colours:** every ape you spawn gets a random fur colour that no other ape has yet. Players start purple and can change colour at the mall wardrobe.

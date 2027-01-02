@@ -1,6 +1,7 @@
 // The ape as pure data: bodies, joints and what is inside them. Every gore change is a small
 // "op" so the host and all friends replay the same list and end up with the same ape.
 import { clipGeometry, mergeGeometry, volume, loops } from './slice.js';
+import { fracture, isRib, ribAt } from './ribs.js';
 import { MADE, tornCap, rags, strands, wires, skinFace, cutFace, cutLook } from './meat.js';
 
 export const S = 0.62;
@@ -37,15 +38,17 @@ export const jointsFor = shape => (shape === GIGA ? GIGA_JOINTS : JOINTS);
 
 const has = (b, n) => b.meshes.some(m => m.name === n);
 // What has to be true before a hand can reach an item.
+const exposed = (b, side) => !has(b, 'ribs') || (b.flags.chest &&
+  [2,3,4].some(tier => b.flags.cracks?.includes('rib'+side+tier) && !has(b, 'rib'+side+tier)));
 const REACH = {
-  ribs: b => b.flags.chest, lungL: b => !has(b, 'ribs'), lungR: b => !has(b, 'ribs'), heart: b => !has(b, 'ribs'),
+  ribs: b => b.flags.chest, lungL: b => exposed(b,'L'), lungR: b => exposed(b,'R'), heart: b => exposed(b,'L'),
   liver: b => b.flags.chest, stomach: b => b.flags.chest, guts: b => b.flags.chest,
   kidneyL: b => !has(b, 'guts'), kidneyR: b => !has(b, 'guts'),
   jaw: b => b.flags.face, eyeL: b => b.flags.face, eyeR: b => b.flags.face, tongue: b => b.flags.face, skullcap: b => b.flags.face,
   brain: b => !has(b, 'skullcap'),
 };
 export const VITAL = new Set(['heart', 'brain']);
-export const canReach = (b, name) => b.open && !b.sealed && !b.flags.smashed && (b.flags.sliced || (REACH[name] ? REACH[name](b) : true));
+export const canReach = (b, name) => b.open && !b.sealed && !b.flags.smashed && (b.flags.sliced || (isRib(name) ? b.flags.chest : REACH[name] ? REACH[name](b) : true));
 
 /** A player without a head lies there like a dead ape until they heal: it was torn off, it burst, or less than this much of it is left on the neck. */
 const ENOUGH = .7;
@@ -226,10 +229,48 @@ export class Ape {
     return { changed: [B], added: [N], from: B, flap: chest ? 'chest' : 'face' };
   }
 
+  op_jaw({ b }) {
+    const B = this.body(b);
+    if (!B || B.gib || B.flags.jaw || !has(B, 'jaw') || isHull(B)) return null;
+    B.flags.jaw = true;
+    return { changed: [], jaw: B };
+  }
+
+  op_rib({ b, name }) {
+    const B = this.body(b), cage = B?.meshes.find(m => m.name === 'ribs');
+    if (!cage || B.gib || isHull(B) || !isRib(name) || B.flags.cracks?.includes(name)) return null;
+    const back = B.meshes.find(m => m.name === 'cage');
+    const halves = fracture(cage.geo, name, back?.geo);
+    if (!halves) return null;
+    B.flags.cracks = [...(B.flags.cracks || []), name];
+    if (halves.back) B.meshes[B.meshes.indexOf(back)] = { ...back, geo: halves.back };
+    B.meshes.push({ ...cage, name, geo: halves.loose });
+    B.meshes[B.meshes.indexOf(cage)] = { ...cage, geo: halves.cage };
+    return { changed: B.open ? [B] : [], rib: name };
+  }
+
+  op_snap({ b }) {
+    const B = this.body(b);
+    if (!B?.tether) return null;
+    delete B.tether;
+    return { changed: [], snapped: B };
+  }
+
   op_item({ b, name, id }) {
-    const B = this.body(b); if (!B || this.bodies.has(id) || !B.meshes.some(m => m.kind === 'item' && m.name === name)) return null;
+    const B = this.body(b);
+    if (!B || this.bodies.has(id)) return null;
+    if (!B.meshes.some(m => m.kind === 'item' && m.name === name)) {
+      if (!isRib(name) || !canReach(B, name) || !this.op_rib({ b, name })) return null;
+    }
     const N = this.detach(B, m => m.name === name && m.kind === 'item', id, .4);
     N.item = name;
+    if (isRib(name)) N.mass = .12;
+    if (name === 'jaw') delete B.flags.jaw;
+    if (!B.gib && !isHull(B) && /^(heart|lung[LR]|liver|stomach|kidney[LR]|tongue|eye[LR]|brain)$/.test(name)) {
+      const small = /^(eye|tongue)/.test(name);
+      N.tether = { anchor: N.center.map((x,i) => i === 2 ? x - (small ? .018 : .028) : x),
+        slack: small ? .05 : .105, limit: small ? .24 : .52 };
+    }
     if (VITAL.has(name) && !B.gib) this.alive = false;
     return { changed: [B], added: [N], from: B, item: name };
   }
@@ -365,7 +406,12 @@ export function pickInside(B, p) {
     if (ends && !ends.some(([, n, d]) => Math.abs(dot(n, p) - d) < .05)) continue;
     const pos = m.geo.pos, step = Math.max(1, Math.floor(pos.length / 3 / 160)) * 3; let d = 1e9;
     for (let i = 0; i < pos.length; i += step) d = Math.min(d, Math.hypot(pos[i] - p[0], pos[i + 1] - p[1], pos[i + 2] - p[2]));
-    if (d < bd) { bd = d; best = { kind: 'item', name: m.name }; }
+    let name = m.name;
+    if (name === 'ribs' && Math.abs(p[0]) >= .022) {
+      name = ribAt(...p);
+      if (!name || B.flags.cracks?.includes(name)) continue;
+    }
+    if (d < bd) { bd = d; best = { kind: 'item', name }; }
   }
   if (best) return best;
   const flap = !B.gib && !B.flags.smashed && B.meshes.find(m => m.kind === 'flap');

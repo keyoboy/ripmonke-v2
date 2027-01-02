@@ -1,6 +1,7 @@
 // Host only: gives every ape body weight, muscles and joints, and turns ops into physics.
 import { Vector3 as V3, Quaternion as Q4 } from '../vendor/three.module.js';
 import { Ape, COLORS, carried } from './ape.js';
+import { ribAt } from './ribs.js';
 import { Animator, ACTS } from './anim.js';
 import { RAPIER, GROUP, groups } from './physics.js';
 import { AREA, WOODS, areaAt } from './areas.js';
@@ -18,7 +19,7 @@ const FALL = { most: 6, push: .7, time: .9, calm: .4 }; // a player goes limp: t
 const RANGE = 10;                   // how far an ape strays from where it appeared, outside the forest
 
 /** What can be done to a body that hurts it. */
-const HARM = new Set(['wound', 'dis', 'tear', 'slice', 'flap', 'item', 'smash', 'burst', 'pop', 'die']);
+const HARM = new Set(['rib', 'jaw', 'wound', 'dis', 'tear', 'slice', 'flap', 'item', 'smash', 'burst', 'pop', 'die']);
 export class ApeSim {
   constructor(phys, asset) { this.ward = () => false; /* is this player invincible? The moderators decide that on their website */
     this.safe = id => this.ice(id); /* nothing hurts or carries them, and nobody loses a hand over it */
@@ -237,11 +238,57 @@ export class ApeSim {
   toRest(a, id, p) { const rb = a.rb.get(id), B = a.model.body(id); return v3(B.center).add(p.clone().sub(v(rb.translation())).applyQuaternion(q(rb.rotation()).invert())); }
   toWorld(a, id, rest) { const rb = a.rb.get(id), B = a.model.body(id); return v3(rest).sub(v3(B.center)).applyQuaternion(q(rb.rotation())).add(v(rb.translation())); }
 
+  // A hard, localized blow beneath the threshold for a whole-part burst.
+  fracture(a, b, point, speed) {
+    if (speed < 5.2 || (b !== 0 && b !== 1)) return;
+    const { x, y, z } = this.toRest(a, b, point);
+    let op;
+    if (b === 1 && y < .475 && z > -.01) op = { t: 'jaw', b };
+    if (b === 0 && z > -.025 && Math.abs(x) < .17) {
+      const name = ribAt(x, y);
+      if (name) op = { t: 'rib', b, name };
+    }
+    if (op && this.op(a, op)) this.onfx({ k: 'crack', a: a.model.id, p: arr(point) });
+  }
+
+  // A tension-only spring, damped along its length. Rapier still supplies
+  // the hard travel limit on a dislocated joint. Never move tracked hands.
+  tension(a, b, c, x, y, slack, stiffness, dt) {
+    const A = a.rb.get(b), B = a.rb.get(c), axis = y.clone().sub(x), length = axis.length();
+    if (length <= slack || (!A.isDynamic() && !B.isDynamic())) return;
+    axis.divideScalar(length);
+    const speed = v(B.velocityAtPoint(y)).sub(v(A.velocityAtPoint(x))).dot(axis);
+    const force = Math.min(stiffness*.32, stiffness*(length-slack) + Math.sqrt(stiffness)*.52*speed);
+    if (force <= 0) return;
+    axis.multiplyScalar(force*Math.min(dt, .025));
+    if (A.isDynamic()) A.applyImpulseAtPoint(axis, x, true);
+    if (B.isDynamic()) B.applyImpulseAtPoint(axis.negate(), y, true);
+  }
+
+  tissue(a, dt) {
+    for (const N of a.model.bodies.values()) {
+      const t = N.tether;
+      if (!t) continue;
+      const parent = a.model.body(N.from);
+      if (!parent || parent.flags.smashed || N.flags.sliced) {
+        this.op(a, { t: 'snap', b: N.id }); continue;
+      }
+      const x = this.toWorld(a, N.from, t.anchor), y = this.toWorld(a, N.id, N.center);
+      if (x.distanceTo(y) > t.limit) {
+        if (this.op(a, { t: 'snap', b: N.id })) this.onfx({ k: 'snap', p: arr(x.lerp(y, .58)), a: a.model.id });
+      } else this.tension(a, N.from, N.id, x, y, t.slack, 42, dt);
+    }
+  }
+
   /** Flesh gives slowly under a pull (0 to 1) and shrinks back when let go. */
   strain(a, j, pull) { j.pull = Math.max(j.pull || 0, Math.min(1, pull)); }
   sag(a, dt) {
     for (const j of a.model.joints) {
-      if (j.state !== 1) continue; const to = j.pull || 0, was = j.give || 0; j.pull = 0; if (!to && !was) continue;
+      if (j.state !== 1) continue;
+      if (a.joints[j.i]) this.tension(a, j.a, j.b,
+        this.toWorld(a, j.a, j.anchor), this.toWorld(a, j.b, j.anchor),
+        .018 + (j.give || 0)*.048, j.i ? 155 : 230, dt);
+      const to = j.pull || 0, was = j.give || 0; j.pull = 0; if (!to && !was) continue;
       j.give = to > was ? Math.min(to, was + dt / STRETCH) : Math.max(to, was - dt * 4);
       if (to > was && j.give > .15 && a.owner === undefined && a.model.alive && a.model.connected(0).has(j.b)) this.ouch(a, 'whimper', 8);
       const J = a.joints[j.i]; if (J && Math.abs(J.len - .05 - GIVE * j.give) > .006) this.makeJoint(a, j);
@@ -249,7 +296,7 @@ export class ApeSim {
   }
   step(dt) {
     this.time += dt;
-    for (const a of this.all()) this.sag(a, dt);
+    for (const a of this.all()) { this.sag(a, dt); if (a.gibs.length) this.tissue(a, dt); }
     for (const a of this.apes.values()) this.cry(a, dt);
     for (const a of this.apes.values()) this.muscles(a, dt); for (const a of this.selves.values()) if (a.limp) this.slack(a);
     this.phys.step(dt);

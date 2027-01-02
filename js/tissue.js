@@ -53,13 +53,19 @@ export function tissueTexture() {
 // Branching vessels on the anterior surface of each organ. Coordinates are
 // fractions of the organ bounds, radii are in millimetres. Negative is venous.
 const vessels = {
+  kidney: [[1.1,.14,.48,.32,.54,.56,.48,.7,.32,.77,.23],[-1,.18,.5,.35,.61,.48,.78,.66,.84],
+    [.72,.56,.48,.66,.57,.76,.6],[-.68,.32,.54,.3,.38,.42,.24]],
   heart: [
+    [-1.35,.46,.77,.32,.66,.2,.53,.17,.42], [.97,.72,.44,.76,.36,.73,.23],
+    [.85,.54,.52,.61,.55,.78,.57,.86,.51],[-.84,.59,.51,.41,.41,.34,.3],
     [1.65,.36,.83,.46,.67,.54,.52,.56,.35,.50,.13],
     [-1.2,.44,.80,.50,.68,.59,.51,.60,.30,.54,.18],
     [.96,.50,.58,.31,.52,.15,.39], [.86,.55,.46,.72,.44,.87,.30],
     [.82,.56,.37,.39,.30,.35,.20], [-1.15,.18,.64,.39,.65,.68,.60,.85,.52]
   ],
   lung: [
+    [-1,.43,.56,.54,.64,.69,.74,.75,.76],[.86,.52,.7,.35,.77,.32,.84],
+    [.88,.52,.25,.65,.19,.74,.2],[-.89,.51,.37,.62,.42,.68,.52],
     [1.55,.24,.53,.43,.56,.52,.70,.51,.84,.58,.93],
     [-1.28,.25,.51,.48,.51,.64,.47,.87,.52],
     [1.38,.32,.53,.50,.40,.54,.25,.69,.12],
@@ -103,7 +109,7 @@ function surface(g) {
 // A render-only overlay in the existing draw call. Discontinuous surfaces
 // terminate a branch so a vessel never bridges empty space.
 export function vascular(g, name, made) {
-  const lines=vessels[name.startsWith('lung')?'lung':name];
+  const lines=vessels[name.replace(/^(lung|kidney)[LR]$/, '$1')];
   if (!lines) return null;
   let extra=cache.get(g);
   if (!extra) {
@@ -113,18 +119,22 @@ export function vascular(g, name, made) {
       const count=path.length/2-1,steps=7;
       for(let j=0;j<=count*steps;j++) {
         const i=Math.min(count-1,Math.floor(j/steps))*2, t=j/steps-i/2;
-        let x=path[i]*(1-t)+path[i+2]*t;
-        if(name==='lungR')x=1-x;
-        const p=project(x,path[i+1]*(1-t)+path[i+3]*t);
+        const curve=k=>{
+          const a=path[Math.max(0,i-2)+k], b=path[i+k], c=path[i+2+k], d=path[Math.min(count*2,i+4)+k];
+          return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*b-a-3*c+d)));
+        };
+        let x=curve(0);
+        if(name==='lungR'||name==='kidneyR')x=1-x;
+        const p=project(x,curve(1));
         if(!p||!prev||p.distanceToSquared(prev)>.000088){ first=-1;axis=null;prev=p;continue; }
-        const dir=p.clone().sub(prev).normalize(),r=Math.abs(width)*.001*(1-.84*j/(count*steps));
+        const dir=p.clone().sub(prev).normalize(),r=Math.abs(width)*.001*(1-.72*j/(count*steps));
         axis=axis||v().set(0,0,1);
         axis.addScaledVector(dir,-dir.dot(axis)).normalize();
         const tangent=v().crossVectors(dir,axis),base=pos.length/3;
         for(let k=0;k<6;k++){
           const a=k*Math.PI/3,n=axis.clone().multiplyScalar(Math.cos(a)).addScaledVector(tangent,Math.sin(a));
           pos.push(p.x+r*n.x,p.y+r*n.y,p.z+r*(n.z+.12));nor.push(n.x,n.y,n.z);
-          col.push(...(width<0?[30,9,21,255]:[100,6,7,255]));uv.push(1,made);
+          col.push(...(width<0?[53,17,43,255]:[145,9,11,255]));uv.push(1,made);
           const h=(k+1)%6;
           if(first>=0)idx.push(first+k,first+h,base+k,first+h,base+h,base+k);
         }
@@ -134,4 +144,70 @@ export function vascular(g, name, made) {
     extra={pos,nor,idx,col,uv};cache.set(g,extra);
   }
   return extra;
+}
+
+// Periodic cellular tile. R is the fine walls separating air sacs, G the
+// lobules, B the trabecular lattice and A the curved bundles of heart muscle.
+let cellMap;
+export function organTexture() {
+  if (cellMap) return cellMap;
+  const n=256, cells=21, data=new Uint8Array(n*n*4);
+  const seed=(x,y,k) => {
+    let s=Math.imul(1+(x+cells)%cells+cells*((y+cells)%cells),0x9e3779b1+k*103);
+    s=Math.imul(s^(s>>>16),0x7feb352d);
+    return ((s^(s>>>15))>>>0)/4294967296;
+  };
+  for (let y=0;y<n;y++) for (let x=0;x<n;x++) {
+    const px=x*cells/n, py=y*cells/n, i=Math.floor(px), j=Math.floor(py);
+    let d=10, next=10, speckle=0;
+    for (let b=j-1;b<=j+1;b++) for (let a=i-1;a<=i+1;a++) {
+      const dx=a+.15+.7*seed(a,b,0)-px, dy=b+.15+.7*seed(a,b,1)-py;
+      const r=dx*dx+dy*dy;
+      if (r<d) { next=d; d=r; speckle=seed(a,b,2); }
+      else next=Math.min(next,r);
+    }
+    const edge=Math.sqrt(next)-Math.sqrt(d), k=(x+n*y)*4;
+    const u=x*2*Math.PI/n, v=y*2*Math.PI/n;
+    const fibres=37*u+11*v+4*Math.sin(3*v+u)+2*Math.sin(4*u-2*v);
+    data[k]=255*Math.exp(-edge*edge*64);
+    data[k+1]=255*(.24+.52*speckle+.24*Math.exp(-d*18));
+    data[k+2]=255*Math.max(0,1-edge*(3.8+speckle*3.6));
+    data[k+3]=125+Math.sin(fibres)*67+Math.sin(fibres*2+v)*23+Math.cos(u*7+v)*34;
+  }
+  cellMap=new DataTexture(data,n,n);
+  cellMap.wrapS=cellMap.wrapT=RepeatWrapping;
+  cellMap.magFilter=LinearFilter; cellMap.minFilter=LinearMipmapLinearFilter;
+  cellMap.generateMipmaps=cellMap.needsUpdate=true;
+  return cellMap;
+}
+
+// Smooth the low-resolution source cages once per asset. Project each
+// midpoint towards both tangent planes. Preserve hard creases and seams.
+const smoothCache=new WeakMap();
+export function organSurface(g,name) {
+  if (!/^(lung[LR]|heart|liver|kidney[LR]|brain|stomach)$/.test(name)) return g;
+  if (smoothCache.has(g)) return smoothCache.get(g);
+  const pos=[...g.pos], nor=[...g.nor], col=[...g.col], idx=[], edges=new Map();
+  const mid=(a,b) => {
+    const key=Math.min(a,b)*g.pos.length+Math.max(a,b);
+    if (edges.has(key)) return edges.get(key);
+    const j=pos.length/3;
+    edges.set(key,j);
+    const A=v().fromArray(g.nor,a*3), B=v().fromArray(g.nor,b*3);
+    const p=v().fromArray(g.pos,a*3), diff=v().fromArray(g.pos,b*3).sub(p);
+    p.addScaledVector(diff,.5);
+    if (A.dot(B)>.45) p.addScaledVector(A,-.125*A.dot(diff)).addScaledVector(B,.125*B.dot(diff));
+    const n=A.add(B);
+    if (n.lengthSq()<.0001) n.fromArray(g.nor,a*3);
+    pos.push(...p); nor.push(...n.normalize());
+    for(let i=0;i<4;i++)col.push((g.col[a*4+i]+g.col[b*4+i])*.5);
+    return j;
+  };
+  for(let i=0;i<g.idx.length;i+=3){
+    const a=g.idx[i],b=g.idx[i+1],c=g.idx[i+2],d=mid(a,b),e=mid(b,c),f=mid(c,a);
+    idx.push(a,d,f, d,b,e, f,e,c, d,e,f);
+  }
+  const out={pos:new Float32Array(pos),nor:new Float32Array(nor),col:new Uint8Array(col),idx:new Uint32Array(idx)};
+  smoothCache.set(g,out);
+  return out;
 }

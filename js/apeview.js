@@ -6,12 +6,14 @@ import { basis } from './anim.js';
 import { Lean } from './lean.js';
 import { Spine } from './spine.js';
 import { goreMaterial, furMaterial, setWounds, bloodied } from './gore.js';
-import { vascular } from './tissue.js';
+import { isRib } from './ribs.js';
+import { vascular, organSurface } from './tissue.js';
 import { madeOf, MADE } from './meat.js';
 import { Fingers, Whole, GIGA_HAND } from './fingers.js';
 import { C, FONT, words, smear, ink } from './theme.js';
 import { Cam } from './vlog.js';
 import { makeEagle, recoil, fire } from './eagle.js';
+import { vitalTargets } from './vitals.js';
 import { faceTargets } from './mood.js';
 import { holes } from './gun.js';
 
@@ -62,9 +64,14 @@ function intact(part, shape, meshes) {
 /** Writes on an organ or a bone what it is made of, and how much light gets to it inside an opened body. */
 const surfaceType = { skull: MADE.skull, skullcap: MADE.crown, ribs: MADE.rib, liver: MADE.liver, kidneyL: MADE.kidney, kidneyR: MADE.kidney, jaw: MADE.enamel };
 export function tagged(m, B) {
-  const g = m.geo; if (m.fur || m.kind === 'gore') return g; // cut faces know it already
-  const n = g.pos.length / 3, uv = new Float32Array(n * 2), made = surfaceType[m.name] ?? madeOf(m.name), deep = !B.item && !B.flags.flap && (B.flags.chest || B.flags.face);
-  for (let i = 0; i < n; i++) { uv[i * 2] = deep ? Math.min(1, Math.max(.30, .30 + .75 * (g.pos[i * 3 + 2] + .10) / .17)) : 1; uv[i * 2 + 1] = made; }
+  if (m.fur || m.kind === 'gore') return m.geo; // cut faces know it already
+  const g = B.flags.sliced ? m.geo : organSurface(m.geo,m.name);
+  const n = g.pos.length / 3, uv = new Float32Array(n * 2), made = isRib(m.name) ? MADE.rib : surfaceType[m.name] ?? madeOf(m.name), deep = !B.item && !B.flags.flap && (B.flags.chest || B.flags.face);
+  for (let i = 0; i < n; i++) {
+    if ((made === MADE.rib || m.name === 'cage') && g.uv[i*2+1] === MADE.marrow) {
+      uv[i*2] = g.uv[i*2]; uv[i*2+1] = MADE.marrow; continue;
+    }
+    uv[i * 2] = deep ? Math.min(1, Math.max(.30, .30 + .75 * (g.pos[i * 3 + 2] + .10) / .17)) : 1; uv[i * 2 + 1] = made; }
   const base = { ...g, uv };
   const paths = !B.flags.sliced && m.kind === 'item' && vascular(g, m.name, MADE.vessel);
   return paths ? mergeGeometry([base, paths]) : base;
@@ -86,7 +93,12 @@ export class ApeView {
     const mk = (list, mat) => {
       let geo;
       if (B.pristine) geo = intact(B.part, this.model.shape, list);
-      else { const g = mergeGeometry(list.map(m => tagged(m, B))); if (!g) return null; geo = faceTargets(toBuffer(g), list); P.own.push(geo); }
+      else {
+        const parts = list.map(m => tagged(m, B)), g = mergeGeometry(parts);
+        if (!g) return null;
+        geo = list[0].fur ? faceTargets(toBuffer(g), list) : vitalTargets(toBuffer(g), list, parts, B);
+        P.own.push(geo);
+      }
       const o = new THREE.Mesh(geo, mat); o.position.set(-B.center[0], -B.center[1], -B.center[2]); o.receiveShadow = true; P.g.add(o); return o;
     };
     const fur = B.meshes.filter(m => m.fur), loose = B.flags.spine ? B.meshes.find(m => m.name === 'spine') : null, gore = B.open ? B.meshes.filter(m => !m.fur && m !== loose) : [];
@@ -109,6 +121,8 @@ export class ApeView {
   }
   /** Blood on a hand. It creeps up the arm the more you do. Healing gives a fresh body, so it washes off. */
   soak(h, more) {
+    this.transfer ||= [0,0];
+    this.transfer[h] = Math.min(1, this.transfer[h] + more);
     const k = (this.stain ||= [0, 0])[h] = Math.min(1, this.stain[h] + more), x = h ? -1 : 1, hand = this.model.body(6 + h), arm = this.model.body(4 + h);
     if (hand && k) this.own(hand)?.userData.soak.value.set(.275 * x, -.33, .235, .055 + .16 * k); if (arm && k > .45) this.own(arm)?.userData.soak.value.set(.29 * x, -.215, .15, .04 + .26 * (k - .45));
     const all = (this.stain[0] + this.stain[1]) / 2, body = this.model.body(0), head = this.model.body(1); // then it is all over them

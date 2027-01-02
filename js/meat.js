@@ -8,7 +8,7 @@ import { loops } from './slice.js';
 export const MADE = { wall: 0, bone: 1, muscle: 2, organ: 3, lung: 4, gut: 5, brain: 6, eye: 7, heart: 8, tongue: 9, torn: 10, limb: 11, belly: 12, head: 13, marrow: 14, slab: 15, tube: 16, bundle: 17, strand: 18, thread: 19, wire: 20, scrap: 21, skull: 22, crown: 23, rib: 24, vessel: 25, liver: 26, kidney: 27, enamel: 28 };
 // what a mesh is made of; what it looks like when it is cut, how thick its outer layer is then, and in what colour
 const STUFF = [
-  [/ribs|spine|cage|skull|jaw|neck|humerus|ulna|bones/, 'bone', 'marrow', .0024, [226, 204, 168]], [/bicep|flexor|pack|deltoid/, 'muscle'], [/lung/, 'lung', 'slab', .001, [168, 78, 76]],
+  [/rib(?:s|[LR][1-7])|spine|cage|skull|jaw|neck|humerus|ulna|bones/, 'bone', 'marrow', .0024, [226, 204, 168]], [/bicep|flexor|pack|deltoid/, 'muscle'], [/lung/, 'lung', 'slab', .001, [168, 78, 76]],
   [/guts|stomach/, 'gut', 'tube', .0021, [214, 122, 108]], [/heart/, 'heart', 'tube', .0085, [150, 26, 24]], [/brain/, 'brain', 'slab', .003, [222, 168, 152]], [/liver|kidney/, 'organ', 'slab', .001, [104, 34, 24]], [/eye/, 'eye', 'slab', .001, [214, 206, 190]], [/tongue/, 'tongue', 'slab', .001, [190, 70, 70]],
 ];
 const stuff = name => STUFF.find(s => s[0].test(name));
@@ -178,8 +178,24 @@ export function cutFace(segs, n, { lift = 0, wall = .002, made = MADE.slab, colo
     const q = p.map((c, i) => { // the same outline a little further in
       if (ends.includes(i)) return c; const a = p[(i + N - 1) % N], b = p[(i + 1) % N], e = (x, y) => { const d = [y[0] - x[0], y[1] - x[1]], k = Math.hypot(...d) || 1; return [-d[1] / k, d[0] / k]; }, m = e(a, c), o = e(c, b), t = [m[0] + o[0], m[1] + o[1]], k = Math.max(.65, (t[0] * t[0] + t[1] * t[1]) / 2); return [c[0] + t[0] / k * w, c[1] + t[1] / k * w];
     });
-    const A = p.map(c => s.put(to3(c), n, 0, made, rim)), B = q.map(c => s.put(to3(c), n, w, made, color)); for (let i = 0; i < N; i++) { const j = (i + 1) % N; s.idx.push(A[i], A[j], B[j], A[i], B[j], B[i]); }
-    const rings = [q, ...l.holes.map(o => o.p)].map(o => o.map(c => new Vector2(...c))), tri = ShapeUtils.triangulateShape(rings[0], rings.slice(1)), pts = rings.flat(), C = pts.map(c => s.put(to3([c.x, c.y]), n, hollow || w, made, color));
+    const marrow = made === MADE.marrow, depth = marrow ? Math.max(.0024, w) : w;
+    const A = p.map(c => s.put(to3(c), n, 0, made, rim));
+    const B = q.map(c => s.put(to3(c), n, depth, made, color));
+    for (let i = 0; i < N; i++) {
+      const j = (i+1)%N;
+      s.idx.push(A[i], A[j], B[j], A[i], B[j], B[i]);
+      // Faceted splinters at the hard outer edge, leaving the softer core visible.
+      if (!marrow || w < .0003) continue;
+      const a = to3(p[i]), b = to3(p[j]), c = to3(q[i]);
+      const chip = hash(...a.map(x => Math.round(x*1e5)));
+      if (chip < .32 || len(sub(a,b)) < .0006) continue;
+      const tip = add(mix(a,b,.12+.56*chip),n,w*(.22+1.48*chip**3));
+      for (const [u,v] of [[a,b],[b,c],[c,a]]) {
+        const normal = unit(cross(sub(v,u),sub(tip,u)));
+        for (const point of [u,v,tip]) s.idx.push(s.put(point,normal,.00026,made,rim));
+      }
+    }
+    const rings = [q, ...l.holes.map(o => o.p)].map(o => o.map(c => new Vector2(...c))), tri = ShapeUtils.triangulateShape(rings[0], rings.slice(1)), pts = rings.flat(), C = pts.map(c => s.put(to3([c.x, c.y]), n, hollow || depth, made, color));
     for (const [a, b, c] of tri) { const x = pts[a], y = pts[b], z = pts[c], ok = (y.x - x.x) * (z.y - x.y) - (y.y - x.y) * (z.x - x.x) >= 0; s.idx.push(C[a], ok ? C[b] : C[c], ok ? C[c] : C[b]); }
   }
   return s.done();
